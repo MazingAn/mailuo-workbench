@@ -1,0 +1,10 @@
+[
+  {"id":"seed:acceptance","text":"验收","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:acceptance-payment","text":"验收款","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:retention","text":"质保金","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:warranty","text":"质保期","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:technical-agreement","text":"技术协议","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:meeting-minutes","text":"会议纪要","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:joint-review","text":"会签","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1},
+  {"id":"seed:model","text":"模型","aliases":[],"pronunciations":[],"kind":"INDUSTRY","source":"seed","entityId":null,"organizationId":null,"version":1}
+]

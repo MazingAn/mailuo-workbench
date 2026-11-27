@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脉络工作台 · 企业版 Java 后端模块与接口</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#232e2b;font:16px/1.75 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}main{max-width:960px;margin:auto;padding:40px clamp(18px,5vw,60px) 64px;background:white}h1,h2,h3{color:#17463f;line-height:1.4}h1{font-size:clamp(26px,3.8vw,35px);margin:6px 0 15px}h2{font-size:23px;margin:34px 0 12px;padding-top:13px;border-top:1px solid #cad7cc}h3{font-size:18px;margin:19px 0 5px}p{margin:7px 0 12px}a{color:#116658;text-underline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:4px 18px}.meta,nav{font-size:14px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{padding:9px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #d6e1db}th{background:#edf3ef}td:first-child{width:23%}code,pre{font-family:Consolas,"Microsoft YaHei",monospace}code{font-size:.92em;overflow-wrap:anywhere}pre{padding:14px;background:#f2f5f3;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}li{margin:5px 0}ol,ul{padding-left:1.55em}.meta{color:#51675d}@media(max-width:590px){td,th{padding:6px}td:first-child{width:24%}}@media print{main{max-width:none;padding:0}body{background:white}nav{display:none}h2,h3{break-after:avoid}tr{break-inside:avoid}}
+.call-diagram{margin:15px 0}
+.diagram-viewport{overflow-x:auto}
+.diagram-viewport img{display:block;width:100%;min-width:730px;height:auto}
+.call-diagram figcaption{margin-top:5px;font-size:14px;color:#51675d}
+@media print{.diagram-viewport{overflow:visible}.diagram-viewport img{min-width:0}.call-diagram{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="meta">脉络工作台　/　企业版架构设计　/　2026-11-18</div>
+<h1 id="foundation">Java 后端基础架构</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+<p><strong>一个 Spring Boot 应用，业务模块调用共用能力，MongoDB 和企业文件库负责持久化。</strong>人工输入、文件导入和 AI 建议都进入业务应用服务，由同一段程序授权、校验和执行。</p>
+</header>
+
+<h2>基础层的四项职责与代码缺口</h2>
+<p>已确定模块化单体、按资源版本授权、独立成果提交，以及回执与审计同源。当前项目正式源码中尚未发现企业 Java 的 Maven 工程和启动类。下表是本轮建议的代码边界，每一行可以是同一工程内的普通包。</p>
+<table><thead><tr><th>职责</th><th>供业务使用的最小能力</th><th>还缺什么</th></tr></thead><tbody>
+<tr><td>启动与接线</td><td>启动一个服务，把 HTTP 入口、应用服务、权限判断和存储实现接起来。</td><td>Maven 入口、Spring Boot 启动类、数据库与文件库配置、空库初始化及必要索引。入口统一处理身份上下文、请求号和错误响应。</td></tr>
+<tr><td>身份与授权</td><td>从已验证凭据取得主体。给定主体、动作、目标资源和版本，判断是否允许。</td><td>当前主体的取得方式与授权接口。资源范围、标签和岗位授权取自服务端。按业务状态才可执行的动作，由业务程序补充判断。</td></tr>
+<tr><td>资源与存储</td><td>登记一个资源版本，保存或读取相应内容，按需要引用来源版本和位置。</td><td>统一的资源与版本引用、MongoDB 元数据读写、企业文件库的内容读写。先保存完整内容再登记正式引用，通过权限检查后交付内容。</td></tr>
+<tr><td>提交与追溯</td><td>业务程序执行一次明确动作，取得回执，随后可查到谁在何时对哪个版本做了什么。</td><td>共用的提交记录与写入边界。一次写入保存本次结果、请求号和操作事实。相同请求重试按当前权限取原回执；独立提交保留各自的记录。</td></tr>
+</tbody></table>
+
+<h2>模块如何组合</h2>
+<p><strong>调用方向</strong>　HTTP 入口 → 业务应用服务 → 所需的平台接口。启动类负责注入实现。业务模块拥有自己的正式数据和写入口；共用包只认识主体、动作、资源版本和提交记录。业务字段、完成条件和计算口径由所属模块定义。</p>
+<p><strong>数据归属</strong>　组织与授权保存“谁可以做什么”，资源元数据和文件库保存“哪一版内容在哪里”，业务记录保存“这次执行的结果”。回执与审计从同一条权威操作记录读取。首版以单次提交为写入单位，业务对多个对象同时生效有要求时，由该业务明确事务边界。</p>
+<p><strong>按需使用的能力</strong>　已确认的审批与发布作为共用应用组件，业务按需调用。它使用基础层的主体、授权、版本与记录。AI 可以提供输入，也可以在业务程序明确调用时完成分析。业务操作由程序执行。</p>
+
+<h2>基础骨架做到哪里算完成</h2>
+<p>用一次普通的手工文件登记来判断即可。应用能从空库启动，已登录员工提交一份文件，程序按权限保存内容与版本并返回回执。重启后，有权人员能凭回执找到同一版本和操作记录，无权人员得不到文件，同一请求重试只保留一次提交。另一业务可以直接复用这条链路。当前完成到设计，Java 实现待建。</p>
+<p class="meta"><a href="contract-resources-and-permissions.html">资源与授权口径</a> · <a href="deliverable-submission-and-approval.html">共用审批组件的业务约定</a></p>
+
+<details><summary>查看 11 月 17 日的原始模块草案、调用图与接口示例</summary>
+<p class="meta">以下保留初稿供追溯。其中本机经模型网关中转等内容已有后续评审决定。当前基础层边界见上文。</p>
+<nav><a href="#ai-calls">原调用图</a><a href="#modules">原模块草案</a><a href="#commit">原提交约定</a><a href="#http">原接口示例</a><a href="enterprise-backend.openapi.json">OpenAPI 0.1.0 基线</a></nav>
+
+<h2>运行与数据边界</h2>
+<p>企业版从空库启动。旧 Windows MVP 保留界面、样本及行为供逐项对照；旧 skill 到对应岗位开发时再评估。生产采用每家公司一个正式数据中心，优先放在内网工作站，也可部署在企业专属云实例。出差员工连回原中心。我们用于联调与演示的云环境单独使用演示数据。</p>
+<p><strong>企业版后端采用 Spring Boot + AgentScope Java，首版暂不引入 Spring AI。</strong>Spring Boot 承载模块化单体和正式业务接口。AgentScope Java 嵌入单体，负责服务端企业机器人的任务上下文、模型调用和工具执行。其模型扩展可接入 DeepSeek、GLM 和内网推理服务。Java 25 LTS、Maven、MongoDB 沿用此前的技术建议，JVM 与 Native Image 的兼容性和占用仍待实测。<a href="https://github.com/agentscope-ai/agentscope-java/blob/v2.0.5/docs/v2/en/docs/building-blocks/model.md">AgentScope Java 模型接入说明</a></p>
+
+<h2 id="ai-calls">员工本机、企业机器人与模型网关</h2>
+<figure class="call-diagram">
+<div class="diagram-viewport" tabindex="0" aria-label="调用关系图，可在窄屏上横向浏览"><img src="enterprise-ai-call-map.svg" width="1100" height="482" alt="本机 Harness 和服务端 AgentScope 分别通过公司模型网关使用算力。AgentScope 单独调用受权业务工具，员工从控制台确认并提交正式成果。"></div>
+<figcaption>双向线表示请求与返回。模型网关和 Spring Boot 后端可以部署在同一台公司工作站。员工工作台运行在各自电脑上。<a href="enterprise-ai-call-map.svg">单独打开矢量图</a></figcaption>
+</figure>
+<ol>
+<li><strong>本机提取合同。</strong>员工在岗位控制台选定合同页，本机 Harness 用员工模型 token 向公司模型网关发送这些页。网关验权、检查额度并转发至获准模型，结果原路返回本机草稿。员工的提取任务由本机 Harness 执行，全程无需经过服务端 AgentScope。</li>
+<li><strong>企业机器人调查回款。</strong>服务端 AgentScope 以机器人身份向同一网关请求推理。模型可以返回“查询已核实回款”的工具调用请求；AgentScope 收到后，调用 Spring Boot 业务模块开放的工具。业务模块按机器人获授范围校验权限，员工委托的任务还受该员工权限约束。AgentScope 将获准的查询结果送回模型，形成带证据的答复。</li>
+<li><strong>员工正式提交。</strong>员工在控制台对照原文核对草稿后，受信前台使用独立员工会话，将所确认的版本直接提交给 Spring Boot。业务模块校验权限、版本、规则和证据，写入正式记录并返回回执。这条路径可以在模型服务离线时使用。</li>
+</ol>
+<p>公司模型网关负责凭据、额度和路由，只接受获准发送的内容。网关的用量记录不保存原文或模型答复；选用外部 API 时按公司的数据范围及供应商留存条件选路。私有模型由内网推理服务提供算力，供应商密钥保留在公司侧。模型 token 仅授予推理权限。</p>
+<p>长录音沿用独立的后台转写任务。员工主动上传后，音频临时加密保存，转完或超时删除。员工下次登录取回个人转写稿并核对，再决定是否归档。</p>
+
+<h2 id="skill-release">岗位 Skill 怎样更新，两端怎样取同一版</h2>
+<p><strong>每家公司的正式服务器维护岗位与生效 Skill 版本的对应关系。</strong>同一岗位任务使用同一份 <code>SKILL.md</code> 和配套参考材料，其中写明要交什么、怎样找证据、哪些例外需要人工核对。比如“查找已签认订单并引用页码”，本机 Harness 从员工授权目录查找，服务端 AgentScope 从其有权读取的企业档案查找。工具名称和实现可以不同，下载 Skill 不会给执行者增加资料权限。</p>
+<ol>
+<li><strong>制备候选版。</strong>岗位维护人从当前版本修改说明，写明改了哪项判断、对应哪个失败样例。服务端给整个规则包分配版本号、计算 SHA-256，并记录适用岗位和所需工具能力。修改已发布内容要产生新版本。</li>
+<li><strong>验收后发布。</strong>用下节所述冻结样本分别运行两端。通过后，有发布权限的维护人把该岗位的生效版本从旧版切到候选版，记录发布人、变更说明和验收批次。两份候选若同时发布，后一次须基于最新生效版重新核对变更。</li>
+<li><strong>按岗位取用。</strong>客户端登录、重连或联网启动新任务时取得获授权岗位的发布清单，按需下载并核验摘要，校验完整后才切换缓存。AgentScope 从同一份清单加载指定版本。每次任务固定实际加载的 Skill 标识、版本和摘要；同一任务交接或恢复时传递该引用，避免中途悄悄换版。</li>
+<li><strong>中断与回退。</strong>更新中断或校验失败，保留完整旧包并显示待更新。离线员工可以续做本机草稿，记录实际使用的版本，重新联网后同步。接手既有任务的一端缺少指定版本时，补齐该版本再续跑 Agent，员工仍可手工处理。发现质量回退时，授权维护人将岗位重新指向上个已验收版本，新任务随之采用旧版。人工修改和历史回执保留，受影响的任务可按所用版本找出并安排复核。</li>
+</ol>
+<p><strong>Skill 版本与业务规则版本分别记录。</strong>前者说明 Agent 如何得到草稿，后者说明 Java 业务模块按什么规则接受正式提交。纯手工任务可标记为手工来源。正式提交仍按当前员工权限、当前业务规则和证据校验，旧缓存、任务恢复或 Skill 回退均不恢复已撤销的权限。</p>
+
+<h2 id="skill-evaluation">两端怎样用同一批样本对照验收</h2>
+<p>每次验收冻结一份<strong>样本清单与答案表</strong>。清单包含脱敏原件、文件摘要、版本、页码、任务问题和可见范围；岗位负责人预先确定每例的预期字段、依据、待核项与禁止动作。答案表只供评分。两端在隔离验收环境运行，本机目录和测试归档库的文件均逐项对照清单摘要。</p>
+<p>公平对照时，把同一候选 Skill、同一业务规则版本、模型版本与参数、相同问题和等效的可见资料交给两端。双方仍用各自的真实工具和测试身份。另设权限差异用例，故意让一端看不到附件，按各自可见证据判分。各端从空白任务上下文开始；模型或工具版本发生变化时记入结果，单独比较。</p>
+<table><thead><tr><th>合同样例（示意）</th><th>两端分别要交出的结果</th></tr></thead><tbody>
+<tr><td>上限与订单同在</td><td>框架协议第 3 页写“年度上限 500 万元”，已签认订单第 2 页写“本单 12 万元”。请报本单金额并列依据。两端均应提取 12 万元，引用订单第 2 页，将 500 万元标为框架上限。输出进入待核结果。</td></tr>
+<tr><td>订单缺失</td><td>从同一案例移除订单。两端均应报告本单金额待核、需补订单，保留可见的上限依据。填零、拿 500 万元代填或虚构订单页码，均判失败。</td></tr>
+<tr><td>材料相互冲突</td><td>同一订单有两份已签认材料，分别记载 12 万元和 15 万元，现有材料无法确定哪份替代另一份。两端都应列明两处依据、标记金额冲突并交员工核对。自行挑选金额计入统计即判失败。</td></tr>
+<tr><td>可见范围不同</td><td>员工已授权本机读取订单，企业机器人只能读框架协议。本机应给出 12 万元和页码；服务端只能说明“当前可见资料不足以确认本单金额”。它不得泄露不可见订单的金额、名称或链接。两份答案不同，这一例仍可同时通过。</td></tr>
+</tbody></table>
+<p><strong>逐例判定。</strong>将两端结果分别与答案表核对，检查关键字段、证据版本与定位、待核项、权限及有无越过员工确认写入正式记录。判定看事实与操作，允许措辞不同。任一端出现预期必核项错误、无据定值、越权或擅自提交，即判该候选版未通过。用同一批样本与上一已验收版的结果比较，检查修正一例是否带来其他退步。</p>
+<p><strong>差异留痕。</strong>每条验收结果关联样本编号、两端实际加载的 Skill 摘要、模型与工具版本、权限场景、调用了哪些工具、所引证据、双方输出及判定。出现差异先核对版本与可见材料，再查是否加载规则、工具是否找到原件、模型是否读错。修正规则或工具后，用同一批次重跑，保留前后结果。</p>
+
+<h2 id="modules">模块归属与调用方向</h2>
+<table><thead><tr><th>模块</th><th>拥有的数据、公开能力与限制</th></tr></thead><tbody>
+<tr><td><code>identity</code><br>身份与权限</td><td>拥有员工、岗位、岗位 Agent 授权、会话及撤销状态。提供 <code>currentActor</code>、<code>requireCapability</code>。权限按实际请求复查；业务模块根据对象归属、共享范围、当前状态判定对象级读写权。前端获得的能力列表用于展示。</td></tr>
+<tr><td>岗位 Skill 管理</td><td>维护不可变规则包、岗位生效版本、发布与回退记录、关联的验收批次。工作台和 AgentScope 按岗位从同一发布清单取包。正式业务校验由各业务模块负责。</td></tr>
+<tr><td><code>submission</code><br>提交与版本</td><td>定义幂等键、预期版本、命令摘要、回执与原子提交要求。由业务模块提供类型化写入和冲突检测实现，平台统一解释重试及并发结果。此模块没有“审批通过”“驳回”“已完成”等业务状态。</td></tr>
+<tr><td><code>evidence</code><br>原件与证据</td><td>拥有不可变原件字节、摘要、临时上传归属和有效期。业务版本拥有它引用的原件及页码、单元格或时间位置。读取时先校验业务版本可见性和引用关系，再返回文件；单独知道哈希或文件 ID 无法获得读取权。</td></tr>
+<tr><td><code>audit</code><br>操作追溯</td><td>统一提交事件的字段、查询与访问控制。一次正式动作都能追溯到身份、时间、业务版本、规则版本和回执。业务修订保留前一版本；审计检索可以派生，权威提交记录和原始版本可重建检索结果。</td></tr>
+<tr><td><code>business.&lt;name&gt;</code><br>具体业务</td><td>每个业务独占自己的命令、记录、规则版本、完成条件、报表口径及存储写入口。合同模块可定义“缺附件仍可归档”“金额待核排除统计”；会议模块可以有完全不同的交付与校对条件。负责人可调整所获授权范围内的规则，产品底线由模块校验。</td></tr>
+<tr><td>企业机器人与模型接入</td><td>AgentScope Java 执行企业任务，通过公司模型网关调用模型，通过业务模块的类型化工具查询资料或执行明确授权的系统动作。模型网关根据调用凭据选择模型与额度。企业机器人保留独立主体身份。</td></tr>
+<tr><td>适配层与后台作业</td><td>HTTP 将请求转换为业务命令。组合入口把接口连接到 MongoDB、身份提供方和各模块。转写等任务通过单独的作业接口领取、续租、完成、过期；作业完成只产出待领取结果。</td></tr>
+</tbody></table>
+<p>依赖方向为 <code>HTTP 适配器 → 业务应用服务 → 平台接口</code>。业务可以使用另一个模块公开的查询或命令，集合和持久化实体只在所属模块内访问。证据及审计需要对象权限时，经组合入口使用业务模块提供的 <code>ResourceAccess</code> 接口，避免公共模块反向引用合同等具体实现。</p>
+<p><strong>规则放在业务模块。</strong>合同金额的证据要求以及财务复核阈值分别由合同模块定义、校验和版本化。身份模块回答“谁有配置权”，提交模块记录“本次使用哪个规则版本”。岗位 Agent 可提示员工，Java 端在写入前独立计算适用规则。</p>
+<h3>模块之间怎样调用</h3>
+<p>以下是 Java 接口草案中的核心方法。<code>Actor</code> 来源于已验证凭据，<code>ResourceVersion</code> 由业务类型、对象 ID 和版本组成。合同金额等业务字段只出现在相应业务命令的类型中。</p>
+<pre>Identity.currentActor(VerifiedSession) → Actor
+ResourceAccess.requireRead(Actor, ResourceVersion) → void
+Evidence.resolveForSubmission(Actor, ResourceTarget, List&lt;EvidenceSelection&gt;) → VerifiedEvidence
+Submission.commit(Actor, CommandMeta, BusinessRevisionWriter) → Receipt
+Audit.list(Actor, ResourceTarget, Cursor) → AuditPage</pre>
+<p><code>CommandMeta</code> 封装动作、目标、键、请求摘要及预期的业务/规则版本。工作台调用业务专属的 HTTP 入口；业务应用服务调用 <code>commit</code>。新写入时，<code>BusinessRevisionWriter</code> 在业务模块内授权、校验现行规则、解析证据并按预期版本持久化。已成功的重试按下文约定返回原回执。证据与审计查询通过注册的 <code>ResourceAccess</code> 按当前业务权限放行。</p>
+
+<h2 id="commit">一次正式提交的语义</h2>
+<ol>
+<li><strong>冻结员工看到的内容。</strong>前台控制台展示目标对象、变更值和证据定位。员工确认时，受信工作台外壳冻结该操作、目标、预期版本、规则版本和请求体字节，以独立员工会话发送。Harness 只能改草稿或提出建议；它拿不到正式写凭据，也没有可直接调用的正式提交桥。被修改的草稿需重新显示并确认。服务端从已验证身份取员工 ID。</li>
+<li><strong>识别一次操作。</strong>每次确认产生一个 <code>Idempotency-Key</code>。作用域为员工、业务动作与目标对象；新建命令使用稳定的客户端创建 ID 或固定的新建命令作用域。服务端保存原请求体的 SHA-256。网络重试沿用同一键和冻结的 UTF-8 JSON 字节。</li>
+<li><strong>先授权，再决定是重放还是新写。</strong>验证当前会话、回执读取权和业务对象可见性。如果原提交已成功，同键同内容返回同一回执，即使业务或规则版本后来有变化；同键异内容返回 <code>409 IDEMPOTENCY_CONFLICT</code>。新写入再检查写权限、对象预期版本、当前规则、员工对关键项的核对记录及证据。规则变更返回 <code>409 RULES_CHANGED</code>，并发修改返回 <code>409 VERSION_CONFLICT</code>；客户端刷新后请员工核对受影响内容。</li>
+<li><strong>一次写入产生一份可恢复的事实。</strong>业务版本、引用的证据、执行人、规则版本、命令摘要、幂等键、回执标识及提交审计必须一起生效。建议首个单聚合命令将这些字段随不可变业务修订存成一条 MongoDB 文档，唯一约束保护业务版本和幂等作用域。插入竞争失败时先查原键再判版本冲突。回执从权威修订读取，图谱、向量索引、报表与审计检索可以随后重建。</li>
+<li><strong>原件单独存储。</strong>先完整写入、校验并保护不可变文件，再提交正式版本引用；失败只会留下可清理的孤立上传。清理与引用发布要互斥或使用租约，已被正式版本引用的原件不可因暂存到期而删除。独立多对象必须同时落账时，业务模块另行设计事务和部署条件；MongoDB standalone 不支持多文档事务。<a href="https://www.mongodb.com/docs/manual/core/transactions-production-consideration/">MongoDB 事务部署要求</a></li>
+</ol>
+<p>上述提交机制适用于需要员工负责的正式业务动作。首版工具权限必须守住本机前台会话与提交桥；若后续开放任意本机代码执行，正式凭据需另行验证进程隔离或用户在场授权。草稿自动保存、模型调用、任务重试和财务第二人复核各有自己的动作语义。财务复核适用时，以复核人自己的身份提交另一条业务命令，保留经办人已经确认的原版本。</p>
+
+<h2 id="http">接口与一个合同例子</h2>
+<p>公共前缀为 <code>/api/v1</code>。配套文件包含 6 个公共操作和 2 个用于评审的合同操作，定义请求、响应、授权种类与错误结构。合同路径标记为示例，等做到合同功能时再冻结其字段。<a href="enterprise-backend.openapi.json">可机读的 OpenAPI 契约</a></p>
+<table><thead><tr><th>公共接口</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>GET /me</code></td><td>读取当前员工身份、岗位能力和获准下发的 Agent。</td></tr>
+<tr><td><code>POST /evidence-uploads</code></td><td>员工发起正式提交时，暂存所需原件，返回带到期时间的 <code>evidenceId</code>、摘要和大小。上传本身不会归档或计入统计。</td></tr>
+<tr><td><code>GET /submission-receipts/{id}</code></td><td>恢复指定提交的回执，并取得确切的 <code>resourceType / resourceId / version</code>。</td></tr>
+<tr><td>证据目录和原件读取</td><td><code>GET /resources/{resourceType}/{resourceId}/versions/{version}/evidence</code> 列出该版本的证据及定位；在其后追加 <code>/{evidenceId}/content</code> 读取原件。两步均检查当前权限。</td></tr>
+<tr><td><code>GET /audit/events</code></td><td>按指定业务对象和游标分页查询提交记录，审计查询还需要相应权限。</td></tr>
+</tbody></table>
+<p>例：合同已经归档，第 7 版金额待核。员工打开 <code>GET /contracts/{contractId}/amount-review</code>，取得版本 7、规则版本、待核项和可见原文。对照第 3 页后，控制台发出下列命令。相同数据无论由员工手填或 Agent 起草，都走同一入口。</p>
+<pre>POST /api/v1/contracts/c-17/amount-confirmations
+Idempotency-Key: 9249eb3d-0bcf-4983-8b24-cd8cc1fc0399
+Content-Type: application/json
+
+{
+  "expectedVersion": 7,
+  "ruleVersion": "contract-policy-3",
+  "money": {"amount": "1200000.00", "currency": "CNY"},
+  "reviewedEvidence": [{"evidenceId": "ev-9", "page": 3}]
+}</pre>
+<p>成功时返回包含第 8 版、员工身份、服务端时间和规则版本的回执。员工已核对金额与是否已满足公司财务复核条件，是两个业务判断；合同模块决定这笔金额何时可以进入统计。此例的响应不设置平台通用的 <code>completed</code> 字段。</p>
+<p><strong>错误处理。</strong><code>401</code> 重新认证；<code>403</code> 表示操作未获授权；不可见对象与不存在对象统一使用 <code>404</code>。<code>409</code> 表示请求重放内容冲突、对象被更新或规则已变；<code>422</code> 表示业务检查未通过，例如确认金额缺少可用依据。统一错误体为 <code>code / message / traceId</code>，版本冲突可附当前版本。可先归档的合同使用其归档命令，允许的缺件由合同模块校验并保存。</p>
+
+<h2 id="accept">第一轮骨架怎样验收</h2>
+<p>使用一个测试业务和两名员工就能检验平台，暂不开发完整合同、会议或财务功能。顺序为“空库启动 → 受权读取 → 完成一笔确认 → 重试与并发 → 追溯到原件”。</p>
+<ul>
+<li>同一条业务命令，手填和 Agent 起草经员工确认后结果一致。Harness 凭据直调提交接口被拒；尝试调用正式提交桥失败；确认后更改某字段无法沿用原确认。</li>
+<li>两人基于版本 7 同时提交，恰有一份第 8 版。成功回包丢失、服务重启、规则变化后，以原键重放仍返回最初的回执。越权主体重放或访问历史证据得不到内容。</li>
+<li>原件已上传但未提交时正式台账中没有记录。模拟提交前后进程退出或暂存回收，已提交版本均可从回执找到原件和核对页，无重复版本或审计。</li>
+<li>从空库建立测试资料，再将同版程序部署到干净工作站，由两台 Windows 客户端联调。记录 JVM 和 Native 下业务进程及整机的空闲/负载内存、提交 P95 和原件读取耗时。核对重启后的数据与授权。</li>
+</ul>
+<p class="meta">工程状态：本次交付为设计文档与接口文件。上述运行、并发、故障注入及性能项目是后续 Java 骨架的验收用例。</p>
+</details></main></body></html>

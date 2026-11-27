@@ -1,0 +1,4 @@
+# 与TTS分开部署。torch版本按CPU/CUDA驱动选用，不在业务Java进程中安装。
+qwen-asr==0.0.6
+transformers==4.57.6
+six==1.17.0

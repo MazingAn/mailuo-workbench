@@ -1,0 +1,215 @@
+{
+  "project": "脉络 2.0",
+  "requirements": [
+    {
+      "id": "R01",
+      "title": "企业单中心与空库部署",
+      "module": "M01",
+      "acceptance": "A01"
+    },
+    {
+      "id": "R02",
+      "title": "身份与任务权限",
+      "module": "M02",
+      "acceptance": "A02"
+    },
+    {
+      "id": "R03",
+      "title": "业务独立定义产物与完成条件",
+      "module": "M07",
+      "acceptance": "A03"
+    },
+    {
+      "id": "R04",
+      "title": "正式提交、版本竞争与重试",
+      "module": "M03",
+      "acceptance": "A04"
+    },
+    {
+      "id": "R05",
+      "title": "原件、证据定位及读取",
+      "module": "M04",
+      "acceptance": "A05"
+    },
+    {
+      "id": "R06",
+      "title": "审计与历史回执追溯",
+      "module": "M05",
+      "acceptance": "A06"
+    },
+    {
+      "id": "R07",
+      "title": "岗位 Skill 发布、同步与回退",
+      "module": "M06",
+      "acceptance": "A07"
+    },
+    {
+      "id": "R08",
+      "title": "双端同样本对照验收",
+      "module": "M06",
+      "acceptance": "A08"
+    },
+    {
+      "id": "R09",
+      "title": "企业统一模型网关",
+      "module": "M08",
+      "acceptance": "A09"
+    },
+    {
+      "id": "R10",
+      "title": "企业机器人与受权业务工具",
+      "module": "M09",
+      "acceptance": "A10"
+    },
+    {
+      "id": "R11",
+      "title": "长录音与个人转写结果",
+      "module": "M10",
+      "acceptance": "A11"
+    },
+    {
+      "id": "R12",
+      "title": "恢复、隔离与部署性能",
+      "module": "M01",
+      "acceptance": "A12"
+    }
+  ],
+  "modules": [
+    {
+      "id": "M01",
+      "title": "应用装配、部署与运行保障（P1 先做骨架）",
+      "phase": "P1",
+      "dependsOn": [],
+      "receipt": "acceptance/M01.json"
+    },
+    {
+      "id": "M02",
+      "title": "身份与任务范围内的资源授权",
+      "phase": "P2",
+      "dependsOn": [
+        "M01"
+      ],
+      "receipt": "acceptance/M02.json"
+    },
+    {
+      "id": "M03",
+      "title": "正式提交、版本与幂等",
+      "phase": "P2",
+      "dependsOn": [
+        "M02"
+      ],
+      "receipt": "acceptance/M03.json"
+    },
+    {
+      "id": "M04",
+      "title": "原件与证据",
+      "phase": "P2",
+      "dependsOn": [
+        "M02"
+      ],
+      "receipt": "acceptance/M04.json"
+    },
+    {
+      "id": "M05",
+      "title": "审计与回执追溯",
+      "phase": "P2",
+      "dependsOn": [
+        "M03",
+        "M04"
+      ],
+      "receipt": "acceptance/M05.json"
+    },
+    {
+      "id": "M06",
+      "title": "领域内 Skill 发布与双端验收（按领域跟踪）",
+      "phase": "P2",
+      "dependsOn": [
+        "M02"
+      ],
+      "receipt": "acceptance/M06.json"
+    },
+    {
+      "id": "M07",
+      "title": "业务领域试点（合同阅读仅作示例）",
+      "phase": "P2",
+      "dependsOn": [
+        "M02",
+        "M03",
+        "M04",
+        "M05"
+      ],
+      "receipt": "acceptance/M07.json"
+    },
+    {
+      "id": "M08",
+      "title": "公司模型网关",
+      "phase": "P2",
+      "dependsOn": [
+        "M02"
+      ],
+      "receipt": "acceptance/M08.json"
+    },
+    {
+      "id": "M09",
+      "title": "服务端企业机器人",
+      "phase": "P3",
+      "dependsOn": [
+        "M06",
+        "M07",
+        "M08"
+      ],
+      "receipt": "acceptance/M09.json"
+    },
+    {
+      "id": "M10",
+      "title": "后台转写与临时资料",
+      "phase": "P3",
+      "dependsOn": [
+        "M01",
+        "M02"
+      ],
+      "receipt": "acceptance/M10.json"
+    }
+  ],
+  "documents": [
+    {
+      "title": "后端需求规格说明书",
+      "path": "docs/backend-requirements.md"
+    },
+    {
+      "title": "模块计划与对齐",
+      "path": "docs/module-plan.md"
+    },
+    {
+      "title": "DDD设计与包类目录",
+      "path": "docs/ddd-design-and-packages.md"
+    },
+    {
+      "title": "工程约定",
+      "path": "docs/engineering-conventions.md"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D01",
+      "title": "首轮交付范围与顺序",
+      "scope": "先确定包命名、工程架构与基础设施，再进入业务领域。本次确定顺序。"
+    },
+    {
+      "id": "D02",
+      "title": "DDD 边界、包名与公开接口",
+      "scope": "bootstrap、platform、business、ai 分包。每个业务领域拥有契约、Skill、发布和验收样本。合同阅读示范结构。"
+    },
+    {
+      "id": "D03",
+      "title": "数据一致性与首装拓扑",
+      "scope": "每家公司一个 MongoDB 业务库，单体共享连接，领域维护集合与索引。原件保存在工作站，业务版本与回执一起写入。有跨记录事务需求时再引入 PostgreSQL。"
+    },
+    {
+      "id": "D04",
+      "title": "工具链与质量基线",
+      "scope": "JDK/Maven、Spring Boot 与 AgentScope 版本组合、JVM/Native 测量及工程约定"
+    }
+  ],
+  "approval": "reviews/architecture-decisions.json"
+}

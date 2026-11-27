@@ -1,0 +1,197 @@
+.contract-chat {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.contract-working-toolbar, .contract-working-footer, .contract-customer, .contract-read-state {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.contract-working-title, .contract-working-actions, .contract-field-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.contract-working-title { min-width: 0; }
+.contract-working-title > .el-icon { font-size: 20px; }
+.contract-working-title strong,
+.contract-working-title small { display: block; overflow-wrap: anywhere; }
+.contract-working-title small, .contract-read-state, .contract-section-note, .contract-evidence, .contract-read-details {
+  font-size: var(--el-font-size-small);
+  color: var(--el-text-color-secondary);
+}
+.contract-working-actions { flex-wrap: wrap; }
+.contract-working-actions .el-select { width: 164px; }
+.contract-working-actions .el-button + .el-button { margin-left: 0; }
+.contract-read-state { min-height: 30px; }
+.contract-worksheet h3 { margin-block: 0 var(--space-1); }
+.contract-working-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--space-4); }
+.contract-field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.contract-field-label { font-weight: 600; min-height: 24px; }
+.contract-field .el-date-editor { width: 100%; }
+.contract-mark.el-button { flex: none; padding: 0; width: 24px; height: 24px; margin: 0; }
+.contract-mark.el-button > .el-icon { font-size: 17px; }
+.contract-verified { color: var(--success) !important; font-weight: 600; }
+.contract-pending { color: var(--warning) !important; font-weight: 500; }
+.contract-field-label .el-icon { font-size: 16px; }
+.contract-money { display: grid; grid-template-columns: minmax(0, 1fr) 75px; gap: 6px; }
+.contract-customer { padding: 10px var(--space-3); border-radius: 8px; background: var(--el-fill-color-light); }
+.contract-customer-search { width: 100%; display: flex; gap: var(--space-2); align-items: center; }
+.contract-section { border-top: 1px solid var(--el-border-color-lighter); padding-top: var(--space-2); }
+.contract-section > summary, .contract-evidence > summary, .contract-read-details > summary { cursor: pointer; }
+.contract-section > summary { font-weight: 600; }
+.contract-section-note { margin-inline-start: 6px; font-weight: 400; }
+.contract-key-details { display: grid; gap: 10px; }
+.contract-schedule-name { display: flex; align-items: center; gap: 6px; }
+.contract-schedule-name .el-input { min-width: 0; }
+.contract-source-links { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) 10px; }
+.contract-source-links .el-button, .contract-evidence .el-button.is-link { margin: 0; padding: 2px; }
+.contract-evidence li > span:first-child { margin-inline-end: var(--space-2); }
+.contract-article-panel { margin-top: var(--space-3); padding: 10px 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; }
+.contract-article { display: grid; gap: 10px; line-height: 1.7; overflow-wrap: anywhere; }
+.contract-article section + section { border-top: 1px solid var(--el-border-color-lighter); padding-top: var(--space-2); }
+.contract-article-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
+.contract-article-heading h4, .contract-article-heading h5 { margin: 0; font-size: 14px; font-weight: 600; }
+.contract-article-panel > header { margin-bottom: 6px; }
+.contract-article-panel > header > .el-button:last-child { margin-inline-start: auto; }
+.contract-article p, .contract-article ul { margin: var(--space-1) 0; }
+.contract-article ul { padding-inline-start: var(--space-5); }
+.contract-optional-grid { display: grid; gap: var(--space-2); padding-block: var(--space-2); }
+.contract-optional-grid label { display: grid; gap: 6px; }
+.contract-schedule-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: var(--space-2); }
+.contract-schedule-title h4 { margin: 0; }
+.contract-schedule-scroll { overflow-x: auto; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; }
+.contract-schedule-table { width: 100%; min-width: 440px; border-collapse: collapse; table-layout: fixed; }
+.contract-schedule-table th { text-align: left; font-size: 12px; background: var(--el-fill-color-lighter); color: var(--el-text-color-secondary); }
+.contract-schedule-table th:first-child { width: 40%; }
+.contract-schedule-table th, .contract-schedule-table td { padding: 7px 10px; }
+.contract-schedule-table td { vertical-align: top; border-top: 1px solid var(--el-border-color-lighter); }
+.contract-schedule-table td > small { display: block; margin-top: var(--space-1); }
+.contract-schedule-table td .el-date-editor, .contract-schedule-table td .el-select { width: 100%; }
+.contract-date-plan { display: grid; gap: 5px; }
+.contract-date-adjustment { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.contract-date-adjustment .el-button { margin: 0; }
+.contract-expected-date { font-variant-numeric: tabular-nums; }
+.contract-delay-options { display: grid; gap: var(--space-2); }
+.contract-delay-options small { color: var(--el-text-color-secondary); }
+.contract-delay-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.contract-delay-choices .el-button { margin: 0; }
+.contract-delay-options > .el-button { justify-self: start; }
+.contract-evidence p, .contract-evidence ul, .contract-read-details ul { margin-block: var(--space-1); }
+.contract-fulfillment-fields { padding-block: var(--space-2); }
+.contract-working-footer { padding-top: var(--space-2); border-top: 1px solid var(--el-border-color-lighter); }
+.contract-working-footer > .contract-working-actions { margin-inline-start: auto; }
+.contract-followup-composer { display: flex; gap: var(--space-2); margin-top: 10px; }
+@media (max-width: 640px) { .contract-working-grid { grid-template-columns: minmax(0, 1fr); } }
+.chat-thread { overflow-y: auto; overscroll-behavior-y: contain; }
+.chat-welcome, .chat-stream, .chat-composer-area { max-width: 760px; margin-inline: auto; }
+.chat-welcome {
+  display: grid;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  text-align: center;
+}
+.chat-welcome-icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 2px;
+  border: 1px solid var(--el-color-primary-light-8);
+  border-radius: 14px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary-dark-2);
+  font-size: 22px;
+}
+.chat-welcome h2 { margin: 0; font-size: clamp(20px, 3vw, 28px); font-weight: 600; }
+.chat-welcome p, .chat-muted { margin: 0; color: var(--el-text-color-secondary); }
+.chat-stream { display: grid; gap: var(--space-6); padding: 14px var(--space-3) 22px; }
+.chat-turn { display: grid; min-width: 0; gap: 14px; }
+.chat-user-message {
+  justify-self: end;
+  min-width: 0;
+  max-width: min(86%, 540px);
+  padding: 10px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px 14px 4px 14px;
+  background: var(--el-fill-color-light);
+}
+.chat-user-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message-file { display: flex; min-width: 0; align-items: center; gap: var(--space-2); margin-bottom: 7px; overflow-wrap: anywhere; }
+.chat-message-file .el-icon { flex: none; color: var(--el-color-primary-dark-2); }
+.chat-message-file small { display: block; color: var(--el-text-color-secondary); }
+.chat-assistant-message { display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.chat-speaker { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+.chat-speaker .el-icon { color: var(--el-color-primary-dark-2); }
+.chat-result {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px var(--space-4);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+}
+.chat-result h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.chat-result-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin: 0; }
+.chat-result dt, .chat-result small { color: var(--el-text-color-secondary); font-size: 12px; }
+.chat-result dd { margin: 2px 0 0; white-space: pre-wrap; }
+.chat-result-summary { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.chat-result-section { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid var(--el-border-color-lighter); }
+.chat-result-section h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; }
+.chat-result-section h4 .el-icon { color: var(--el-color-primary); }
+.chat-facts-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.chat-facts-form label { display: grid; min-width: 0; gap: var(--space-1); color: var(--el-text-color-regular); font-size: 12px; }
+.chat-facts-form .el-date-editor.el-input { width: 100%; }
+.chat-edit-summary { grid-column: 1 / -1; }
+.chat-inline-actions { display: flex; justify-content: flex-start; }
+.chat-fulfillment-evidence { display: flex; gap: var(--space-2) var(--space-3); align-items: flex-start; justify-content: space-between; flex-wrap: wrap; padding: 9px 11px; background: var(--el-fill-color-light); border-radius: var(--el-border-radius-base); }
+.chat-fulfillment-evidence small { margin-left: 7px; }
+.chat-fulfillment-evidence p { margin: var(--space-1) 0 0; }
+.chat-fulfillment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 215px)); gap: var(--space-2); }
+.chat-fulfillment-fields .el-date-editor.el-input { width: 100%; }
+.chat-extracted-rows { display: grid; gap: 5px; margin: 0; padding-inline-start: var(--space-5); }
+.chat-extracted-rows small { display: block; }
+.chat-timeline-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-3); margin-block: 3px; }
+.chat-timeline-dates small { display: inline; margin-right: 3px; }
+.chat-timeline-dates .el-date-editor.el-input { width: 145px; }
+.chat-timeline-dates .el-select { width: 132px; }
+.chat-customer-link { display: grid; gap: 6px; padding: var(--space-3) 14px; border: 1px solid var(--el-border-color-light); border-radius: 10px; }
+.chat-customer-link > p { margin: 0; }
+.chat-customer-link .chat-card-actions { justify-content: flex-start; }
+.chat-customer-link > .el-button { justify-self: start; }
+.chat-extraction-notices { color: var(--el-text-color-secondary); font-size: 12px; }
+.chat-extraction-notices summary { cursor: pointer; }
+.chat-extraction-notices ul { margin: 5px 0; padding-inline-start: var(--space-5); }
+.chat-card-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.chat-card-actions .chat-muted { margin-right: auto; font-size: 12px; }
+.chat-card-actions .el-button + .el-button { margin-left: 0; }
+.chat-composer-area { display: grid; width: 100%; gap: 6px; padding: var(--space-2) var(--space-3) 2px; }
+.chat-composer {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 16px;
+  background: var(--admin-glass-floating);
+  backdrop-filter: var(--admin-glass-filter);
+  box-shadow: var(--el-box-shadow-light);
+}
+.chat-composer:focus-within { border-color: var(--el-color-primary-light-4); }
+.chat-composer .el-textarea__inner { resize: none; background: transparent; box-shadow: none; }
+.chat-composer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.chat-composer-actions .el-select { width: min(265px, 100%); }
+.chat-composer-actions .chat-send { margin-left: auto; }
+.chat-attachment { display: flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; padding: 0 5px 0 9px; background: var(--el-fill-color-light); border-radius: var(--el-border-radius-base); }
+.chat-attachment span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+@media (max-width: 720px) {
+  .chat-result-facts, .chat-facts-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-composer-actions .el-select { flex-basis: 100%; width: 100%; }
+}

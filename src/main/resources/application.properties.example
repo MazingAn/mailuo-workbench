@@ -1,0 +1,34 @@
+spring.application.name=mailuo-workbench
+server.address=127.0.0.1
+mailuo.mongodb.uri=${MAILUO_MONGODB_URI:mongodb://127.0.0.1:27027/mailuo_workbench?serverSelectionTimeoutMS=3000}
+mailuo.originals.root=${MAILUO_ORIGINALS_ROOT:./data/originals}
+mailuo.sql.url=${MAILUO_SQL_URL:jdbc:postgresql://127.0.0.1:5432/mailuo_workbench}
+mailuo.sql.username=${MAILUO_SQL_USERNAME:mailuo}
+mailuo.sql.password=${MAILUO_SQL_PASSWORD}
+mailuo.models.master-key=${MAILUO_MODELS_MASTER_KEY}
+
+# 可选。合同 OCR 的 Python 解释器和 PP-OCRv5 ONNX 权重目录。
+# mailuo.contract.ocr.python=${MAILUO_CONTRACT_OCR_PYTHON:}
+# mailuo.contract.ocr.models=${MAILUO_CONTRACT_OCR_MODELS:}
+# mailuo.contract.ocr.device=${MAILUO_CONTRACT_OCR_DEVICE:auto}
+
+# 可选。启动时发布的组织架构模板，支持 classpath: 或 file: 指向 JSON。
+# mailuo.templates.organizations=classpath:templates/organizations.json
+
+# 可选。启动时补录的 CRM 单位性质，可用 classpath: 或 file: 指向 JSON。
+# mailuo.crm.unit-nature-seeds=classpath:crm/unit-natures.json
+
+# 首次部署时填写管理员登录名和初始密码。两项留空则跳过建号。
+mailuo.admin.username=
+mailuo.admin.password=
+
+# 可选。仅供独立企业智能体读取公司级报表，使用部署环境生成的随机密钥。
+mailuo.enterprise.report-token=${MAILUO_ENTERPRISE_REPORT_TOKEN:}
+
+# 对话语音默认通过 Java 服务器。命令由运维配置为 JSON 数组，复用统一模型目录。
+mailuo.speech.command=${MAILUO_SPEECH_COMMAND:[]}
+mailuo.speech.tts-command=${MAILUO_SPEECH_TTS_COMMAND:[]}
+# 可选。服务器驻留语音文字纠正；JSON内中文路径直接写入properties时须使用Unicode转义。
+mailuo.speech.proofread-command=${MAILUO_SPEECH_PROOFREAD_COMMAND:[]}
+# 项目实际日期按公司业务时区判断；技术时间戳仍保存为 Instant。
+mailuo.projects.zone=${MAILUO_PROJECTS_ZONE:Asia/Shanghai}

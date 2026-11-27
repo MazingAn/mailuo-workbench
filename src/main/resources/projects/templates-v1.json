@@ -1,0 +1,1716 @@
+[
+  {
+    "id": "general",
+    "version": 1,
+    "name": "通用项目",
+    "description": "适合跨类型与暂未确定类型的项目",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "deliverables",
+        "label": "交付物说明",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "列出本次预期交付成果",
+        "options": []
+      }
+    ],
+    "phases": [
+      "准备",
+      "实施",
+      "交付",
+      "收尾"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "outputs",
+        "name": "成果与交付",
+        "guidance": "按实际成果组织交付资料"
+      }
+    ]
+  },
+  {
+    "id": "professional-service",
+    "version": 1,
+    "name": "咨询与专业服务",
+    "description": "咨询 设计 检测 评估 审计等按成果交付的服务",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "serviceObject",
+        "label": "服务对象",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "说明为谁提供服务",
+        "options": []
+      },
+      {
+        "code": "serviceMethod",
+        "label": "服务方法",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "访谈 调研 检测或现场服务方式",
+        "options": []
+      },
+      {
+        "code": "deliverables",
+        "label": "报告与成果",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "成果名称 格式 提交频率与确认人",
+        "options": []
+      }
+    ],
+    "phases": [
+      "需求澄清",
+      "服务实施",
+      "成果审阅",
+      "交付"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "research",
+        "name": "调研与服务过程",
+        "guidance": "调研计划 访谈 服务记录"
+      },
+      {
+        "code": "reports",
+        "name": "报告与成果",
+        "guidance": "成果版本 反馈与定稿"
+      }
+    ]
+  },
+  {
+    "id": "operations-service",
+    "version": 1,
+    "name": "运维与持续服务",
+    "description": "有服务周期的运维 维保 驻场与托管服务",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "serviceObject",
+        "label": "服务系统或资产",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "列出覆盖的系统 设备或场所",
+        "options": []
+      },
+      {
+        "code": "serviceWindow",
+        "label": "服务时段",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "说明覆盖周期 值守时段及节假日安排",
+        "options": []
+      },
+      {
+        "code": "serviceLevel",
+        "label": "响应与恢复要求",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "分别记录响应时间 恢复目标和衡量口径",
+        "options": []
+      },
+      {
+        "code": "serviceExclusions",
+        "label": "服务边界与例外",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "哪些故障 耗材和变更需要额外确认",
+        "options": []
+      }
+    ],
+    "phases": [
+      "接管",
+      "周期服务",
+      "服务评估",
+      "移交"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "assets",
+        "name": "系统与资产",
+        "guidance": "服务对象 配置基线和运维手册"
+      },
+      {
+        "code": "operations",
+        "name": "服务记录",
+        "guidance": "巡检 工单 故障 处置与周期报告"
+      }
+    ]
+  },
+  {
+    "id": "construction",
+    "version": 1,
+    "name": "建设与施工",
+    "description": "建筑 装修 安装 维修及基础设施施工项目",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "site",
+        "label": "建设地点",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "填写现场与施工区域",
+        "options": []
+      },
+      {
+        "code": "workScope",
+        "label": "工程内容与规模",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "说明建设范围 规模与主要产出",
+        "options": []
+      },
+      {
+        "code": "participants",
+        "label": "建设与参建单位",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录建设 施工 监理 设计等责任方",
+        "options": []
+      },
+      {
+        "code": "permits",
+        "label": "前置手续与条件",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "按具体项目记录许可 用地 进场等前置条件",
+        "options": []
+      }
+    ],
+    "phases": [
+      "前期准备",
+      "设计与准备",
+      "施工",
+      "竣工验收",
+      "移交"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "design",
+        "name": "设计与图纸",
+        "guidance": "图纸版本 会审与技术交底"
+      },
+      {
+        "code": "siteRecords",
+        "name": "施工与现场",
+        "guidance": "进度 质量 检查和现场记录"
+      },
+      {
+        "code": "completion",
+        "name": "竣工与移交",
+        "guidance": "竣工资料 验收及移交清单"
+      }
+    ]
+  },
+  {
+    "id": "systems-integration",
+    "version": 1,
+    "name": "设备与系统集成",
+    "description": "软硬件采购 安装 集成 联调及系统上线",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "systemBoundary",
+        "label": "系统边界",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "覆盖哪些子系统 与外部系统如何衔接",
+        "options": []
+      },
+      {
+        "code": "equipmentScope",
+        "label": "设备与集成范围",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "列出设备 软件 安装和配置范围",
+        "options": []
+      },
+      {
+        "code": "interfaces",
+        "label": "接口与依赖",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "写明接口责任人 数据协议与外部依赖",
+        "options": []
+      },
+      {
+        "code": "siteReadiness",
+        "label": "现场准备条件",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "供电 网络 场地 进场与数据条件",
+        "options": []
+      }
+    ],
+    "phases": [
+      "方案",
+      "采购与准备",
+      "安装集成",
+      "联调验收",
+      "移交"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "architecture",
+        "name": "方案与接口",
+        "guidance": "总体方案 接口定义和配置基线"
+      },
+      {
+        "code": "equipment",
+        "name": "设备与配置",
+        "guidance": "清单 到货 安装与配置"
+      },
+      {
+        "code": "commissioning",
+        "name": "联调与测试",
+        "guidance": "测试结果 问题闭环与验收"
+      }
+    ]
+  },
+  {
+    "id": "software-development",
+    "version": 1,
+    "name": "软件开发",
+    "description": "定制软件 平台 应用与数字化交付",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "users",
+        "label": "用户与使用场景",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "谁在什么场景完成什么任务",
+        "options": []
+      },
+      {
+        "code": "functionalScope",
+        "label": "功能范围",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "列出本次需求与范围边界",
+        "options": []
+      },
+      {
+        "code": "deliveryMode",
+        "label": "交付与部署环境",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "部署方式 环境责任和版本交付方式",
+        "options": []
+      },
+      {
+        "code": "repository",
+        "label": "代码与成果位置",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "仅填仓库或资料地址 凭据通过专门机制管理",
+        "options": []
+      }
+    ],
+    "phases": [
+      "需求调研",
+      "方案与原型",
+      "迭代开发",
+      "测试验收",
+      "上线移交"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "requirements",
+        "name": "需求与设计",
+        "guidance": "调研 需求 原型与设计决策"
+      },
+      {
+        "code": "development",
+        "name": "开发与版本",
+        "guidance": "代码引用 版本记录和变更"
+      },
+      {
+        "code": "testing",
+        "name": "测试与发布",
+        "guidance": "测试报告 发布 回退和运维移交"
+      }
+    ]
+  },
+  {
+    "id": "research-development",
+    "version": 1,
+    "name": "研究与试验开发",
+    "description": "技术研究 新产品 样机和试验验证",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "researchQuestion",
+        "label": "研究问题",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "需要解决的科学 技术或产品问题",
+        "options": []
+      },
+      {
+        "code": "technicalGoals",
+        "label": "技术目标与验证口径",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "指标值或探索性验证准则 允许记录未达成结果",
+        "options": []
+      },
+      {
+        "code": "technicalRoute",
+        "label": "技术路线",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "候选方案 试验方法与关键假设",
+        "options": []
+      },
+      {
+        "code": "intellectualProperty",
+        "label": "成果与知识产权约定",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录成果归属 数据范围和发表约定",
+        "options": []
+      }
+    ],
+    "phases": [
+      "立项探索",
+      "方案与设计",
+      "试验迭代",
+      "验证评估",
+      "成果移交"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "methods",
+        "name": "路线与试验",
+        "guidance": "试验计划 方法 样品与参数"
+      },
+      {
+        "code": "data",
+        "name": "试验数据与结果",
+        "guidance": "数据版本 分析结果及失败经验"
+      },
+      {
+        "code": "researchOutputs",
+        "name": "技术成果",
+        "guidance": "报告 样机 设计和成果引用"
+      }
+    ]
+  },
+  {
+    "id": "procurement-delivery",
+    "version": 1,
+    "name": "采购与供货",
+    "description": "设备 物资 批量供货及交付项目",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "supplyScope",
+        "label": "供货范围",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "品项 规格 数量或批次",
+        "options": []
+      },
+      {
+        "code": "deliveryPlace",
+        "label": "交付地点与方式",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "到货地点 运输 安装责任和交接条件",
+        "options": []
+      },
+      {
+        "code": "qualityChecks",
+        "label": "质量与检验要求",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "到货检验 合格证明和质量约定",
+        "options": []
+      },
+      {
+        "code": "warranty",
+        "label": "质保与售后",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "保修起算 条件与处理窗口",
+        "options": []
+      }
+    ],
+    "phases": [
+      "需求确认",
+      "采购生产",
+      "发运到货",
+      "验收交接"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "supply",
+        "name": "采购与供货资料",
+        "guidance": "品项 订单 供应商和批次"
+      },
+      {
+        "code": "logistics",
+        "name": "物流与交接",
+        "guidance": "发运 到货 检验及签收"
+      }
+    ]
+  },
+  {
+    "id": "events-training",
+    "version": 1,
+    "name": "活动与培训",
+    "description": "会议 展览 培训 宣传和活动执行",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "audience",
+        "label": "参与对象",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "受众 范围 规模和报名方式",
+        "options": []
+      },
+      {
+        "code": "eventPlan",
+        "label": "活动或课程方案",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "内容 日程 讲师或现场安排",
+        "options": []
+      },
+      {
+        "code": "venue",
+        "label": "场地与渠道",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "线下场地或线上平台及保障",
+        "options": []
+      },
+      {
+        "code": "evaluation",
+        "label": "效果评价",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "反馈 考核 参与度与成果衡量方式",
+        "options": []
+      }
+    ],
+    "phases": [
+      "策划",
+      "筹备",
+      "实施",
+      "效果评估"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "planning",
+        "name": "策划与课程",
+        "guidance": "策划 日程 课程和确认版本"
+      },
+      {
+        "code": "execution",
+        "name": "执行与反馈",
+        "guidance": "签到 执行记录 满意度与总结"
+      }
+    ]
+  },
+  {
+    "id": "internal-change",
+    "version": 1,
+    "name": "内部改进与变革",
+    "description": "流程改进 组织调整 内部数字化和管理改进",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "currentProblem",
+        "label": "现状与问题",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "说明目前流程的具体问题",
+        "options": []
+      },
+      {
+        "code": "targetChange",
+        "label": "目标变化",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "说明希望改变的流程 能力与衡量方式",
+        "options": []
+      },
+      {
+        "code": "affectedTeams",
+        "label": "涉及团队",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "列出参与团队 负责人和影响范围",
+        "options": []
+      },
+      {
+        "code": "adoption",
+        "label": "落地与推广",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "试点 培训 推广与效果反馈",
+        "options": []
+      }
+    ],
+    "phases": [
+      "诊断",
+      "方案",
+      "试点",
+      "推广",
+      "成效评估"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "项目基础信息 范围与决策记录"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "通过权限引用已确认合同及相应版本"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "经人工选入的会议 对话结论及决策依据"
+      },
+      {
+        "code": "changes",
+        "name": "变更与风险",
+        "guidance": "范围变更 风险 处置过程与批准依据"
+      },
+      {
+        "code": "closure",
+        "name": "验收与复盘",
+        "guidance": "验收记录 移交材料和可复用经验"
+      },
+      {
+        "code": "baseline",
+        "name": "现状与基线",
+        "guidance": "现状流程 指标和问题证据"
+      },
+      {
+        "code": "pilot",
+        "name": "试点与推广",
+        "guidance": "方案 试点 培训和推广反馈"
+      }
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "upstream": "https://github.com/deepseek-ai/deepseek-harness",
+  "version": "dsh-v0.2.2-rc.3",
+  "commit": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+  "license": "MIT",
+  "packages": [
+    "compaction/compaction-image-offload",
+    "core/agent",
+    "core/agent-loop",
+    "core/scope",
+    "core/session",
+    "core/system-prompt",
+    "core/tool-executor-native",
+    "core/tools",
+    "llm/llm",
+    "session/session-format",
+    "session/session-format-catalog",
+    "session/session-format-v0-to-v1",
+    "session/session-format-v1-to-v2",
+    "session/session-format-v2-to-v3",
+    "session/session-format-v3-to-v4",
+    "session/session-persistence",
+    "session/session-persistence-jsonl",
+    "session/session-projection",
+    "typert/protocol",
+    "util/brand",
+    "util/crypto",
+    "util/error",
+    "util/time",
+    "util/timeout",
+    "util/values"
+  ],
+  "libraries": [
+    "cordis",
+    "cosmokit",
+    "schemastery"
+  ],
+  "sourceConfiguration": "tsconfig.base.json"
+}

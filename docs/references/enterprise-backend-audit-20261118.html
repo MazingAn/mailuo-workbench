@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脉络工作台 · 企业版后端架构审计</title>
+<style>
+  :root { color-scheme: light; --ink: #19252d; --muted: #485762; --accent: #175e64; --line: #d6dfe0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f6f6; color: var(--ink); font: 16px/1.65 system-ui, "Microsoft YaHei", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 38px clamp(20px, 5vw, 56px) 45px; background: white; }
+  header { border-top: 5px solid var(--accent); padding-top: 18px; }
+  h1 { font-size: clamp(1.85rem, 5vw, 2.55rem); line-height: 1.2; margin: 6px 0 16px; }
+  h2 { font-size: 1.4rem; margin: 30px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.1rem; line-height: 1.45; margin: 23px 0 6px; }
+  p { margin: 0 0 10px; }
+  li { margin: 0 0 7px; }
+  ol, ul { padding-left: 1.65em; }
+  a { color: #115c63; text-underline-offset: 0.17em; }
+  .meta, .source { color: var(--muted); font-size: 0.9rem; }
+  .lead { padding: 12px 16px; background: #eaf4f2; border-left: 4px solid var(--accent); }
+  code { font-size: 0.9em; overflow-wrap: anywhere; }
+  @media print { body { background: white; } main { max-width: none; padding: 0; } article { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="meta">2026 年 11 月 18 日 · 审计 11 月 17 日交付</p>
+<h1>企业版后端架构审计</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+<p class="lead"><strong>架构可以进入最小骨架验证。先把同一份资料的字段权限、人工确认和正式写入的并发规则做实，再冻结联调接口。</strong>保留 Java 模块化单体、业务模块独占写入口、单条权威修订保存提交事实的设计。</p>
+</header>
+
+<section>
+<h2>11 月 17 日交付到哪一步</h2>
+<ul>
+<li><strong>企业版架构设计。</strong>确定从空库启动，每家公司使用一个正式数据中心，由 Spring Boot 模块化单体承载业务接口，AgentScope Java 承载企业机器人，MongoDB 保存正式业务数据。补齐员工本机 Harness、企业机器人、模型网关和员工正式提交的调用关系，以及岗位 Skill 的发布、固定版本、回退和双端样本验收。<a href="enterprise-java-backend.html">架构设计</a> · <a href="enterprise-ai-call-map.svg">AI 调用图</a></li>
+<li><strong>接口草案。</strong>定义 6 个平台操作和 2 个合同示例操作。首轮覆盖当前员工、暂存上传、回执、证据目录和原件、审计，以及合同金额待核视图和确认命令。岗位 Skill 发布、机器人委托授权和转写作业尚待接口设计。<a href="enterprise-backend.openapi.json">OpenAPI 3.1</a></li>
+<li><strong>可运行的桌面基线。</strong>本机安装版为 <code>2026.11.17.1</code>，采用 Python 后端，合同存 MongoDB、图谱用 LadybugDB，账号、来源权限、队列和账务用 SQLite。该发行的验收重点是聊天、文字访谈识人与关系追溯及本机升级。原工程的组织与权限有单独评审稿。晚间新版前端交付使用 MOCK 数据。<a href="architecture-reference-index.html#legacy-e25bc9df3bf7">版本回执</a> · <a href="architecture-reference-index.html#legacy-8ad77330aa1d">访谈实测</a> · <a href="organization-and-permissions-plan.md">权限评审稿</a> · <a href="architecture-reference-index.html#legacy-e56c1cdd00df">MOCK 交付</a></li>
+</ul>
+<p>在项目正式源码与交付目录内未定位到企业 Java 应用、Maven 构建入口或运行回执。后续双机联调、并发与故障注入、JVM 和 Native Image 的性能均属于骨架验收。</p>
+</section>
+
+<section>
+<h2>审计发现</h2>
+
+<article>
+<h3>1. 先补同一份资料内的字段与原件权限</h3>
+<p>组织与权限评审稿已经要求按账号、动作、对象及字段检查。Java 公共接口目前只表达能否读取整个资源版本，OpenAPI 的原件下载只明确对象可读和版本引用关系。员工即使只获准查看同一合同的技术条款，也需要在查看证据页、Agent 回答、审计、回执及导出时适用相同的字段边界。审计专项权限和按当前权限读取回执也应写进接口契约。</p>
+<p><strong>验收。</strong>同一份含价款的合同，研发账号能读技术条款及授权证据，财务账号能读获准的金额及原件；撤权后复查旧链接、历史回执、缓存结果和任务交付。混合原页只向有权看原件的主体开放，其余人员读取授权摘录或脱敏视图。</p>
+<p class="source"><a href="enterprise-java-backend.html#modules">资源读取接口</a> · <a href="organization-and-permissions-plan.md">权限方案第 45–53 行</a> · <a href="enterprise-backend.openapi.json">OpenAPI 第 185–190、215–261、317–324 行</a></p>
+<h4 id="contract-permission-review-decision">11 月 18 日评审决议</h4>
+<p><strong>流程和职责边界已确认。</strong>合同处理与发布审核流程纳入相关岗位 Skill 和「审核通」Skill，作为后续前端核对界面及后端审核的设计依据。</p>
+<ol>
+<li>后端先检查当前员工对该业务的上传或处理权限。原件进入受限暂存。Harness 提出敏感内容和证据位置的候选，生成待核对的摘录或脱敏件。</li>
+<li>权限系统配置资源适用的标签，以及各主体可执行的动作和范围。处理流程调用权限接口取得可用标签与规则。Harness 提出标注建议，有权人员在允许范围内核对。标签的生效和授权由后端校验。</li>
+<li>有原件读取与发布权限的人员对照原件和接收方实际会收到的版本，补标漏项并重新预览。确认时，后端检查当前权限、发布范围、原件和预览版本，发布经核对的同一份内容。内容变更须重新确认。</li>
+<li>原件与获准发布的摘录或脱敏件各有资源标识，并保留版本对应关系。后端读取时以当前主体、动作和资源检查授权。能看摘录的用户只收到获准版本，原件另验。前端负责核对和展示，业务入口、搜索、Agent 与导出沿用同一授权规则。</li>
+</ol>
+<p><strong>待设计与验收。</strong>后续确定后端资源表与权限表之间的关系，以及标签、授权和撤权接口。用一份技术与价格混排的合同验证两个账号的可见内容、证据读取及撤权后的访问。</p>
+</article>
+
+<article>
+<h3>2. 人工确认需要可验证的进程和会话边界</h3>
+<p>正式提交设计依赖受信工作台冻结员工看到的内容。Bearer 会话证明请求身份，正文摘要证明重试内容一致。人工确认成立还依赖桌面前台对凭据、草稿和提交入口的隔离。首轮应画清工作台、Harness、模型网关和企业机器人的凭据持有与调用边界，明确服务端如何接受受信确认。网关还应按路由控制可发送的数据类别，尤其是本机选页进入外部模型时。当前设计描述了原则，接口只约定员工会话。</p>
+<p><strong>验收。</strong>员工对照原件后可正式提交，草稿改值须重新确认。Harness、模型 token 和机器人凭据对同一正式提交均被拒绝。仅限内网的资料由内网模型处理；对外路由的测试记录能说明放行依据。</p>
+<p class="source"><a href="enterprise-java-backend.html#ai-calls">三条调用路径</a> · <a href="enterprise-java-backend.html#commit">提交语义</a> · <a href="enterprise-backend.openapi.json">OpenAPI 第 406、464–468 行</a></p>
+<h4 id="harness-and-robot-review">11 月 18 日评审口径</h4>
+<ol>
+<li><strong>本机模型调用。</strong>默认由平台下发模型 token，本机 Harness 直接调用模型并归集用量，再向服务端上报用量统计。模型请求在本机直连路由发送。业务服务器接收用量摘要和需要提交的业务结果。</li>
+<li><strong>调用企业工具和 API。</strong>Harness 访问企业数据时携带员工的企业认证凭据。服务端按当前身份执行已有资源授权。模型 token 仅用于推理。Harness 的企业凭据作用域限于获准的读取和草稿操作。正式审核和发布由工作台使用审批人会话确认。</li>
+<li><strong>企业机器人及发布。</strong>获授权领导发起企业级任务。机器人以独立企业身份读取企业范围内的资料，生成宏观总结、汇报或演说草稿。成果进入信息发布 SOP，复用权限系统配置业务归口审批，按事项决定是否提交总经理审批。审批通过后发布经审批的版本，内容变更须重新审批。</li>
+</ol>
+<p><strong>实施时要验证的边界。</strong>Harness 调企业 API 可以使用常规认证和资源授权，审批入口还须检查当前审批权限及成果版本。宏观总结可能引用敏感原文，发布审批发生在推理之后。企业资料可发往哪些模型，应由企业另行配置。本地上报用于用量统计，若用于强制限额或账单核对，需另有可信数据来源。</p>
+</article>
+
+<article>
+<h3>3. 明确权限、规则与写入的并发生效顺序</h3>
+<p>业务修订、证据引用、幂等键、回执和提交审计写在同一文档，配合唯一索引可以保护同一业务版本及重复提交。员工权限和规则版本由不同模块持有，草案目前先检查再落库。若撤权或切换规则发生在两步之间，设计尚未规定该提交按哪个状态生效。骨架应定义生效时点，并通过版本约束或相应事务机制实现。涉及多文档强一致时，还需明确 MongoDB 部署拓扑。</p>
+<p><strong>验收。</strong>两人从同一业务版本确认只产生一个后继版本。分别让撤权、切规则与落库交错，验证预先约定的顺序；重放已成功的命令仍须核验当前回执读取权。</p>
+<p class="source"><a href="enterprise-java-backend.html#commit">提交语义第 88–90 行</a> · <a href="https://www.mongodb.com/docs/manual/core/write-operations-atomicity/">MongoDB 原子性与唯一索引</a> · <a href="https://www.mongodb.com/docs/manual/core/transactions-production-consideration/">MongoDB 事务部署要求</a></p>
+<h4 id="independent-work-submission-review">11 月 18 日评审口径</h4>
+<ol>
+<li><strong>在个人空间处理副本。</strong>员工在获准的工作空间或本机保留自己的副本，Harness 在副本上工作，产出独立的成果文件。公共原件保留其资源和版本，成果可引用相应来源。</li>
+<li><strong>按独立成果提交和归档。</strong>员工通过传统业务 API 提交成果。服务端记录正式提交时间并用于归档排序，按提交人权限和企业 SOP 受理，完成流程后归档。即使两人处理同一份公共原件，也各自产生一条成果记录。</li>
+<li><strong>并发控制按具体动作处理。</strong>独立成果入库已经消除共同修改原件的冲突。同一请求因超时重试时按幂等规则返回回执。若业务动作会更新同一条共享记录或审批状态，由对应业务 API 或 SOP 处理该动作的并发。提交和审批各自在服务端按适用权限、规则执行。</li>
+</ol>
+<p><strong>验收。</strong>两名员工基于同一原件各提交一个成果，得到两条独立记录，按服务端提交时间排序，原件保持原版本。重试其中一个提交，返回原回执且只有一条对应记录。</p>
+</article>
+
+<article>
+<h3>4. 把回执恢复和冲突处理写进前后端契约</h3>
+<p>查询回执要求客户端已经持有回执 ID。若请求落库、响应丢失，工作台需要能在重启后恢复原幂等键及冻结请求体，才能取得同一回执。建议在发送前由受信前台保存受保护的待回执记录，收到回执后清理。同键异内容、规则更新和版本冲突分别约定业务错误码和附带字段，让工作台按各自语义恢复。</p>
+<p><strong>验收。</strong>模拟提交成功后响应丢失、工作台退出和重新登录。由原请求找回同一回执，库里只有一个新版本和一条提交事实；三类冲突触发各自的提示和恢复操作。</p>
+<p class="source"><a href="enterprise-java-backend.html#commit">冻结正文和幂等键</a> · <a href="enterprise-backend.openapi.json">OpenAPI 第 104–128、406–417、834–862、907–914 行</a></p>
+<h4 id="standard-api-review">11 月 18 日评审口径</h4>
+<p>成果提交、状态查询、重复请求和失败反馈沿用常规业务 API。各业务模块与 SOP 决定处理状态、结果和正式更新规则。第四项并入第二、三项的通用流程，本轮以业务职责和交互为主。</p>
+</article>
+
+<article>
+<h3>5. 用另一台机器验证原件与业务记录能一起恢复</h3>
+<p>原件字节与 MongoDB 修订分开保存，图谱及检索从权威记录重建。草案已考虑暂存回收与引用发布互斥。企业试点还需确定业务库、原件和撤权状态的共同恢复点，并用重建结果验证备份完整性。</p>
+<p><strong>验收。</strong>从同一恢复点恢复到干净主机，抽查已提交版本的回执、原件摘要和证据页，核对撤权状态并重建派生索引；记录可容忍的数据丢失窗口和恢复时间。<a href="enterprise-java-backend.html#accept">骨架验收草案</a> · <a href="engineering-review-and-enterprise-roadmap.html">复盘中关于重建与恢复的记录</a></p>
+<h4 id="archive-and-backup-review">11 月 18 日评审口径</h4>
+<p>企业原件统一归入企业资源库，知识库中的证据指回受管原件。成果或正式结论的更新由具体业务按授权与审批流程处理。第五项备份与跨机器恢复后置，留到部署架构阶段讨论。</p>
+</article>
+</section>
+
+<section>
+<h2>首个可验收目标</h2>
+<p>先用空库、两名员工和一份含技术条款与价款的脱敏合同，跑通登录、按字段查看、人工核对、正式提交、回执、证据回读。追加并发修改、撤权、规则切换和响应丢失用例。骨架以可重建的 JVM 工程验收，随后用同一批用例衡量 Native Image 并接入 Skill 和机器人。桌面源码根目录当前无 Git 元数据，桌面基线和 Java 新工程分别用可追溯的版本及构建回执定位。<a href="engineering-review-and-enterprise-roadmap.html">现行构建来源与缺口</a></p>
+</section>
+
+<section>
+<h2>本次核验范围</h2>
+<p>核对本机启动器版本、安装包大小和 SHA-256，均与交付回执吻合。以交付回执定位桌面基线，用项目开发环境在临时数据上重跑客户台账 3 项、资料可见性及撤权 6 项，全部通过。OpenAPI 通过 <code>openapi-spec-validator</code> 规范校验，另核对了 8 个操作、55 个本地引用、路径参数、授权方案及合同示例。Java 服务运行、双机联调、真实跨部门权限及故障恢复待验收。<a href="architecture-reference-index.html#legacy-e61db00fa55b">客户台账测试</a> · <a href="architecture-reference-index.html#legacy-a2e1edbf07a3">资料权限测试</a></p>
+</section>
+</main>
+</body>
+</html>

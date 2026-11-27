@@ -1,0 +1,9 @@
+[
+  {"id": "crm-unit-enterprise", "name": "企业"},
+  {"id": "crm-unit-government", "name": "党政机关"},
+  {"id": "crm-unit-public-institution", "name": "事业单位"},
+  {"id": "crm-unit-military", "name": "军事单位"},
+  {"id": "crm-unit-social-organization", "name": "社会组织"},
+  {"id": "crm-unit-other", "name": "其他"},
+  {"id": "crm-unit-unknown", "name": "待确认"}
+]

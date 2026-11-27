@@ -1,0 +1,57 @@
+{
+  "providers": [
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "baseUrl": "https://api.deepseek.com",
+      "currency": "CNY",
+      "overrides": [
+        { "id": "deepseek-flash", "name": "V4.1 Flash", "inputPrice": 2, "outputPrice": 8, "maxOutput": 8192, "thinking": "DISABLED" },
+        { "id": "deepseek-v4-pro", "name": "V4 Pro", "inputPrice": 9, "outputPrice": 27, "maxOutput": 8192, "thinking": "DISABLED" }
+      ]
+    },
+    {
+      "id": "glm",
+      "name": "智谱 GLM",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "currency": "CNY",
+      "overrides": [
+        { "id": "glm-5.3-flash", "name": "GLM-5.3-Flash", "inputPrice": 0.8, "outputPrice": 2.8, "maxOutput": 16384, "thinking": "LOW", "imageInput": true },
+        { "id": "glm-5.3-flashx", "name": "GLM-5.3-FlashX", "inputPrice": 2, "outputPrice": 7, "maxOutput": 16384, "thinking": "LOW", "imageInput": true },
+        { "id": "glm-5.3", "name": "GLM-5.3", "inputPrice": 8, "outputPrice": 28, "maxOutput": 16384, "thinking": "LOW" }
+      ]
+    },
+    {
+      "id": "qwen",
+      "name": "阿里云百炼 · 千问",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "modelsUrl": "https://dashscope.aliyuncs.com/api/v1/models",
+      "discoveryFormat": "DASHSCOPE",
+      "currency": "CNY",
+      "overrides": [
+        { "id": "qwen-flash", "name": "Qwen Flash", "inputPrice": 0.15, "outputPrice": 1.5, "maxOutput": 8192, "thinking": "ENABLE_THINKING_FALSE" },
+        { "id": "qwen-plus", "name": "Qwen Plus", "inputPrice": 0.8, "outputPrice": 2, "maxOutput": 8192, "thinking": "ENABLE_THINKING_FALSE" }
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "月之暗面 · Kimi",
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "currency": "CNY",
+      "overrides": [
+        { "id": "kimi-k3.1-pro", "name": "K3.1 Pro", "inputPrice": 13, "outputPrice": 68, "maxOutput": 16384, "thinking": "LOW_EFFORT_ONLY", "maxCompletionTokens": true },
+        { "id": "kimi-k3.1-pro-highspeed", "name": "K3.1 Pro 高速版", "inputPrice": 26, "outputPrice": 136, "maxOutput": 16384, "thinking": "LOW_EFFORT_ONLY", "maxCompletionTokens": true }
+      ]
+    },
+    {
+      "id": "doubao",
+      "name": "火山方舟 · 豆包",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "currency": "CNY",
+      "overrides": [
+        { "id": "doubao-seed-2-1-lite-260915", "name": "Seed 2.1 Lite", "inputPrice": 0.8, "outputPrice": 2.7, "maxOutput": 8192, "thinking": "DISABLED" },
+        { "id": "doubao-seed-2-1-pro-260915", "name": "Seed 2.1 Pro", "inputPrice": 6, "outputPrice": 30, "maxOutput": 8192, "thinking": "DISABLED" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,949 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "脉络企业版 · Java 单体后端接口基线",
+    "version": "0.1.0",
+    "description": "设计契约。平台接口与合同示例通过 tags 区分，当前没有运行中的企业版实现。"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "平台契约",
+      "description": "首批公共 HTTP 边界。"
+    },
+    {
+      "name": "合同示例",
+      "description": "仅用于验证模块分工，不构成已实现业务。"
+    }
+  ],
+  "security": [
+    {
+      "employeeSession": []
+    }
+  ],
+  "paths": {
+    "/me": {
+      "get": {
+        "operationId": "getCurrentEmployee",
+        "summary": "读取当前员工、可用能力和下发的岗位 Agent 标识",
+        "tags": [
+          "平台契约"
+        ],
+        "responses": {
+          "200": {
+            "description": "权限快照。业务读写时重新授权。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          }
+        }
+      }
+    },
+    "/evidence-uploads": {
+      "post": {
+        "operationId": "stageEvidence",
+        "summary": "员工主动上传本次提交所需的证据",
+        "tags": [
+          "平台契约"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "description": "服务端计算 SHA-256 并将引用绑定到上传主体。中断重传可产生另一个临时引用；无主引用过期回收。此入口不接收模型推理页或后台转写音频。",
+        "responses": {
+          "201": {
+            "description": "仅返回有时限的暂存引用，尚未正式归档。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedEvidence"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          }
+        }
+      }
+    },
+    "/submission-receipts/{receiptId}": {
+      "parameters": [
+        {
+          "name": "receiptId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getSubmissionReceipt",
+        "summary": "按当前主体权限查询已提交版本的回执",
+        "tags": [
+          "平台契约"
+        ],
+        "responses": {
+          "200": {
+            "description": "回执对应原提交版本。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/resources/{resourceType}/{resourceId}/versions/{version}/evidence/{evidenceId}/content": {
+      "parameters": [
+        {
+          "name": "resourceType",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        {
+          "name": "evidenceId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAuthorizedEvidence",
+        "summary": "通过业务版本读取其引用的证据",
+        "tags": [
+          "平台契约"
+        ],
+        "description": "业务模块校验当前对象读取权限及版本引用关系，再由证据模块发出内容。知道文件哈希或证据 ID 不授予读取权。",
+        "responses": {
+          "200": {
+            "description": "返回原件字节。",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/audit/events": {
+      "get": {
+        "operationId": "listResourceAuditEvents",
+        "summary": "读取指定业务对象的提交审计",
+        "tags": [
+          "平台契约"
+        ],
+        "parameters": [
+          {
+            "name": "resourceType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "按提交顺序分页，游标不透明。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/resources/{resourceType}/{resourceId}/versions/{version}/evidence": {
+      "parameters": [
+        {
+          "name": "resourceType",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listVersionEvidence",
+        "summary": "按回执中的版本查找当时的证据、哈希和核对位置",
+        "tags": [
+          "平台契约"
+        ],
+        "responses": {
+          "200": {
+            "description": "按当前资源访问权读取。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/contracts/{contractId}/amount-review": {
+      "parameters": [
+        {
+          "name": "contractId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
+      "get": {
+        "operationId": "exampleGetContractAmountReview",
+        "summary": "读取合同金额核对所需的当前版本、规则及可见证据",
+        "tags": [
+          "合同示例"
+        ],
+        "x-design-status": "illustrative",
+        "responses": {
+          "200": {
+            "description": "按当前资源访问权读取。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractAmountReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/contracts/{contractId}/amount-confirmations": {
+      "parameters": [
+        {
+          "name": "contractId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
+      "post": {
+        "operationId": "exampleConfirmContractAmount",
+        "summary": "合同专属命令样例：员工核对原文后确认金额",
+        "tags": [
+          "合同示例"
+        ],
+        "x-design-status": "illustrative",
+        "description": "可信工作台冻结员工看见并确认的对象、操作及 UTF-8 JSON 原文，由独立前台会话发送；Harness 无正式提交桥。幂等键以员工、动作和目标对象为作用域，摘要取请求体原始字节的 SHA-256。先验证当前身份和资源可见性，再查成功回执；同键同内容重放优先于旧版本、旧规则冲突，同键异内容返回 409。首次请求校验现行规则、写权限、证据及业务版本。",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "一次人工确认产生一个键。网络重试复用原键与相同内容。"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAmountExample"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已提交或同一请求的重放，返回同一回执。金额统计资格由合同模块的复核规则决定。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "employeeSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "由可信工作台前台使用的员工会话。模型调用 token、后台任务凭据及 Harness 的工具凭据无权代替。"
+      }
+    },
+    "schemas": {
+      "Principal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "employeeId",
+          "displayName",
+          "roleIds",
+          "capabilities",
+          "agentIds"
+        ],
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "roleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "ResourceVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceType",
+          "resourceId",
+          "version"
+        ],
+        "properties": {
+          "resourceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "StagedEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidenceId",
+          "sha256",
+          "sizeBytes",
+          "expiresAt"
+        ],
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EvidencePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidenceId",
+          "page"
+        ],
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "receiptId",
+          "requestSha256",
+          "resource",
+          "action",
+          "actorId",
+          "ruleVersion",
+          "committedAt"
+        ],
+        "properties": {
+          "receiptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requestSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "服务端对受信前台实际提交的冻结请求体字节计算的 SHA-256。"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ResourceVersion"
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ruleVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "committedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "resource",
+          "action",
+          "actorId",
+          "ruleVersion",
+          "committedAt",
+          "receiptId"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ResourceVersion"
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ruleVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "committedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receiptId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvidenceLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidenceId",
+          "sha256",
+          "locations"
+        ],
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "VersionEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "evidence"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/ResourceVersion"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLink"
+            }
+          }
+        }
+      },
+      "ContractAmountReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "ruleVersion",
+          "requiredChecks",
+          "evidence"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/ResourceVersion"
+          },
+          "ruleVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "money": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "requiredChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLink"
+            }
+          }
+        }
+      },
+      "Money": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+            "description": "用于合同总额样例，按币种校验精度，以十进制字符串传输。"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        }
+      },
+      "ConfirmAmountExample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "ruleVersion",
+          "money",
+          "reviewedEvidence"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ruleVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "money": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reviewedEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidencePage"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "traceId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "traceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currentVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currentRuleVersion": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "responses": {
+      "E400": {
+        "description": "请求结构不合法。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E401": {
+        "description": "身份无效或已失效。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E403": {
+        "description": "没有执行该操作的权限，或使用了错误种类的凭据。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E404": {
+        "description": "对象不存在或对当前主体不可见。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E409": {
+        "description": "业务版本或规则已改变，或同一幂等键被用于不同内容。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E413": {
+        "description": "证据文件超过配置的容量限制。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E415": {
+        "description": "媒体类型不受支持。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "E422": {
+        "description": "业务条件未满足或证据不能支持本次操作。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
+  }
+}

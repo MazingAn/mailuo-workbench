@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脉络 2.0 · 工作进度监控台</title>
+<link rel="stylesheet" href="styles.css">
+<script src="snapshot.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap head"><div class="brand"><span class="mark" aria-hidden="true">脉</span><b id="brand">脉络 2.0</b></div><a href="validation-guide.md" target="_blank" rel="noopener">检测说明 ↗</a></div></header>
+<main class="wrap">
+  <div class="intro"><div><h1>工作进度监控台</h1><p id="stamp">尚未读取检测快照</p></div><span class="gate" id="gate">待检测</span></div>
+  <p id="summary" class="summary" role="status">未读取到快照时，请运行同目录的「update-progress.cmd」后刷新页面。</p>
+  <section class="stats" aria-label="检测摘要" id="stats"></section>
+  <details id="issues" hidden><summary id="issues-title">待处理问题</summary><ul id="issues-list"></ul></details>
+  <section class="panel" aria-label="项目明细">
+    <nav class="tabs" aria-label="查看范围" id="tabs"></nav>
+    <div class="filters">
+      <label class="search"><span class="sr">搜索编号、名称或验收项</span><input type="search" id="search" placeholder="搜索编号、名称或验收项"></label>
+      <label><span class="sr">状态</span><select id="status" aria-label="按状态筛选"><option>全部状态</option></select></label>
+      <label id="phase-label"><span class="sr">阶段</span><select id="phase" aria-label="按阶段筛选"><option>全部阶段</option></select></label>
+      <span id="count" aria-live="polite"></span>
+    </div>
+    <div id="rows"></div>
+  </section>
+  <footer>检测反映快照生成时的仓库状态。更新文件后，运行「update-progress.cmd」并刷新本页。</footer>
+</main>
+<noscript>请开启浏览器的 JavaScript 以读取本地检测快照。</noscript>
+</body>
+</html>

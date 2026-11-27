@@ -1,0 +1,144 @@
+[
+  {
+    "category": "WORK", "code": "work_style", "label": "工作作风", "maxChoices": 3,
+    "prompt": "根据已经发生的协作，对方通常怎样推进工作？",
+    "options": [
+      {"code": "outcomes", "label": "关注能否落地和按时交付"}, {"code": "evidence", "label": "习惯看数据和验证结果"},
+      {"code": "method", "label": "重视理论、方法和论证过程"}, {"code": "process", "label": "按制度和流程逐项确认"},
+      {"code": "coordination", "label": "优先组织各方达成共识"}, {"code": "reporting", "label": "重点关注汇报和阶段性成果"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "presentation", "label": "方案偏好", "maxChoices": 3,
+    "prompt": "什么样的材料最容易让对方理解和判断？",
+    "options": [
+      {"code": "concise", "label": "简明结论和可执行清单"}, {"code": "visual", "label": "图示、演示和呈现效果"},
+      {"code": "prototype", "label": "样机或现场实测"}, {"code": "detail", "label": "完整技术资料和论证"},
+      {"code": "options", "label": "多方案对比和取舍"}, {"code": "metrics", "label": "成本、周期和成效数据"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "response_timing", "label": "问题响应节奏", "maxChoices": 2,
+    "prompt": "遇到超出预期的问题时，对方明确要求了什么？",
+    "options": [
+      {"code": "immediate", "label": "希望当场解决"}, {"code": "owner_deadline", "label": "当场确认责任人和期限"},
+      {"code": "verify_first", "label": "先核实再给有依据的答复"}, {"code": "allow_buffer", "label": "接受约定的缓冲时间"},
+      {"code": "milestones", "label": "可以分阶段解决"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "issue_handling", "label": "提出异议的阶段", "maxChoices": 3,
+    "prompt": "哪些阶段观察到对方提出要求或异议？",
+    "options": [
+      {"code": "early", "label": "需求初期主动提出"}, {"code": "routine", "label": "过程例会或日常沟通提出"},
+      {"code": "writing", "label": "通过书面意见提出"}, {"code": "contract_review", "label": "合同条款确认时提出"},
+      {"code": "acceptance", "label": "交付或验收时提出"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "stated_priorities", "label": "明确表达的核心诉求", "maxChoices": 3,
+    "prompt": "对方说过希望解决什么问题，或者希望获得什么成果？",
+    "options": [
+      {"code": "solve", "label": "解决当前业务或技术问题"}, {"code": "quality", "label": "达到质量或验收目标"},
+      {"code": "speed", "label": "缩短周期或保障交付"}, {"code": "cost", "label": "控制预算或长期成本"},
+      {"code": "risk", "label": "降低风险、符合规定"}, {"code": "capability", "label": "团队提升能力或独立接手"},
+      {"code": "development", "label": "积累个人经验或形成可展示成果"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "buying_role", "label": "本次业务参与角色", "maxChoices": 4,
+    "prompt": "在这件事上，对方实际承担哪些分工？",
+    "options": [
+      {"code": "requester", "label": "提出需求"}, {"code": "sponsor", "label": "推动协调"},
+      {"code": "technical", "label": "技术评审"}, {"code": "buyer", "label": "采购与商务"},
+      {"code": "approver", "label": "预算或决策确认"}, {"code": "user", "label": "实际使用"},
+      {"code": "acceptance", "label": "交付验收"}
+    ]
+  },
+  {
+    "category": "WORK", "code": "verification", "label": "认可方案的依据", "maxChoices": 3,
+    "prompt": "对方用什么材料确认方案可行或同意验收？",
+    "options": [
+      {"code": "test", "label": "测试数据或样机验证"}, {"code": "clause", "label": "技术协议或合同条款"},
+      {"code": "experience", "label": "同类案例或试用反馈"}, {"code": "cost", "label": "成本和周期测算"},
+      {"code": "written", "label": "书面结论或内部审批"}
+    ]
+  },
+  {
+    "category": "PERSONAL", "code": "contact_channels", "label": "联系渠道", "maxChoices": 3,
+    "prompt": "对方说过或已表现出通常通过什么渠道沟通？",
+    "options": [
+      {"code": "message", "label": "文字消息"}, {"code": "phone", "label": "电话"},
+      {"code": "email", "label": "邮件"}, {"code": "online_meeting", "label": "线上会议"},
+      {"code": "in_person", "label": "当面沟通"}
+    ]
+  },
+  {
+    "category": "PERSONAL", "code": "contact_time", "label": "联系时间", "maxChoices": 3,
+    "prompt": "已明确哪些时段合适？具体时间可补在观察事实里。",
+    "options": [
+      {"code": "weekday", "label": "工作日"}, {"code": "morning", "label": "上午"},
+      {"code": "afternoon", "label": "下午"}, {"code": "agreed", "label": "按约定时间联系"},
+      {"code": "avoid_breaks", "label": "避开午休"}, {"code": "avoid_off_hours", "label": "避开下班和休息日"}
+    ]
+  },
+  {
+    "category": "PERSONAL", "code": "contact_etiquette", "label": "联系习惯", "maxChoices": 3,
+    "prompt": "怎样发起沟通对方更方便？",
+    "options": [
+      {"code": "schedule", "label": "提前预约"}, {"code": "message_first", "label": "先发消息确认是否方便"},
+      {"code": "purpose", "label": "先说明议题和预计时长"}, {"code": "materials", "label": "提前发材料"},
+      {"code": "written_summary", "label": "沟通结束后发简短纪要"}
+    ]
+  },
+  {
+    "category": "HOSPITALITY", "code": "spice", "label": "辣度偏好", "maxChoices": 1,
+    "prompt": "根据实际选择或对方告知填写。",
+    "options": [
+      {"code": "none", "label": "不吃辣"}, {"code": "mild", "label": "微辣"},
+      {"code": "medium", "label": "中辣"}, {"code": "hot", "label": "偏辣"},
+      {"code": "flexible", "label": "均可"}
+    ]
+  },
+  {
+    "category": "HOSPITALITY", "code": "cuisines", "label": "常选菜系", "maxChoices": 5,
+    "prompt": "按对方实际偏好选。菜单或地方特色可补充说明。",
+    "options": [
+      {"code": "sichuan", "label": "川菜"}, {"code": "hunan", "label": "湘菜"},
+      {"code": "cantonese", "label": "粤菜"}, {"code": "jiangzhe", "label": "江浙菜"},
+      {"code": "shandong", "label": "鲁菜"}, {"code": "northwest", "label": "西北风味"},
+      {"code": "northern", "label": "北方家常"}, {"code": "northeast", "label": "东北菜"},
+      {"code": "fujian", "label": "闽菜"}, {"code": "yunnan_guizhou", "label": "云贵风味"},
+      {"code": "vegetarian", "label": "素食"}, {"code": "local", "label": "愿意尝试当地特色"}
+    ]
+  },
+  {
+    "category": "HOSPITALITY", "code": "food_restrictions", "label": "饮食忌口", "maxChoices": 8,
+    "prompt": "填写已经了解到的忌口。具体食材及需要接待前确认的事项可补充说明。",
+    "options": [
+      {"code": "no_meat", "label": "不吃肉类"}, {"code": "no_seafood", "label": "避开海鲜"},
+      {"code": "no_bovine", "label": "避开牛羊肉"}, {"code": "no_pork", "label": "避开猪肉"},
+      {"code": "no_nuts", "label": "避开坚果"}, {"code": "no_dairy", "label": "避开奶制品"},
+      {"code": "no_eggs", "label": "避开蛋类"}, {"code": "no_aromatics", "label": "避开葱蒜类"},
+      {"code": "other", "label": "其他忌口（请补充）"}
+    ]
+  },
+  {
+    "category": "HOSPITALITY", "code": "beverage", "label": "饮品偏好", "maxChoices": 3,
+    "prompt": "记录安排接待所需的具体选项。",
+    "options": [
+      {"code": "no_alcohol", "label": "不饮酒"}, {"code": "tea", "label": "茶"},
+      {"code": "coffee", "label": "咖啡"}, {"code": "water", "label": "饮用水"},
+      {"code": "unsweetened", "label": "无糖饮品"}
+    ]
+  },
+  {
+    "category": "HOSPITALITY", "code": "meal_arrangement", "label": "接待安排", "maxChoices": 3,
+    "prompt": "哪些安排已明确，值得下次提前准备？",
+    "options": [
+      {"code": "brief", "label": "方便快捷的简餐"}, {"code": "quiet", "label": "方便交谈的安静环境"},
+      {"code": "menu_check", "label": "先确认菜单"}, {"code": "location", "label": "优先考虑交通便利"},
+      {"code": "short_stay", "label": "控制时长，按约定结束"}
+    ]
+  }
+]

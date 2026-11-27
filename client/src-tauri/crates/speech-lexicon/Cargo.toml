@@ -1,0 +1,15 @@
+[package]
+name = "mailuo-speech-lexicon"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+pinyin = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

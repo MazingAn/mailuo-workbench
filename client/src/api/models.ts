@@ -1,0 +1,70 @@
+import { command } from './workstation'
+
+export interface ModelRoute {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  enabled: boolean
+  version: number
+  inputPrice: string | number
+  outputPrice: string | number
+  currency: string
+  maxOutput: number
+}
+
+export interface ModelSelection {
+  providerId: string
+  modelId: string
+  apiKey: string | null
+  enabled: boolean
+  version: number
+}
+
+export interface ModelProvider {
+  id: string
+  name: string
+}
+
+export interface ModelOption {
+  id: string
+  name: string
+}
+
+export interface ModelSubscription {
+  id: string
+  name: string
+  providerId: string | null
+  modelId: string
+  modelName: string
+  enabled: boolean
+  available: boolean
+  needsKey: boolean
+  version: number
+}
+
+export interface ModelAllowance {
+  personId: string
+  routeId: string
+  dailyLimit: number
+  enabled: boolean
+}
+
+export interface ModelMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+  reasoning_content?: string
+}
+
+export const modelsApi = {
+  companyRoutes: () => command<ModelRoute[]>('list_company_models'),
+  complete: (model: string, messages: ModelMessage[], maxTokens?: number) =>
+    command<{ choices: { message: ModelMessage }[] }>('complete_company_model', { input: { model, messages, max_tokens: maxTokens } }),
+  settings: () => command<{ providers: ModelProvider[]; routes: ModelSubscription[]; defaultRouteId: string | null }>('read_model_configuration'),
+  discover: (providerId: string, apiKey: string | null) =>
+    command<ModelOption[]>('discover_provider_models', { input: { providerId, apiKey } }),
+  save: (input: ModelSelection) => command<void>('save_model_configuration', { input }),
+  selectDefault: (routeId: string) => command<void>('select_default_model', { routeId }),
+  allowances: (personId: string) => command<ModelAllowance[]>('read_employee_model_allowances', { personId }),
+  saveAllowance: (input: ModelAllowance) => command<void>('save_employee_model_allowance', { input }),
+}

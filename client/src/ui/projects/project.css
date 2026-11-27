@@ -1,0 +1,38 @@
+.workspace .workspace-body:has(> .project-page) { container: project-workspace / inline-size; padding: 0; background: var(--surface); }
+.project-page { --project-gutter: var(--page-gutter); padding: 0 var(--project-gutter) var(--space-4); min-width: 0; min-height: 100%; }
+.project-page .admin-toolbar { padding-block: var(--space-5) var(--space-3); }
+.project-page .admin-heading { white-space: normal; overflow-wrap: anywhere; }
+.project-page .admin-filters { max-width: 640px; margin-bottom: var(--space-4); flex-wrap: wrap; }
+.project-template-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: var(--space-3); margin-block: var(--space-4); }
+.project-template { display: flex; align-items: start; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.project-template.selected { border-color: var(--brand); background: var(--brand-soft); }
+.project-template:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.project-template input { accent-color: var(--brand); margin: 4px 0 0; }
+.project-template span, .project-template-summary { display: grid; gap: var(--space-1); }
+.project-template small, .project-template-summary > span, .project-save-hint { color: var(--muted); font-size: 13px; }
+.project-template-summary { margin-bottom: var(--space-2); justify-items: start; }
+.project-editor { max-width: 1080px; }
+.project-field-group { display: grid; gap: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.project-field-wide { grid-column: 1 / -1; }
+.project-field-group .el-form-item__label { display: flex; align-items: center; gap: var(--space-3); height: auto; }
+.project-field-group .el-checkbox { height: 22px; margin: 0; }
+.project-field-group .el-checkbox__label { color: var(--muted); font-size: 12px; }
+.project-add-field { justify-self: start; }
+.project-save-hint { margin-inline-end: auto; }
+.project-overview { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-4); background: var(--brand-soft); border-radius: 8px; }
+.project-overview dt, .project-facts dt { color: var(--muted); font-size: 12px; }
+.project-overview dd, .project-facts dd { margin: var(--space-1) 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.project-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4) var(--space-6); margin: var(--space-4) 0 var(--space-6); }
+.project-section { margin-block: var(--space-5); }
+.project-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-4); color: var(--muted); }
+.project-candidate-reasons { display: block; margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.project-knowledge { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: var(--space-3); padding: 0; list-style: none; }
+.project-knowledge li { padding: var(--space-3); border: 1px solid var(--line); border-radius: 6px; }
+.project-knowledge p { margin: var(--space-1) 0 0; color: var(--muted); font-size: 13px; }
+@container project-workspace (max-width: 840px) {
+ .project-page { --project-gutter: var(--space-4); }
+}
+@media (max-width: 850px) {
+ .project-editor .admin-form-grid, .project-overview, .project-facts { grid-template-columns: minmax(0,1fr); }
+ .project-editor .admin-form-actions { flex-wrap: wrap; }
+}

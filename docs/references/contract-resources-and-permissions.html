@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脉络工作台 · 合同资源与权限设计</title>
+<style>
+  :root { color-scheme:light; --ink:#173039; --green:#106557; --line:#cfdcd6; --muted:#48626a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#edf2ef; color:var(--ink); font:17px/1.65 'Microsoft YaHei','PingFang SC',system-ui,sans-serif; }
+  main { margin:auto; max-width:1060px; padding:36px clamp(20px,5vw,64px) 48px; background:#fffefa; }
+  h1,h2 { line-height:1.25; } h1 { font-size:clamp(30px,5vw,44px); margin:8px 0 16px; } h2 { margin:32px 0 12px; font-size:25px; }
+  p { margin:8px 0; } header { border-top:5px solid var(--green); padding-top:14px; } .meta, figcaption { color:var(--muted); font-size:14px; }
+  figure { background:#eaf3ed; margin:16px 0; padding:15px 20px; } figure p { margin:5px 0; } figure b { display:inline-block; min-width:5.5em; color:var(--green); }
+  .scroll { overflow-x:auto; } table { width:100%; border-collapse:collapse; margin:12px 0; font-size:16px; } th,td { padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; } thead th { background:#eaf2ec; } tbody th { min-width:7em; } .matrix { min-width:700px; }
+  li { margin-bottom:7px; } ol { padding-left:1.6em; } a { color:var(--green); text-underline-offset:.15em; } .rule { border-left:4px solid var(--green); padding:7px 14px; }
+  @media print { body,main { background:white; } main { max-width:none; padding:0; } tr,figure { break-inside:avoid; } }
+</style>
+</head>
+<body><main>
+<header><p class="meta">脉络工作台 · 资源关系与授权原则已确认 · 2026 年 11 月 18 日</p>
+<h1>合同资源与权限设计</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+<p>同一份合同可以有一个完整原件、多份摘录和脱敏件。每份可独立交付的内容各有资源编号。权限标签描述<strong>这一版实际包含什么</strong>，授权规则规定<strong>谁在什么合同范围内可以对它做什么</strong>。获批的发布范围决定该版可以发给哪些人。</p></header>
+
+<h2>资源表怎样与授权表关联</h2>
+<figure aria-label="资源、标签、人员授权与发布关系">
+<p><b>资料一侧</b>合同 → 原件、摘录或脱敏件 → 具体版本 → 内容标签</p>
+<p><b>人员一侧</b>员工 → 当前职责与个人授权 → 合同范围、资源类型、动作、可用标签</p>
+<p><b>发布一侧</b>归口 SOP → 获批的资源版本与标签、接收范围 → 正式发布记录</p>
+<figcaption>服务端在同一企业、同一合同内匹配这三组记录。摘录或脱敏件另有一条来源关系，指向确切的原件版本和页内位置。</figcaption>
+</figure>
+<div class="scroll"><table><thead><tr><th>逻辑记录</th><th>主要字段</th><th>关联方式</th></tr></thead><tbody>
+<tr><th>资源</th><td>企业 ID、资源 ID、合同 ID、资源类型</td><td>一份合同有多个资源。一条资源记录代表原件、一份摘录或一个脱敏件。</td></tr>
+<tr><th>资源版本</th><td>资源 ID、版本号、内容引用及摘要、内容标签 ID 列表、来源定位</td><td>资源与版本为一对多。来源由“原资源 ID、原版本、页码及段落或区域”组成。原件字节在企业资源库。摘录可保存已核准文本，脱敏件引用单独生成的文件。</td></tr>
+<tr><th>权限标签</th><td>企业 ID、标签 ID、业务含义、适用字段</td><td>版本与标签为多对多。技术条款、合同价款、付款条件可分别配置。正文、表格和向外提供的字段统一使用相应的标签。</td></tr>
+<tr><th>授权规则</th><td>主体或职责 ID、允许或禁止、动作、合同范围、资源类型、标签范围、有效期</td><td>主体来自当前有效任职或个人授权。合同范围可限定某份合同，还可收窄到某一资源。部门是组织归属，职责和个人授权决定动作。</td></tr>
+<tr><th>审核与发布记录</th><td>业务 SOP 实例、目标资源及版本、核准标签和接收范围、审批人、决定、发布状态</td><td>复用业务 SOP。一笔决定绑定当时预览的版本及发布范围。审批记录保留当时事实；员工今天能否打开仍按当前权限判断。</td></tr>
+</tbody></table></div>
+<p>以上是五类逻辑记录。MongoDB 可在版本记录中保存标签 ID 和来源定位。组织模块提供当前任职，SOP 模块提供审批记录。物理集合、索引和接口字段在实现设计时确定。</p>
+
+<h2>一份合同的四个资源</h2>
+<p>以下为配置示例。合同 C17 的原件第 3 页同时写有设备规格、12 万元合同价款和付款条件。编号只用于说明关联。</p>
+<div class="scroll"><table><thead><tr><th>资源 / 版本</th><th>实际交付内容</th><th>核准标签</th><th>来源</th></tr></thead><tbody>
+<tr><th>O1 / v1　原件</th><td>完整合同 PDF</td><td>技术条款、合同价款、付款条件</td><td>企业资源库原件</td></tr>
+<tr><th>T1 / v1　技术摘录</th><td>经核对的设备规格原句</td><td>技术条款</td><td>O1 / v1，第 3 页规格段</td></tr>
+<tr><th>D1 / v1　脱敏件</th><td>保留规格与版式，已移除价款、付款内容及相应隐藏文本的页面</td><td>技术条款</td><td>O1 / v1，第 3 页</td></tr>
+<tr><th>B1 / v1　商务摘录</th><td>12 万元及付款条件</td><td>合同价款、付款条件</td><td>O1 / v1，第 3 页商务段</td></tr>
+</tbody></table></div>
+<p>一页内的段落或区域可保留候选标签，用于说明遮盖位置和审核依据。只有需要独立授权交付的内容才登记为独立资源。若摘录同时含规格和单价，它的版本须带两个标签。Harness 提出候选，归口审核核准实际交付内容。待分类或空标签的材料留在受限处理范围。</p>
+
+<h2>谁能看，谁能审核发布</h2>
+<p>示例假设各角色只负责 C17，技术成果已向研发发布，商务摘录已向商务发布，原件仅向指定经办与归口人员开放。岗位权限可由企业调整。</p>
+<div class="scroll"><table class="matrix"><thead><tr><th>人员</th><th>完整原件 O1</th><th>技术摘录 T1、脱敏件 D1</th><th>商务摘录 B1</th><th>审核与发布</th></tr></thead><tbody>
+<tr><th>研发成员</th><td>无</td><td>可读已发布版</td><td>无</td><td>无</td></tr>
+<tr><th>商务成员</th><td>无</td><td>按另授范围</td><td>可读已发布版</td><td>无</td></tr>
+<tr><th>获授权合同经办</th><td>可读、可处理</td><td>可准备候选</td><td>可准备候选</td><td>可送审。单有经办职责不能批准</td></tr>
+<tr><th>归口审核人</th><td>须有本单原件读取权</td><td>可核对任务内候选</td><td>可核对任务内候选</td><td>可审核分派范围。获授发布权时可兼任发布</td></tr>
+<tr><th>获授权发布人</th><td>按另授范围</td><td colspan="2">按另授范围查看内容和证据</td><td>可对获批版本、获批受众执行发布</td></tr>
+</tbody></table></div>
+<p>例如研发职责有“读取 / C17 / 摘录或脱敏件 / 技术条款”的允许规则。商务职责有“读取 / C17 / 摘录 / 合同价款及付款条件”的允许规则。商务若要看 O1，需补授本单<strong>原件读取</strong>及该版全部内容标签，并属于原件的接收范围。下载和导出另行授权。</p>
+
+<h2>后端怎样作决定</h2>
+<ol>
+<li><strong>读取已发布成果。</strong>从员工会话识别企业和主体，定位合同、资源及版本。确认该版本当前可分发、员工属于获批受众，再筛选同时匹配该合同、资源类型、动作和有效期的授权。匹配规则允许的标签合起来须覆盖该版全部内容标签。任一适用的明确禁止优先，条件不齐则拒绝。例如研发点击 T1 的来源，打开获准的证据摘录或 D1；打开 O1 须另作原件授权判断。</li>
+<li><strong>核对待审稿。</strong>候选稿限经办及获派审核任务的人处理。需要核对原件的审核人同时具备本单原件读取权、相应标签权限及本步骤审核权。审核人对照候选和接收方实际获得的内容，确认标签和受众；超出本人获准审核范围时交由相应负责人。</li>
+<li><strong>发布。</strong>后端核对 SOP 的批准结果、版本与内容摘要、核准标签、接收范围以及执行主体的发布权限。可配置同一人审核发布、分岗执行，或由 SOP 在末级批准后发布。内容、标签或接收范围有调整时，进入对应的复核流程。资料发送给已配置受众，个人读取仍取当前授权与发布范围的交集。</li>
+<li><strong>变更与撤权。</strong>原件更新后，已发布摘录仍指向当时的原件版本。需要更新摘录时提交新版本再审核。个人被撤权后，旧链接、搜索、Agent、回执或导出入口再次取数时重查授权。若发现原件分类有误，按来源定位找出受影响的发布版本，先暂停分发再重新核准。</li>
+</ol>
+<p class="rule"><strong>评审判断。</strong>研发打开技术摘录，能看到设备规格和获准依据。商务打开商务摘录，能看到价款和付款条件。普通阅读权不会带来审批权，审批只对指定业务步骤生效，发布只覆盖核准的成果版本及受众。</p>
+<p class="meta"><a href="deliverable-submission-and-approval.html">下一项设计 · 成果提交与审批发布</a> · <a href="enterprise-backend-audit-20261118.html#contract-permission-review-decision">合同权限评审决议</a> · <a href="organization-and-permissions-plan.md">组织与权限方案</a></p>
+</main></body></html>

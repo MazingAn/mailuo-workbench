@@ -1,0 +1,3 @@
+# 官方TTS版本固定transformers 4.57.3；不要与ASR装在同一环境。
+qwen-tts==0.1.1
+transformers==4.57.3

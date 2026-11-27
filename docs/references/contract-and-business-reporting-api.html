@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脉络工作台 · 合同与经营汇报接口设计</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#edf2ef;color:#1a3339;font:17px/1.65 'Microsoft YaHei',system-ui,sans-serif} main{max-width:1100px;margin:auto;background:#fffefa;padding:32px clamp(18px,5vw,55px) 44px} header{border-top:5px solid #126657;padding-top:12px} h1,h2{line-height:1.26} h1{font-size:clamp(29px,4vw,42px);margin:8px 0 15px} h2{font-size:24px;margin:30px 0 10px} p{margin:8px 0} .lead{border-left:4px solid #126657;background:#eaf3ed;padding:12px 16px} .meta{font-size:14px;color:#48616a} .scroll{overflow-x:auto} table{width:100%;min-width:630px;border-collapse:collapse;font-size:16px} th,td{text-align:left;vertical-align:top;padding:9px;border-bottom:1px solid #d5ded9} thead th{background:#edf4ef} tbody th{min-width:6em} code{font:0.89em/1.45 Consolas,monospace;overflow-wrap:anywhere} li{margin-bottom:7px} a{color:#116557;text-underline-offset:.15em} @media print{body,main{background:white}main{max-width:none;padding:0}tr{break-inside:avoid}}
+</style></head><body><main>
+<header><p class="meta">脉络工作台 · 后端接口评审稿 · 2026 年 11 月 18 日</p><h1>合同与经营汇报接口设计</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+<p class="lead"><strong>用一个 Java 应用承接两种业务。</strong>合同模块和经营汇报模块各自负责业务数据与写入规则，共用认证、资源库和审批处理。人工填写、导入和 AI 起草的成果走相同的业务入口，权限校验、取数、记账和发布由程序执行。</p></header>
+
+<h2>基础设计怎样落盘</h2>
+<p>建议继续使用 Spring Boot 模块化单体与 MongoDB。以一份合同或一次月报为业务主记录，处理副本留在个人空间。服务器在正式提交时接收需要保存的成果。首版可按下表落盘。</p>
+<div class="scroll"><table><thead><tr><th>归属</th><th>保存什么</th><th>组合方式</th></tr></thead><tbody>
+<tr><th>合同、经营汇报</th><td>各自的业务集合。合同保存正式业务字段；月报保存报告期、发起人、任务要求和引用的经营口径。</td><td>由对应业务程序决定哪些成果可归档、何时更新正式结论。月报引用业务模块提供的正式数值。</td></tr>
+<tr><th>资源版本</th><td>每个版本一条记录，以企业、资源 ID、版本定位。保存所属业务、类型、标签、内容摘要和来源版本。文件存企业资源库。</td><td>同一结构保存原件、摘录、脱敏件和月报文件。资源元数据描述内容，发布范围由获批记录确定。</td></tr>
+<tr><th>成果提交</th><td>每次正式提交一条记录，关联所属业务、提交主体、成果版本、拟用标签及受众、服务端提交时间。</td><td>首版建议把本次 SOP 步骤、决定和发布事实附在同一提交记录。列表、回执、审计从这些事实读取。业务主记录仅按本业务规则更新。</td></tr>
+<tr><th>组织、授权与流程配置</th><td>企业维护成员职责、标签、授权规则和各事项的审批配置。提交记录保留采用的流程版本、实际审批人及时间。</td><td>同一个权限服务判断主体、对象、动作；同一个审批程序按配置分派。合同和月报可配置不同归口。</td></tr>
+</tbody></table></div>
+<p>增加新成果类型时，增加业务输入、校验和归档处理即可。首版通过普通 Java 方法调用共用能力。模型只在经办需要提取、归纳或分析时参与；手工提交也能完成整条流程。</p>
+
+<h2>原 OpenAPI 的 8 个操作</h2>
+<p>对照基线为 OpenAPI 0.1.0，路径前缀为 <code>/api/v1</code>。下表的 <code>V</code> 代指原路径 <code>/resources/{resourceType}/{resourceId}/versions/{version}</code>。沿用指接口用途及响应可保留，所有读取仍执行当前授权。</p>
+<div class="scroll"><table><thead><tr><th>处置</th><th>现有接口</th><th>在两个场景中的用法或改动</th></tr></thead><tbody>
+<tr><th>沿用</th><td><code>GET /me</code></td><td>员工工作台读取自己的岗位及能力。企业机器人调业务接口时用自己的主体身份。</td></tr>
+<tr><th>沿用</th><td><code>GET /submission-receipts/{receiptId}</code></td><td>返回某次已受理提交的固定回执。当前审批进度从提交详情读取。重试原提交可找回同一回执。</td></tr>
+<tr><th>调整</th><td><code>POST /evidence-uploads</code></td><td>沿用暂存上传和摘要计算。补所属业务、预期用途和上传授权，暂存引用绑定企业与实际主体。合同原件、脱敏件和汇报附件都能复用。</td></tr>
+<tr><th>调整</th><td><code>GET V/evidence</code></td><td>按当前身份返回可见的证据位置、允许打开的资源版本及链接。隐藏无权读取的文件信息。研发的链接可指向获批摘录或脱敏页。</td></tr>
+<tr><th>调整</th><td><code>GET V/evidence/{evidenceId}/content</code></td><td>同时核验引用关系和目标内容的读取权。完整原件另验原件权，下载另验下载权。研发可见的响应只包含获准内容。</td></tr>
+<tr><th>调整</th><td><code>GET /audit/events</code></td><td>保留按对象查询和分页，明确审计专项权限。返回事件类型、成果版本及关联提交，覆盖送审、退回、批准、发布。</td></tr>
+<tr><th>保留为合同专用</th><td><code>GET /contracts/{contractId}/amount-review</code></td><td>在核对价款时启用。金额字段和所附证据按价款权限返回。发布技术脱敏件和编制月报均可跳过。</td></tr>
+<tr><th>保留为合同专用</th><td><code>POST /contracts/{contractId}/amount-confirmations</code></td><td>供获授权人员确认正式合同金额，沿用业务版本和规则校验。审批通过一份脱敏件，只发布该成果。</td></tr>
+</tbody></table></div>
+
+<h2>两条业务路径还缺哪些接口</h2>
+<p>建议补 3 个业务入口和 5 个共用操作。名称为本轮提案。两种成果共用同一套提交记录和审批逻辑，业务入口只接收本业务定义的字段。</p>
+<div class="scroll"><table><thead><tr><th>归属</th><th>建议接口</th><th>最小输入与输出</th></tr></thead><tbody>
+<tr><th>合同</th><td><code>POST /contracts/{id}/submissions</code></td><td>员工提交成果内容或暂存引用、原件版本与位置、拟用标签及受众。服务端核验后登记独立成果，返回提交号、成果版本、回执和待办状态。</td></tr>
+<tr><th>经营汇报</th><td><code>POST /operating-reports</code></td><td>获授权领导选择报告期、范围和任务要求，业务程序创建月报任务并返回报告 ID。任务可交人编写，也可委托机器人起草。</td></tr>
+<tr><th>经营汇报</th><td><code>POST /operating-reports/{id}/submissions</code></td><td>交付汇报文本或文件、引用依据及拟发布受众。发起人取自任务，实际提交主体取自认证。返回与合同一致的提交结果。</td></tr>
+<tr><th>准备材料</th><td><code>GET /submission-context</code></td><td>按业务类型和业务 ID 读取经授权的准备材料。公共部分给允许使用的标签、受众和来源引用。合同程序给可处理材料；月报程序按报告期调用经营查询，给正式指标、口径及证据版本。</td></tr>
+<tr><th>找工作</th><td><code>GET /submissions</code></td><td>按业务及“我提交的、待我审批、已向我发布”筛选。列表在服务端限定身份和可见字段，返回编号及状态。</td></tr>
+<tr><th>看工作</th><td><code>GET /submissions/{id}</code></td><td>按当前身份给出状态、可见内容引用、审批意见、获准动作。审批人能核对待审版本和受众；接收人只能看到已向其发布的版本。</td></tr>
+<tr><th>推进工作</th><td><code>POST /submissions/{id}/actions</code></td><td>固定动作包括批准、退回、发布、暂停分发。带目标成果版本、当前步骤及必要意见。程序校验当前处理人和状态；自动发布由末级批准调用相同的发布逻辑。</td></tr>
+<tr><th>打开成果</th><td><code>GET V/content</code></td><td>直接预览或下载指定成果版本的内容。与证据内容端点共用一个授权读取程序；前者打开成果本身，后者沿来源引用读依据。</td></tr>
+</tbody></table></div>
+<p>普通业务约定即可覆盖重试与并发。新建、提交和审批动作可用请求号识别同一次操作。退回后重交产生新的提交号，关联上次提交；同一待办只接受当前有效步骤的决定。工作台凭员工会话审批。新契约应在允许机器人取数、暂存及交草稿的操作上明确企业机器人凭据和任务范围；模型 token 仅用于推理。</p>
+
+<h2>用两个场景核对接口是否接得起来</h2>
+<ol>
+<li><strong>合同 C17 给研发发技术页。</strong>经办读取 C17 的提交上下文，取得可用标签和原件版本。已有原件直接引用；首次入库的原件和派生件可以先暂存，在合同提交中按暂存引用登记资源、建立来源关系。经办交脱敏件 D1/v1，归口人员从待办打开详情，对照获准原页和待审内容。退回则修改后再交，批准则按 SOP 自动或人工发布。研发从已发布列表打开获批 D1。独立的价款确认动作仅在合同业务实际需要时执行。</li>
+<li><strong>领导发起月度经营汇报。</strong>创建月报 R1，编写人或获委托机器人读取 R1 上下文。业务程序计算交付、回款等正式指标，模型可辅助解释异常。把草稿和依据交给 R1 的提交入口，随后复用相同的待办、审批、发布、回执及内容读取。若回款数据有误，由归口业务更正正式记录，再交修订稿。</li>
+</ol>
+<p><strong>范围。</strong>以上按已有合同 C17、已有企业身份及可用经营数据设计。组织授权、标签与 SOP 配置维护，模型凭据下发与用量上报，都是相邻能力；原 8 个操作也未覆盖它们。后续分别由对应模块提供管理接口。企业 Java 服务及本页建议接口均待实现。</p>
+<p class="meta">本页记录两类业务的接口提案。基础层的代码边界与实现缺口见<a href="enterprise-java-backend.html#foundation">企业版 Java 后端主稿</a>。 · <a href="enterprise-backend.openapi.json">原 8 项接口契约</a> · <a href="contract-resources-and-permissions.html">资源授权</a> · <a href="deliverable-submission-and-approval.html">审批与发布时间</a></p>
+</main></body></html>

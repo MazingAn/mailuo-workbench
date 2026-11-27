@@ -1,0 +1,125 @@
+import { Calendar, ChatDotRound, Connection, Cpu, Document, List, Lock, OfficeBuilding, Postcard, User, UserFilled } from '@element-plus/icons-vue'
+import type { Component } from 'vue'
+import { createRouter, createWebHashHistory, RouterView } from 'vue-router'
+import type { Viewer } from './api/contracts'
+import { canManageAccess } from './application/access'
+import { hasContractLedgerActions } from './application/contract-intake'
+import { crmContext, refreshCrmContext } from './application/crm'
+import { canBrowsePeople, canManageDirectory } from './application/directory'
+import { canManageModels } from './application/models'
+import { canBrowseOrganizations } from './application/organizations'
+import { viewer } from './application/session'
+import { canReadProjects, canManageProjects } from './application/projects'
+import {canReadInvoices,canManageInvoices} from './application/invoices'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    label?: string
+    icon?: Component
+    breadcrumbLink?: string
+    access?: 'directory' | 'manage' | 'organization' | 'permissions' | 'contract-intake' | 'models' | 'projects' | 'invoices'
+  }
+}
+
+export async function landingRoute(account: Viewer) {
+  if (canBrowsePeople(account)) return { name: 'people' }
+  if (hasContractLedgerActions(account)) return { name: 'contract-intake' }
+  if (canManageAccess(account)) return { name: 'access' }
+  if (canManageModels(account)) return { name: 'model-configuration' }
+  const context = crmContext.value ?? await refreshCrmContext().catch(() => undefined)
+  return { name: context?.readableOrganizations.length || context?.canManageUnitNatures ? 'crm-customers' : 'general-chat' }
+}
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/', redirect: { name: 'people' } },
+    { path: '/login', name: 'login', component: () => import('./ui/LoginPage.vue') },
+    { path: '/restricted', name: 'restricted', component: () => import('./ui/RestrictedPage.vue') },
+    { path: '/chat/:id?', name: 'general-chat', meta: { label: '普通对话', icon: ChatDotRound }, component: () => import('./ui/GeneralChatPage.vue') },
+    { path: '/chat/contracts/:draftId?', name: 'contract-conversation', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractIntakePage.vue') },
+    { path: '/chat/contracts/:contractId/follow-up', name: 'contract-follow-up-chat', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractFollowUpPage.vue') },
+    { path: '/history', name: 'conversation-history', redirect: { name: 'general-chat', query: { manage: '1' } } },
+    { path: '/projects', name: 'projects', meta: { label: '项目管理', access: 'projects' }, component: () => import('./ui/projects/ProjectPage.vue') },
+    { path: '/projects/new', name: 'project-new', meta: { label: '新建项目', access: 'projects' }, component: () => import('./ui/projects/ProjectPage.vue') },
+    { path: '/projects/:id', name: 'project-detail', meta: { label: '项目详情', access: 'projects' }, component: () => import('./ui/projects/ProjectPage.vue') },
+    {path:'/invoices',name:'invoices',meta:{label:'发票与财务资料',access:'invoices'},component:()=>import('./ui/invoices/InvoicePage.vue')},
+    {path:'/invoices/:id',name:'invoice-detail',meta:{label:'发票详情',access:'invoices'},component:()=>import('./ui/invoices/InvoicePage.vue')},
+    { path: '/tasks/mine', name: 'my-tasks', meta: { label: '我的待办', icon: List }, component: () => import('./ui/MyTaskPage.vue') },
+    { path: '/access', name: 'access', meta: { label: '权限配置', icon: Lock, access: 'permissions' },
+      component: () => import('./ui/access/AccessPage.vue') },
+    { path: '/contracts/intake', name: 'contract-intake', meta: { label: '合同管理', icon: Document, access: 'contract-intake' },
+      component: () => import('./ui/contract-intake/ContractIntakePage.vue') },
+    { path: '/infrastructure', component: RouterView, meta: { label: '系统配置', icon: Cpu, access: 'models' },
+      children: [
+        { path: '', redirect: { name: 'model-configuration' } },
+        { path: 'models', name: 'model-configuration', meta: { label: '大模型配置', icon: Cpu },
+          component: () => import('./ui/ModelConfigurationPage.vue') },
+        { path: 'speech', name: 'speech-configuration', meta: { label: '语音配置', icon: Cpu },
+          component: () => import('./ui/SpeechConfigurationPage.vue') },
+      ] },
+    {
+      path: '/crm/customers', component: RouterView,
+      meta: { label: '客户管理', icon: UserFilled, breadcrumbLink: '/crm/customers' },
+      children: [
+        { path: '', name: 'crm-customers', component: () => import('./ui/crm/CustomerPage.vue') },
+        { path: 'people/new', name: 'crm-person-new', meta: { label: '自然人建档', icon: User },
+          component: () => import('./ui/crm/CustomerPersonPage.vue') },
+        { path: 'people/:personId', name: 'crm-person', props: true, meta: { label: '自然人客户', icon: User },
+          component: () => import('./ui/crm/CustomerPersonPage.vue') },
+        { path: ':personId/feedback/:entryId?', redirect: to => ({
+          name: 'crm-person', params: { personId: to.params.personId }, query: { section: 'attributes' },
+        }) },
+      ],
+    },
+    {
+      path: '/organization', component: RouterView,
+      meta: { label: '组织与人员', icon: Connection, breadcrumbLink: '/organization', access: 'directory' },
+      children: [
+        { path: '', redirect: { name: 'people' } },
+        {
+          path: 'structure', name: 'organization-structure', meta: { label: '组织架构', icon: OfficeBuilding, access: 'organization' },
+          component: () => import('./ui/organizations/OrganizationPage.vue'),
+        },
+        {
+          path: 'people', component: RouterView, meta: { label: '员工管理', icon: User, breadcrumbLink: '/organization/people' },
+          children: [
+            { path: '', name: 'people', component: () => import('./ui/EmployeeList.vue') },
+            { path: 'appointments/new', name: 'appointment-new', meta: { label: '新增任职', icon: Calendar, access: 'manage' },
+              component: () => import('./ui/NewAppointment.vue') },
+          ],
+        },
+        {
+          path: 'positions', name: 'positions', meta: { label: '岗位管理', icon: Postcard, access: 'organization' },
+          component: () => import('./ui/positions/PositionPage.vue'),
+        },
+        {
+          path: 'appointments', name: 'appointment-records', meta: { label: '任职记录', icon: Calendar, access: 'organization' },
+          component: () => import('./ui/appointments/AppointmentRecords.vue'),
+        },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: { name: 'people' } },
+  ],
+})
+
+router.beforeEach(to => {
+  const account = viewer.value
+  if (to.name === 'login') return account ? landingRoute(account) : true
+  if (!account) return { name: 'login' }
+  if (to.name === 'contract-intake' && to.query.view === 'agent') return {
+    name: 'contract-conversation', params: { draftId: String(to.query.draft ?? to.query.contract ?? '') },
+    query: { ...to.query, view: undefined, draft: undefined, scope: undefined, detail: undefined },
+  }
+  if (to.meta.access === 'projects' && !canReadProjects(account)) return { name: 'general-chat' }
+  if(to.meta.access==='invoices'&&!canReadInvoices(account))return {name:'general-chat'}
+  if(to.name==='invoice-detail'&&to.params.id==='new'&&!canManageInvoices(account))return {name:'invoices'}
+  if (to.name === 'project-new' && !canManageProjects(account)) return { name: 'projects' }
+  if (to.meta.access === 'directory' && !canBrowsePeople(account)) return landingRoute(account)
+  if (to.meta.access === 'manage' && !canManageDirectory(account)) return { name: 'people' }
+  if (to.meta.access === 'organization' && !canBrowseOrganizations(account)) return { name: 'people' }
+  if (to.meta.access === 'permissions' && !canManageAccess(account)) return landingRoute(account)
+  if (to.meta.access === 'contract-intake' && !hasContractLedgerActions(account)) return landingRoute(account)
+  if (to.meta.access === 'models' && !canManageModels(account)) return landingRoute(account)
+  return true
+})

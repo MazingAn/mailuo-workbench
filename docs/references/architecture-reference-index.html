@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企业版架构资料索引 · 脉络 2.0</title>
+<style>body{max-width:72rem;margin:2rem auto;padding:0 1rem;font:16px/1.65 system-ui,sans-serif;color:#172d29}a{color:#075a51}h1,h2{line-height:1.35}th,td{text-align:left;vertical-align:top;padding:.6rem;border-bottom:1px solid #ccd6d3}table{border-collapse:collapse;width:100%}small,code{overflow-wrap:anywhere}small{color:#4e605b}li:target{background:#fff0bb}li{padding:.18rem}@media(max-width:600px){th,td{padding:.3rem;font-size:.9rem}}</style>
+<main><h1>企业版架构资料索引</h1>
+<p>这批文档形成于 2026 年 11 月 17–18 日，保留企业后端的设计沿革、评审决定及当时的核验范围。先看<a href="enterprise-backend-report-20261118.html">架构汇报</a>了解业务路径，查<a href="enterprise-backend-audit-20261118.html">审计原文</a>区分已议定的处理流程与待验证事项。</p>
+<p>正式工程为脉络 2.0。当前接口、SOP 和验证证据分别见<a href="../client-admin-api.md">客户端接口</a>、<a href="../work-units-and-sop.md">工作单元与 SOP</a>和<a href="../../acceptance/">验收记录</a>。审计中“没有 Java 工程”的判断限于原项目当时的检查目录。合同脱敏、字段授权、审批发布和经营汇报按各自后续验收结果认定。</p>
+<h2>设计与评审原件</h2>
+<p>表中 SHA-256 取自原项目文件。HTML 归档时补充版本说明，并将本地链接改为仓内地址。已存的 SVG 与 OpenAPI 经字节核对后直接复用。</p>
+<table><thead><tr><th>归档文件</th><th>阅读范围</th><th>来源路径与原件 SHA-256</th></tr></thead><tbody>
+<tr><td><a href="enterprise-ai-call-map.svg">enterprise-ai-call-map.svg</a></td><td>原设计的 AI 调用图。员工本机推理的后续裁决见当日审计第二项。</td><td><code>架构/enterprise-ai-call-map.svg</code><br><small>e8e39569c95b8b2f061c9d0a838da9bafa71228009e4a88f8b399ae506477917</small></td></tr>
+<tr><td><a href="enterprise-java-backend.html">enterprise-java-backend.html</a></td><td>基础层、模块装配、提交与追溯、AI 调用和 Skill 版本。11 月 18 日增补基础骨架章节。</td><td><code>架构/enterprise-java-backend.html</code><br><small>25ff5fc78115a03b81e1e8b072ee95085a507d477c6499abb7edfa980f20bd6f</small></td></tr>
+<tr><td><a href="enterprise-backend.openapi.json">enterprise-backend.openapi.json</a></td><td>OpenAPI 0.1.0 设计基线，含 6 个公共操作和 2 个合同示例。</td><td><code>架构/enterprise-backend.openapi.json</code><br><small>b0ea3cfb4c92d595a91b01b9d6b5d149a7b1db2f1d024fc503f7a82cb8353fc3</small></td></tr>
+<tr><td><a href="contract-and-business-reporting-api.html">contract-and-business-reporting-api.html</a></td><td>梳理原有 8 个接口、两个场景的缺口及对应流程。</td><td><code>架构/contract-and-business-reporting-api.html</code><br><small>d2bba3431dcca5c783f0d3cee58a28a73b30d026137d7338109c42d1995ac0fb</small></td></tr>
+<tr><td><a href="contract-resources-and-permissions.html">contract-resources-and-permissions.html</a></td><td>11 月 18 日的逻辑设计，区分原件、技术摘录、商务摘录和脱敏件。物理集合与索引待细化。</td><td><code>架构/contract-resources-and-permissions.html</code><br><small>c1797e8584d41e0175d3214d97ddbedbda29047cf5cae862f56be018825dce7d</small></td></tr>
+<tr><td><a href="deliverable-submission-and-approval.html">deliverable-submission-and-approval.html</a></td><td>独立提交成果、归口审核获批版本，按指定受众发布。</td><td><code>架构/deliverable-submission-and-approval.html</code><br><small>07963db5ccc58b2f74cd9f2d943cff41da692056b9d94eddebaf2212237b1333</small></td></tr>
+<tr><td><a href="enterprise-backend-audit-20261118.html">enterprise-backend-audit-20261118.html</a></td><td>包含五项评审决议。直接跳转到<a href="enterprise-backend-audit-20261118.html#contract-permission-review-decision">合同权限决议</a>。</td><td><code>交付/enterprise-backend-audit-20261118.html</code><br><small>ce3ff9cb86aacf7450cd6a862c82d0e93633c0ae8e942ecd5512f15eac401379</small></td></tr>
+<tr><td><a href="enterprise-backend-report-20261118.html">enterprise-backend-report-20261118.html</a></td><td>按组件和两个业务场景说明当日的决议及设计进度。</td><td><code>交付/enterprise-backend-report-20261118.html</code><br><small>8aa1700e9714ad578282551c8671f61fa9c4c17b8bc3f317f86a4f6ec9725956</small></td></tr>
+<tr><td><a href="organization-and-permissions-plan.md">organization-and-permissions-plan.md</a></td><td>11 月 17 日旧桌面版权限调查，列出字段、原件、汇总、导出与撤权的需求及验收示例。</td><td><code>交付/经营数据规范/organization-and-permissions-plan.md</code><br><small>dfede15d97e61f3ffcebd3b03b681d73fda5ede1c0ad1c054edda1e40be96f56</small></td></tr>
+<tr><td><a href="engineering-review-and-enterprise-roadmap.html">engineering-review-and-enterprise-roadmap.html</a></td><td>从旧版到新工程的选型沿革。保留旧版的构建、存储和恢复问题供核对。</td><td><code>交付/engineering-review-and-enterprise-roadmap.html</code><br><small>3443d51ca9affc349afa36dfd43865b2915802bc9c2a7e5ecffea0f67a4d54c8</small></td></tr>
+</tbody></table>
+<h2>旧桌面版的引文出处</h2>
+<p>以下路径相对于原脉络软件目录。旧桌面版测试、安装工具、岗位 Skill 和 MOCK 交付曾作为背景材料被引用，链接在这里标明原始出处。Java 工程的构建和运行使用仓库根目录的<a href="../../README.md">说明</a>。</p><ul>
+<li id="legacy-c45336d35e92"><code>app/customer-register.js</code></li>
+<li id="legacy-be320edf7e9b"><code>isolated_platform/desktop_window.py</code></li>
+<li id="legacy-75cdbb192d55"><code>isolated_platform/harness/runner.py</code></li>
+<li id="legacy-c684f5254f7c"><code>isolated_platform/launch.py</code></li>
+<li id="legacy-158273a7265b"><code>isolated_platform/scoped_tools.py</code></li>
+<li id="legacy-93f362394391"><code>isolated_platform/settings.py</code></li>
+<li id="legacy-44327f91a825"><code>isolated_platform/team_customers.py</code></li>
+<li id="legacy-e068247e801d"><code>isolated_platform/team_desktop.py</code></li>
+<li id="legacy-f13b8146bc23"><code>isolated_platform/team_dual_storage.py</code></li>
+<li id="legacy-a2e1edbf07a3"><code>isolated_platform/test_scoped_tools.py</code></li>
+<li id="legacy-ade8de797352"><code>packaging/team/Launcher.cs</code></li>
+<li id="legacy-54b630be538f"><code>packaging/team/build.ps1</code></li>
+<li id="legacy-dcb1975588a6"><code>packaging/team/installer.iss</code></li>
+<li id="legacy-09590e8c6cd5"><code>packaging/team/prepare.py</code></li>
+<li id="legacy-2d3c799bc1c0"><code>packaging/team/prepare_databases.py</code></li>
+<li id="legacy-2e273c0b03e5"><code>skills/contract.extract/SKILL.md</code></li>
+<li id="legacy-e70ff4dec42f"><code>skills/document.read/SKILL.md</code></li>
+<li id="legacy-e61db00fa55b"><code>tests/test_team_customer_register.py</code></li>
+<li id="legacy-4ea54ef7f44a"><code>third_party/deepseek_harness/UPSTREAM.md</code></li>
+<li id="legacy-2e22729717aa"><code>third_party/hermes_agent/UPSTREAM.md</code></li>
+<li id="legacy-1602837059bb"><code>third_party/openai_codex/UPSTREAM.md</code></li>
+<li id="legacy-020b9d2a322b"><code>work/逐轮对话验收/封包与冷装.py</code></li>
+<li id="legacy-b5e34f2ac958"><code>work/逐轮对话验收/封包与安装核对/interview-verified/冻结文件SHA256.json</code></li>
+<li id="legacy-73efff4ff853"><code>work/逐轮对话验收/封包与安装核对/interview-verified/构建安装回执.json</code></li>
+<li id="legacy-e56c1cdd00df"><code>交付/前端设计/20261117-MOCK/交付说明.md</code></li>
+<li id="legacy-e25bc9df3bf7"><code>交付/当前版本/版本与验收.json</code></li>
+<li id="legacy-8ad77330aa1d"><code>交付/当前版本/访谈识人与关系实测.html</code></li>
+<li id="legacy-5a060400689e"><code>启动工作台.cmd</code></li>
+<li id="legacy-4fc7a9b3f2d2"><code>脉络工作台.code-workspace</code></li>
+<li id="legacy-40dad9428884"><code>迁移说明.md</code></li>
+</ul></main></html>

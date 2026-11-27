@@ -1,0 +1,36 @@
+import type { Viewer } from '../api/contracts'
+import { projectsApi, type ProjectSummary } from '../api/projects'
+import { withSession } from './session'
+
+export const projectStatusLabels = { DRAFT: '草稿', ACTIVE: '进行中', ARCHIVED: '已归档' }
+export const canReadProjects = (account: Viewer) => account.permissions.includes('projects.read')
+export const canManageProjects = (account: Viewer) => account.permissions.includes('projects.manage')
+export const projectActions = {
+  templates: () => withSession(projectsApi.templates),
+  context: () => withSession(projectsApi.context),
+  owners: (organizationId: string, query = '') => withSession(() => projectsApi.owners(organizationId, query)),
+  get: (id: string) => withSession(() => projectsApi.get(id)),
+  save: (...args: Parameters<typeof projectsApi.save>) => withSession(() => projectsApi.save(...args)),
+  candidates: (...args: Parameters<typeof projectsApi.candidates>) => withSession(() => projectsApi.candidates(...args)),
+  confirm: (...args: Parameters<typeof projectsApi.confirm>) => withSession(() => projectsApi.confirm(...args)),
+  unlink: (...args: Parameters<typeof projectsApi.unlink>) => withSession(() => projectsApi.unlink(...args)),
+  knowledge: (id: string) => withSession(() => projectsApi.knowledge(id)),
+  execution: (id: string) => withSession(() => projectsApi.execution(id)),
+  saveExecution: (...args: Parameters<typeof projectsApi.saveExecution>) => withSession(() => projectsApi.saveExecution(...args)),
+  materials: (id:string)=>withSession(()=>projectsApi.materials(id)),
+  review: (id:string)=>withSession(()=>projectsApi.review(id)),
+  saveReview: (...args:Parameters<typeof projectsApi.saveReview>)=>withSession(()=>projectsApi.saveReview(...args)),
+  downloadMaterial: (...args:Parameters<typeof projectsApi.downloadMaterial>)=>withSession(()=>projectsApi.downloadMaterial(...args)),
+  uploadMaterial: (...args:Parameters<typeof projectsApi.uploadMaterial>)=>withSession(()=>{if(args[1].size===0||args[1].size>20*1024*1024)throw new Error('请选择不超过20MB的项目资料');return projectsApi.uploadMaterial(...args)}),
+}
+export async function loadProjects() {
+  const result: ProjectSummary[] = []
+  let offset = 0
+  for (;;) {
+    const page = await withSession(() => projectsApi.list(offset))
+    result.push(...page.items)
+    if (!page.hasMore) return result
+    if (page.nextOffset <= offset) throw new Error('项目分页未向后推进，请刷新')
+    offset = page.nextOffset
+  }
+}

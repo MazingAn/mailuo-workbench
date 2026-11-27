@@ -1,0 +1,13 @@
+import {command} from './workstation'
+export interface CustomerRelationNode {type:'PERSON'|'CUSTOMER'|'CONTRACT';id:string;name:string;availableForCustomer?:boolean;contract?:{canViewDraft:boolean;canFinance:boolean;canTechnical:boolean;canMaintainFulfillment:boolean;number:string}}
+export interface CustomerGraph {version:number;nodes:CustomerRelationNode[];edges:{type:'OWNER'|'COLLABORATOR'|'CONTRACT';fromType:string;fromId:string;toType:string;toId:string}[]}
+export interface CustomerInterview {id:string;customerId:string;subject:string;outcome:string|null;nextStep:string|null;recordedBy:string;recordedByName:string;recordedAt:string}
+export interface InterviewInput {requestId:string;subject:string;outcome:string;nextStep:string}
+const request=<T>(operation:string,id:string,extra:Record<string,unknown>={})=>command<T>('customer_relationship_request',{request:{operation,id,...extra}})
+export const customerRelationshipApi={
+  graph:(id:string)=>request<CustomerGraph>('graph',id),
+  assignees:(id:string,query='')=>request<{id:string;name:string}[]>('assignees',id,{query}),
+  replace:(id:string,input:{version:number;ownerId:string|null;collaboratorIds:string[]})=>request<CustomerGraph>('replace',id,{input}),
+  history:(id:string,page=0)=>request<{items:CustomerInterview[];hasMore:boolean}>('history',id,{page}),
+  record:(id:string,input:InterviewInput)=>request<CustomerInterview>('record',id,{input}),
+}

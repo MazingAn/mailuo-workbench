@@ -1,0 +1,78 @@
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --control-height: 32px;
+  --table-row-height: 56px;
+  --form-gap: 16px;
+  --page-gutter: 24px;
+  --overlay-padding: 24px;
+  color-scheme: light;
+  --surface: #fff;
+  --surface-canvas: #fafaf8;
+  --surface-quiet: #f0f0ec;
+  --surface-hover: #e8e9e3;
+  --line: #e5e7df;
+  --muted: #656d66;
+  --text: #262b28;
+  --brand: #283c32;
+  --brand-soft: #edf3ed;
+  --success: #407554;
+  --warning: #a55c25;
+  --warning-soft: #fbf3e9;
+  --shadow-floating: 0 12px 40px #1d2d1e14;
+  --shell-radius: 10px;
+  --workspace-inset: clamp(16px, 2vw, 28px);
+  --el-font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --el-font-size-base: 14px;
+  --el-font-size-small: 12px;
+  --el-color-primary: var(--brand);
+  --el-color-primary-light-3: #687f6e;
+  --el-color-primary-light-4: #7f9484;
+  --el-color-primary-light-5: #9aaa9d;
+  --el-color-primary-light-6: #b5c4b7;
+  --el-color-primary-light-7: #c9d5ca;
+  --el-color-primary-light-8: #dfe7df;
+  --el-color-primary-light-9: var(--brand-soft);
+  --el-color-primary-dark-2: #1e3026;
+  --el-color-success: var(--success);
+  --el-color-success-light-3: #75a385;
+  --el-color-success-light-5: #abc6b3;
+  --el-color-success-light-7: #d2e1d7;
+  --el-color-success-light-8: #dfebe2;
+  --el-color-success-light-9: #edf4ee;
+  --el-color-success-dark-2: #315f42;
+  --el-color-warning: var(--warning);
+  --el-color-warning-light-5: #d8b697;
+  --el-color-warning-light-7: #ecdbc8;
+  --el-color-warning-light-8: #f3e7da;
+  --el-color-warning-light-9: var(--warning-soft);
+  --el-color-warning-dark-2: #87471c;
+  --el-color-danger: #b34848;
+  --el-color-info: #727971;
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: #434d44;
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: #737b73;
+  --el-border-color: #d9ddd3;
+  --el-border-color-hover: #9ca797;
+  --el-border-color-light: var(--line);
+  --el-border-color-lighter: #eef0e9;
+  --el-fill-color-light: #f4f5f0;
+  --el-fill-color-lighter: #f8f8f5;
+  --el-fill-color-blank: var(--surface);
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--surface-canvas);
+  --el-border-radius-base: 7px;
+  --el-border-radius-small: 5px;
+  --el-box-shadow-light: var(--shadow-floating);
+}
+
+@media (max-width: 650px) {
+  :root { --page-gutter: var(--space-4); --overlay-padding: var(--space-4); }
+}

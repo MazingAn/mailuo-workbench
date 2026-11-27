@@ -1,0 +1,34 @@
+{
+  "name": "mailuo-workbench-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "npm run check:architecture && npm run typecheck && vite build",
+    "check:architecture": "node tools/check-architecture.mjs",
+    "test:agent": "node --test agent/contract-dialogue.test.mjs agent/contract-follow-up-actions.test.mjs agent/model-bridge.test.mjs agent/harness-integration.test.mjs",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "2.3.2",
+    "@tauri-apps/api": "^2.0.0",
+    "dayjs": "1.11.23",
+    "element-plus": "^2.14.0",
+    "lucide-vue-next": "0.468.0",
+    "markdown-it": "15.0.3",
+    "pdfjs-dist": "5.6.205",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "~5.9.0",
+    "unplugin-element-plus": "^0.10.0",
+    "vite": "^7.0.0",
+    "vue-tsc": "^3.0.0"
+  }
+}

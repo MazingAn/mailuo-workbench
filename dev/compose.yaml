@@ -1,0 +1,37 @@
+name: mailuo-dev
+services:
+  mongodb:
+    image: mongo:8.0.38@sha256:bdc216e9d5a6ec2cfdac789b5832fdab64cd32055f59885cae918a92de63c361
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27027:27017"
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+      start_period: 20s
+
+  postgres:
+    image: postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mailuo
+      POSTGRES_DB: mailuo_workbench
+      POSTGRES_PASSWORD: ${MAILUO_DEV_PG_PASSWORD:?Missing local PostgreSQL password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mailuo -d mailuo_workbench"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+volumes:
+  mongo-data:
+  mongo-config:
+  postgres-data:

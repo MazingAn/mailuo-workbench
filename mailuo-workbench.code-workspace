@@ -1,0 +1,174 @@
+{
+  "folders": [
+    {
+      "name": "Mailuo Backend",
+      "path": "."
+    },
+    {
+      "name": "Mailuo Desktop",
+      "path": "client"
+    }
+  ],
+  "extensions": {
+    "recommendations": [
+      "vscjava.vscode-java-pack",
+      "vmware.vscode-boot-dev-pack",
+      "Vue.volar",
+      "rust-lang.rust-analyzer"
+    ]
+  },
+  "settings": {
+    "files.encoding": "utf8",
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.autobuild.enabled": true,
+    "java.debug.settings.hotCodeReplace": "never",
+    "java.configuration.runtimes": [
+      {
+        "name": "JavaSE-25",
+        "path": "E:/mailuo-workbench/dev/tools/jdk",
+        "default": true
+      }
+    ],
+    "java.configuration.maven.userSettings": "E:/mailuo-workbench/dev/maven/settings.xml",
+    "maven.executable.path": "E:/mailuo-workbench/dev/mvn.cmd",
+    "maven.settingsFile": "E:/mailuo-workbench/dev/maven/settings.xml",
+    "terminal.integrated.env.windows": {
+      "JAVA_HOME": "${workspaceFolder:Mailuo Backend}\\dev\\tools\\jdk",
+      "MAVEN_USER_HOME": "${workspaceFolder:Mailuo Backend}\\dev\\maven",
+      "PATH": "${workspaceFolder:Mailuo Backend}\\dev;${workspaceFolder:Mailuo Backend}\\dev\\tools\\jdk\\bin;${env:PATH}"
+    },
+    "search.exclude": {
+      "**/target": true,
+      "**/dist": true,
+      "data/**": true,
+      "runtime/**": true,
+      "dev/tools/**": true,
+      "dev/maven/**": true
+    },
+    "files.watcherExclude": {
+      "**/target/**": true,
+      "**/dist/**": true,
+      "**/data/**": true,
+      "**/runtime/**": true,
+      "**/dev/tools/**": true,
+      "**/dev/maven/**": true
+    },
+    "java.compile.nullAnalysis.mode": "automatic"
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "启动 Java 后端",
+        "type": "java",
+        "request": "launch",
+        "preLaunchTask": "准备开发数据库",
+        "mainClass": "mailuo.workbench.bootstrap.WorkbenchApplication",
+        "projectName": "mailuo-workbench",
+        "vmArgs": [
+          "-Dspring.devtools.add-properties=false",
+          "-Dspring.devtools.restart.exclude=META-INF/maven/**,META-INF/resources/**,resources/**,static/**,public/**",
+          "-Dspring.devtools.restart.log-condition-evaluation-delta=false"
+        ],
+        "cwd": "${workspaceFolder:Mailuo Backend}",
+        "console": "internalConsole",
+        "presentation": {
+          "order": 1,
+          "group": "工作台"
+        }
+      },
+      {
+        "name": "工作站管理（输入命令）",
+        "type": "java",
+        "request": "launch",
+        "preLaunchTask": "准备开发数据库",
+        "mainClass": "mailuo.workbench.bootstrap.WorkbenchApplication",
+        "projectName": "mailuo-workbench",
+        "args": "${input:workstationCommand}",
+        "cwd": "${workspaceFolder:Mailuo Backend}",
+        "console": "integratedTerminal"
+      }
+    ],
+    "inputs": [
+      {
+        "id": "workstationCommand",
+        "type": "promptString",
+        "description": "输入 account 或 directory 命令和参数。密码在终端单独输入。",
+        "default": "account create "
+      }
+    ],
+    "compounds": [
+      {
+        "name": "启动脉络工作台",
+        "configurations": [
+          "启动 Java 后端",
+          {
+            "folder": "Mailuo Desktop",
+            "name": "启动 Tauri 客户端"
+          }
+        ],
+        "stopAll": true,
+        "presentation": {
+          "order": 2,
+          "group": "工作台"
+        }
+      }
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "准备开发数据库",
+        "type": "process",
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "if (-not $env:MAILUO_MONGODB_URI) { & './dev/dev-databases.ps1' start }"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder:Mailuo Backend}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "查看开发数据库",
+        "type": "process",
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "./dev/dev-databases.ps1",
+          "status"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder:Mailuo Backend}"
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "更新工程进度",
+        "type": "process",
+        "command": "cmd.exe",
+        "args": [
+          "/d",
+          "/c",
+          "update-progress.cmd"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder:Mailuo Backend}/工作进度监控台"
+        },
+        "problemMatcher": [],
+        "presentation": {
+          "reveal": "always",
+          "panel": "shared"
+        }
+      }
+    ]
+  }
+}

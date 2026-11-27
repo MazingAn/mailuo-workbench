@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="482" viewBox="0 0 1100 482" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">脉络企业版 · 两条模型调用路径与员工正式提交</title>
+  <desc id="desc">员工电脑的 Harness 通过公司模型网关调用内网私有模型或获准的 DeepSeek、GLM 服务，结果返回本机草稿。服务端 AgentScope Java 使用机器人凭据调用同一网关，收到工具请求后以获授权的身份调用 Spring Boot 业务模块。员工在控制台确认草稿后，使用独立员工会话直接向业务模块提交，取得回执。</desc>
+  <defs>
+    <marker id="green-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#25645d" stroke-width="1.5"/></marker>
+    <marker id="blue-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#315589" stroke-width="1.5"/></marker>
+    <marker id="gray-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#62706a" stroke-width="1.5"/></marker>
+    <style>
+      text {font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;}
+      .box {fill:#fff;stroke:#adbbb5;stroke-width:1.4}
+      .box-title {font-size:21px;font-weight:700;fill:#173e39}
+      .sub {font-size:16px;fill:#334b45}
+      .zone {font-size:14px;fill:#52665e}
+      .edge {fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .route {stroke:#25645d;marker-end:url(#green-arrow);marker-start:url(#green-arrow)}
+      .tool {stroke:#315589;marker-end:url(#blue-arrow);marker-start:url(#blue-arrow)}
+      .local {stroke:#62706a;marker-end:url(#gray-arrow);marker-start:url(#gray-arrow)}
+      .label {font-size:16px;fill:#244e48}
+      .label-blue {font-size:16px;fill:#2e4e79}
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1098" height="480" rx="14" fill="#fafbf8" stroke="#d1dcd4"/>
+  <rect x="15" y="23" width="258" height="358" rx="11" fill="#f0f3ed" stroke="#c5d1c5" stroke-dasharray="5 4"/>
+  <text class="zone" x="34" y="48">员工 Windows 工作台</text>
+  <g text-anchor="middle">
+    <rect class="box" x="29" y="65" width="230" height="90" rx="9"/>
+    <text class="box-title" x="144" y="103">本机 Harness</text>
+    <text class="sub" x="144" y="132">用选定的页或片段提取</text>
+    <rect x="430" y="65" width="240" height="90" rx="9" fill="#e4f0eb" stroke="#799c8d" stroke-width="1.5"/>
+    <text class="box-title" x="550" y="103">公司模型网关</text>
+    <text class="sub" x="550" y="132">鉴权、核算额度、路由</text>
+    <text class="zone" x="550" y="48">企业内网或企业专属云</text>
+    <rect class="box" x="840" y="65" width="230" height="90" rx="9"/>
+    <text class="box-title" x="955" y="101">获准的模型服务</text>
+    <text class="sub" x="955" y="131">内网私有模型 / 云端 API</text>
+    <text class="zone" x="955" y="48">云端可选 DeepSeek 或 GLM</text>
+
+    <rect class="box" x="29" y="267" width="230" height="94" rx="9"/>
+    <text class="box-title" x="144" y="303">员工岗位控制台</text>
+    <text class="sub" x="144" y="334">核对原文、修改并确认</text>
+    <rect class="box" x="430" y="267" width="240" height="94" rx="9"/>
+    <text class="box-title" x="550" y="303">AgentScope Java</text>
+    <text class="sub" x="550" y="334">服务端企业机器人</text>
+    <rect x="840" y="267" width="230" height="94" rx="9" fill="#eaf0f7" stroke="#93a8bc" stroke-width="1.5"/>
+    <text class="box-title" x="955" y="303">Spring Boot 业务模块</text>
+    <text class="sub" x="955" y="334">权限、证据、正式记录</text>
+
+    <path class="edge route" d="M265 110 H424"/>
+    <text class="label" x="345" y="95">员工模型 token</text>
+    <text class="label" x="345" y="137">推理结果原路返回</text>
+    <path class="edge route" d="M676 110 H834"/>
+    <text class="label" x="755" y="95">按企业策略选路</text>
+    <text class="label" x="755" y="137">返回模型响应</text>
+    <path class="edge local" d="M144 161 V261"/>
+    <text class="sub" x="158" y="207" text-anchor="start">共用本机</text>
+    <text class="sub" x="158" y="230" text-anchor="start">工作草稿</text>
+    <path class="edge route" d="M550 261 V161"/>
+    <text class="label" x="567" y="206" text-anchor="start">机器人凭据请求推理</text>
+    <text class="label" x="567" y="231" text-anchor="start">返回答复或工具调用请求</text>
+    <path class="edge tool" d="M676 313 H834"/>
+    <text class="label-blue" x="755" y="297">调用受权业务工具</text>
+    <text class="label-blue" x="755" y="340">返回可见数据</text>
+    <path class="edge tool" d="M144 367 V420 H955 V367"/>
+    <rect x="403" y="403" width="294" height="34" rx="8" fill="#fafbf8"/>
+    <text class="label-blue" x="550" y="426" font-weight="700">员工确认后，用员工会话正式提交</text>
+    <text class="sub" x="550" y="459">业务模块校验并写入，回执返回控制台</text>
+  </g>
+</svg>

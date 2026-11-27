@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>脉络工作台 · 成果提交与审批发布</title>
+<style>
+  :root { color-scheme:light; --ink:#193139; --accent:#116354; --line:#d3ded7; }
+  * { box-sizing:border-box; } body { margin:0; background:#edf2ef; color:var(--ink); font:17px/1.65 'Microsoft YaHei',system-ui,sans-serif; }
+  main { max-width:1040px; margin:auto; padding:36px clamp(18px,5vw,60px) 48px; background:#fffefa; }
+  header { border-top:5px solid var(--accent); padding-top:14px; } h1,h2 { line-height:1.25; } h1 { font-size:clamp(30px,5vw,43px); margin:8px 0 14px; } h2 { font-size:24px; margin:28px 0 12px; }
+  p { margin:8px 0; } .meta { color:#496168; font-size:14px; } .summary { background:#e9f2ed; padding:12px 16px; border-left:4px solid var(--accent); }
+  .scroll { overflow-x:auto; } table { width:100%; min-width:640px; border-collapse:collapse; font-size:16px; } th,td { text-align:left; vertical-align:top; padding:9px 12px; border-bottom:1px solid var(--line); } thead th { background:#edf4ef; } tbody th { min-width:7em; }
+  ol { padding-left:1.6em; } li { margin-bottom:7px; } a { color:var(--accent); text-underline-offset:.15em; }
+  @media print { main { max-width:none; padding:0; } body { background:white; } tr { break-inside:avoid; } }
+</style>
+</head>
+<body><main>
+<header><p class="meta">脉络工作台 · 成果提交与审批发布口径已确认 · 2026 年 11 月 18 日</p>
+<h1>成果提交与审批发布</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+<p class="summary">员工或企业机器人交付一份成果，归口业务受理，审批人核对具体版本和受众。归档保存正式业务记录，发布使获批内容对指定受众生效。企业按事项配置审批人和发布方式。</p></header>
+
+<h2>一次提交留下哪些记录</h2>
+<div class="scroll"><table><thead><tr><th>谁负责</th><th>记录什么</th><th>业务上能回答什么</th></tr></thead><tbody>
+<tr><th>业务模块受理</th><td>提交人或机器人身份、业务对象、成果资源及版本、拟发布的标签与受众、服务端正式提交时间。机器人任务另记发起人。</td><td>谁交了哪一份工作成果？该次提交的回执是什么？</td></tr>
+<tr><th>归口 SOP 审核</th><td>关联本次提交，记录分派步骤、审核人、核对的版本、决定、时间和退回原因。</td><td>轮到谁处理？谁批准了什么内容和范围？</td></tr>
+<tr><th>业务模块归档与发布</th><td>记录归档时间；需要分发时，再记录发布主体、获批版本、受众和生效时间。</td><td>哪些成果已归档？某一接收范围当前能取得哪一版？</td></tr>
+</tbody></table></div>
+<p>三类记录沿用资源编号、版本和已有审批关联。提交按服务端时间排序，同一请求重试取回原回执。独立成果可以同时归档；需要标明“现行版”时，由具体业务指定适用对象与受众。</p>
+
+<h2>合同脱敏件如何交给研发</h2>
+<ol>
+<li><strong>经办提交。</strong>经办人员在个人空间基于合同 C17 的原件 O1/v1 生成脱敏件 D1/v1，申请向本单研发成员发布。合同模块核验处理和提交权限，给出回执并送归口审核。此时只有受限经办与审核人员能看候选件。</li>
+<li><strong>审核人核对。</strong>获派人员凭本单原件读取权，对照原页与研发将收到的实际文件，检查单价是否移除、设备规格是否完整、标签和接收范围是否合适。若漏掉单价，退回并注明页码；经办改出 D1/v2 后再次提交，旧决定保留在 v1。</li>
+<li><strong>归档并发布。</strong>末级批准 D1/v2 后，合同模块按本单 SOP 归档。配置为自动发布时同一步使它生效，配置独立发布人时待其执行发布。研发此后获取 D1/v2，打开时仍按当前授权判断。原件 O1/v1 继续作为来源。</li>
+</ol>
+
+<h2>经营汇报如何交给管理层</h2>
+<ol>
+<li><strong>机器人交草稿。</strong>获授权领导发起月度汇报，机器人引用业务模块的正式数据和来源版本，向信息发布流程提交 R1/v1。发起人、草稿制作者与最终审批人分别留痕。</li>
+<li><strong>业务归口核实。</strong>流程按配置将交付、回款等内容交给相应负责人核对；须呈总经理的事项再送总经理。若回款数字需要更正，归口业务先确认其正式记录，再根据更新后的依据生成新稿送审。</li>
+<li><strong>按范围发布。</strong>末级批准后归档获批汇报。信息发布流程按配置向管理层发布该版本。需要面向全员时，另行核准面向全员的内容和受众。</li>
+</ol>
+
+<h2>三个时间如何使用</h2>
+<p>例如同一份成果 <strong>09:00 提交、11:00 末级批准并归档、14:00 发布</strong>。归档清单按该成果的 09:00 提交时间排序，11:00 起可查其归档记录，获准受众从 14:00 起可读取发布版。仅归档的事项在完成归档时结束。</p>
+<p>同一成果更新时，内容、标签或发布范围发生变化就核对新的提交。建议以新版本实际发布时刻切换该范围的现行版。若旧版含漏遮的敏感内容，先暂停旧版分发，待修订版获批再恢复。</p>
+<p class="meta"><a href="contract-and-business-reporting-api.html">下一项设计 · 合同与经营汇报接口</a> · <a href="contract-resources-and-permissions.html">合同资源与权限设计</a> · <a href="enterprise-backend-report-20261118.html#pending">后端架构汇报</a></p>
+</main></body></html>

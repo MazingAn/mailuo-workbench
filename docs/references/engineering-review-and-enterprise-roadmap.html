@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脉络工作台 · 工程化复盘与企业版路线</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #203037; background: #f4f6f5; font: 16px/1.8 "Microsoft YaHei UI","Microsoft YaHei",sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 46px clamp(20px,5vw,66px) 62px; background: #fff; }
+  h1,h2,h3 { color: #173f44; line-height: 1.4; }
+  h1 { margin: 8px 0 18px; font-size: clamp(25px,4vw,36px); }
+  h2 { margin: 34px 0 12px; padding-top: 16px; border-top: 1px solid #cadbd8; font-size: 23px; }
+  h3 { margin: 18px 0 5px; font-size: 17px; }
+  p,ol,ul { margin: 8px 0 12px; }
+  li { margin: 5px 0; }
+  ol,ul { padding-left: 1.5em; }
+  code { font: .94em/1.6 Consolas,"Microsoft YaHei",monospace; color: #324d57; overflow-wrap: anywhere; }
+  a { color: #126763; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .meta,.source { font-size: 14px; color: #54696c; }
+  .lead { font-size: 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  td,th { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #dce6e3; }
+  th { background: #edf4f2; }
+  td:first-child { width: 23%; }
+  @media(max-width:580px) { td,th{padding:6px;} td:first-child{width:26%;} }
+  @media print { body,main{background:white;} main{max-width:none;padding:0;} h2,h3{break-after:avoid;} tr{break-inside:avoid;} }
+</style>
+<main>
+  <header>
+    <div class="meta">脉络工作台　/　工程评审　/　2026 年 11 月 17 日</div>
+    <h1>从桌面 MVP 到企业工作台</h1>
+<p class="meta">原项目评审存档 · <a href="architecture-reference-index.html">来源与版本说明</a> · 当前实现见<a href="../work-units-and-sop.md">脉络 2.0 工程文档</a>。</p>
+    <p class="lead"><strong>当前企业版采用 Java 模块化单体，从空库开始。</strong>员工使用 Windows 岗位工作台，公司拥有一个正式数据中心。模块归属、提交边界及后续验收见<a href="enterprise-java-backend.html">企业版 Java 后端模块与接口</a>。</p>
+    <p>本文前两节保留 2026 年 11 月 17 日对 Windows MVP 的实查结果。第三、四节是当时提出的初稿，后续讨论已调整后端语言、客户端形态和推进顺序。旧版及样本用于各功能的对照验收。</p>
+  </header>
+
+  <h2>一、今天交付的是哪套代码</h2>
+  <p>物理工程目录为 <code>E:\脉络软件</code>。聊天中显示的旧 C 盘路径通过目录联接访问同一目录。工程根目录没有 Git 仓库，现有本地证据可以还原发行文件与工作目录的对应关系，无法给出整个产品的远端仓库或提交号。</p>
+  <table>
+    <thead><tr><th>入口</th><th>实际用途</th></tr></thead>
+    <tbody>
+      <tr><td>当前 Windows 团队版</td><td>C# 启动器调用随包 Python 的 <code>isolated_platform.desktop_window</code>。默认入口启动团队 HTTP 服务，并用 Edge WebView2 打开工作台，退出窗口时停止服务。现有 <code>--serve-only</code> 可在无窗口时运行，仍仅监听本机。<a href="architecture-reference-index.html#legacy-ade8de797352">启动器</a> · <a href="architecture-reference-index.html#legacy-be320edf7e9b">窗口与服务</a></td></tr>
+      <tr><td>开发验收平台</td><td><code>python -m isolated_platform.launch</code> 打开模型设置和隔离业务验收页面。团队版也引用 <code>isolated_platform/team_*.py</code>，因此这个目录里有正式产品代码。<a href="architecture-reference-index.html#legacy-c684f5254f7c">开发启动器</a> · <a href="architecture-reference-index.html#legacy-93f362394391">工作区选择</a></td></tr>
+      <tr><td>历史桌面入口</td><td>根目录 <code>启动工作台.cmd</code> 运行 <code>crm_server.py</code>；历史 PyInstaller 脚本与当前团队版的打包入口并存。根目录不少 <code>crm_*.py</code> 仍由团队版共同使用。<a href="architecture-reference-index.html#legacy-5a060400689e">历史入口</a> · <a href="architecture-reference-index.html#legacy-09590e8c6cd5">现行发行文件选择</a></td></tr>
+    </tbody>
+  </table>
+  <p><strong>源码来源。</strong>工作台网页在 <code>app/</code>，业务代码主要在根目录 <code>crm_*.py</code> 和 <code>isolated_platform/</code>。正式版的 AI 调查引擎调用 DeepSeek Harness 的 npm 发行包 <code>@deepseek-ai/dsh 0.2.2-rc.3</code>，本地记录了上游提交 <code>38a6a5c9</code> 和完整性校验。历史模块还适配了 OpenAI Codex 的计划工具契约、Hermes 的任务预算和记忆逻辑，各有来源记录。<a href="architecture-reference-index.html#legacy-4ea54ef7f44a">DeepSeek 来源</a> · <a href="architecture-reference-index.html#legacy-75cdbb192d55">运行调用</a> · <a href="architecture-reference-index.html#legacy-1602837059bb">Codex 来源</a> · <a href="architecture-reference-index.html#legacy-2e22729717aa">Hermes 来源</a></p>
+  <p><strong>构建过程。</strong><code>packaging/team/build.ps1</code> 调用 Python 脚本选择应用文件，组装 Python 3.12、Node 24.20.0、Harness、数据库与语音等运行资源，使用 Windows 自带的 .NET Framework C# 编译器生成启动器，最后由 Inno Setup 7 生成安装包。<a href="architecture-reference-index.html#legacy-54b630be538f">构建脚本</a> · <a href="architecture-reference-index.html#legacy-2d3c799bc1c0">数据库制备</a> · <a href="architecture-reference-index.html#legacy-dcb1975588a6">安装配方</a></p>
+  <p><strong>本次核对。</strong>版本 <code>2026.11.17.1</code>，安装包 572,265,712 字节，实算 SHA-256 为 <code>0744D876EF390322E5ACB360CBBADBC226510DD78090787453682E710F0AB74D</code>。冻结清单的 229 项与本机安装目录逐项匹配。其中 226 项可从工程内原路径取得，另外 3 项 OCR 资源与 <code>E:\AI\models\Mailuo\ocr\tessdata_fast</code> 下的原文件匹配。5 个构建配方也与回执一致。这个范围覆盖清单所列应用文件；干净机器从零重建、全部业务回归和多机验收仍待完成。<a href="architecture-reference-index.html#legacy-e25bc9df3bf7">版本回执</a> · <a href="architecture-reference-index.html#legacy-b5e34f2ac958">冻结清单</a> · <a href="architecture-reference-index.html#legacy-73efff4ff853">构建安装回执</a></p>
+
+  <h2>二、哪些工程问题要先处理</h2>
+  <ol>
+    <li><strong>源码、构建输入与验收产物混存。</strong>根目录 80 个 <code>crm_*.py</code> 中有 76 个带硬链接。抽查 <code>crm_server.py</code> 和 <code>isolated_platform/team_desktop.py</code>，均与一处开发验收目录中的同名文件共用文件记录。原地改写可能同时改变两处内容。恢复版本应以独立 Git 快照和校验过的发行件为依据。<a href="architecture-reference-index.html#legacy-40dad9428884">物理目录说明</a></li>
+    <li><strong>现机能打包，空机重建仍有缺口。</strong>当前包构建时用了 <code>-UsePreparedRuntime</code>。Python 依赖取自本机打包虚拟环境，npm 锁文件、部分数据库包和语音包分别位于 <code>work/</code> 或 <code>dist/</code>。源码入库时应先提取必要的配方、锁文件和验收脚本，大型制品记录来源与哈希。直接排除这两个目录会漏掉输入。<a href="architecture-reference-index.html#legacy-020b9d2a322b">本版实际构建程序</a> · <a href="architecture-reference-index.html#legacy-09590e8c6cd5">运行时制备</a></li>
+    <li><strong>网页和后端已有 HTTP 边界，部署仍与桌面绑定。</strong>当前团队服务只监听 <code>127.0.0.1</code>，管理接口报告局域网访问关闭。约 1,090 行的 <code>team_desktop.py</code> 同时组织成员会话、业务路由、归档、模型和桌面操作。开放网络前必须拆出独立服务入口，将目录选择、主机管理票据与普通员工请求分开。这是代码中具体的维护风险。<a href="architecture-reference-index.html#legacy-e068247e801d">团队服务</a> · <a href="architecture-reference-index.html#legacy-c45336d35e92">网页请求实例</a></li>
+    <li><strong>权限和数据一致性已有可继承的实现。</strong>客户台账在事务内处理成员身份、版本和幂等请求号；原件读取会按登录成员检查可见性，响应前还有权限校验。合同与页证据保存在 MongoDB 8.0.38，成员可见的图谱投影用 LadybugDB 0.15.3，账号、权限、队列和账务等使用 SQLite。企业化迁移首先要保住这些行为及旧数据可读性。<a href="architecture-reference-index.html#legacy-44327f91a825">客户写入</a> · <a href="architecture-reference-index.html#legacy-158273a7265b">原件权限</a> · <a href="architecture-reference-index.html#legacy-f13b8146bc23">合同与图谱</a> · <a href="architecture-reference-index.html#legacy-e25bc9df3bf7">交付存储版本</a></li>
+  </ol>
+
+  <h2>三、最初提出的部署和技术选型（历史方案）</h2>
+  <table>
+    <thead><tr><th>部署角色</th><th>职责与推荐技术</th></tr></thead>
+    <tbody>
+      <tr><td>企业服务器或常开工作站</td><td>一套独立后台服务拥有员工身份、授权、业务写入、任务分配、审计和备份。沿用 Python 业务层，逐项以 FastAPI 定义版本化 HTTP API 和 OpenAPI 契约。第一轮在 Windows 主机跑通，分离 WebView、Windows 凭据和子进程管理之后，再做 Linux 服务部署验收。</td></tr>
+      <tr><td>员工轻量客户端</td><td>浏览器通过内网 HTTPS 登录，无需本地数据库、Node 或模型。新页面选 Vue 3、TypeScript 和 Vite。接口由 OpenAPI 生成类型；旧页面逐项接入。前端独立构建，发布时可和 API 共用一个域名，已有桌面壳可继续承载明确需要的本机能力。</td></tr>
+      <tr><td>边缘采集与计算节点</td><td>分支机构或专用工作站以 Python 后台进程扫描授权目录，并可选执行 OCR、转写或本地模型推理。节点使用独立可撤销身份，主动向中心领取任务或上报文件。SQLite 保存本地待传队列；按任务 ID、原件哈希和版本确认提交，断网重传、任务超时转派和节点撤权均可测试。员工浏览器只展示归档状态与结果。</td></tr>
+      <tr><td>企业中心的数据</td><td>长期推荐 PostgreSQL 承担共享账号、权限、业务台账、任务及审计的事务写入。第一条客户台账先沿用当前存储，收集锁等待、并发冲突和恢复时间，再在数据副本上迁移。合同原件与凭据链先沿用 MongoDB，LadybugDB 保持按权限可重建的读模型。每类事实只指定一处正式写入点，跨库更新通过同事务写入待处理事件、幂等消费与对账来恢复。</td></tr>
+    </tbody>
+  </table>
+  <p>初期让一个中心后端按业务划分模块，独立运行耗时工作进程。工作站部署可把中心和第一个节点装在同一台机器，角色仍通过明确接口通信。未来有第二个办公点或独立 GPU 机器，才需要拆到不同主机。决定是否拆服务的依据是实测负载、故障影响和运维成本。<a href="https://fastapi.tiangolo.com/advanced/generate-clients/">FastAPI 客户端生成</a> · <a href="https://vuejs.org/guide/typescript/overview.html">Vue TypeScript 工具链</a> · <a href="https://www.sqlite.org/whentouse.html">SQLite 适用范围</a> · <a href="https://www.postgresql.org/docs/current/mvcc-intro.html">PostgreSQL 并发控制</a></p>
+
+  <h2>四、最初提出的实施顺序（历史方案）</h2>
+  <table>
+    <thead><tr><th>顺序</th><th>本轮完成条件</th></tr></thead>
+    <tbody>
+      <tr><td>1　冻结桌面基线</td><td>按清单建立唯一开发源码库和私有 Git 版本标签，独立保存发行件。纳入自有源码、测试、构建与冷装脚本、上游锁文件及制品校验说明；业务数据、账号密钥、验收副本、模型权重放在仓库外。在干净 Windows 环境从标签制备，比较应用文件清单、版本及冷装结果，列出任何差异。原安装包另留独立回退副本。</td></tr>
+      <tr><td>2　两台电脑共用客户台账</td><td>中心以后台服务启动，关闭桌面后仍可访问。两台电脑用浏览器分别登录。A 建档，B 可读且无权修改；A 与管理员同时修改同一版本，一次成功、一次返回 409。模拟已写入但响应丢失，用原请求号重试只得一条记录；重启中心后两端 ID、版本和内容一致。新页面与旧 API 的兼容行为均有契约测试。</td></tr>
+      <tr><td>3　一个边缘节点归档一份合同</td><td>只给节点一个测试目录；断网放入样本，联网后重试并核对原件哈希、版本和页证据。中心只归档一份。获授权员工可看原件，撤权后旧链接无法读取；撤销设备凭据后该节点无法再领任务或提交。记录处理耗时、重试和失败原因。</td></tr>
+      <tr><td>4　企业试点</td><td>用脱敏副本演练升级、故障重启和恢复到另一主机。按同一恢复点核对账号与权限、原件、客户版本和任务积压，并重建图谱；实测可容忍的数据丢失窗口和恢复时间，与试点企业约定目标。以真实人数与资料量测响应时间和归档吞吐，再决定数据库切换和节点数。</td></tr>
+    </tbody>
+  </table>
+  <p><strong>每个功能怎样进主线。</strong>一张任务单写明用户操作、权限、失败恢复和验收样例，一次合并只交付这一项。改动由代码评审和持续集成（CI）检查，自动运行该功能的回归和接口兼容测试；发版再按 Git 标签构建、冷装并检查升级和回退。将提交、构建号、安装包哈希与测试结果记在同一条交付记录。台账通过后再开合同采集。</p>
+
+  <h2>五、在本机开始</h2>
+  <p>已安装用户级 VS Code 1.146.0、微软 Python 扩展、Python 调试器和简体中文语言包。已有 Git 2.55.0、Python 3.12.10、Node 24.20.0、Visual Studio Professional 2026 和 Inno Setup 7.1.1。项目现有打包脚本要求 Python 3.12；本机默认命令 <code>python</code> 指向 3.14。</p>
+  <p>用 VS Code 打开 <a href="architecture-reference-index.html#legacy-4fc7a9b3f2d2">脉络工作台.code-workspace</a>，在 <a href="architecture-reference-index.html#legacy-44327f91a825">team_customers.py</a> 的 <code>save</code> 中给版本检查打断点，按 F5 运行“客户台账 · 临时数据库回归”。该配置指定本机已有的 3.12 开发解释器，并将大体积验收目录排除在默认搜索之外。用 PowerShell 等价运行，先切到 <code>E:\脉络软件</code>，再执行：</p>
+  <p><code>&amp; '.\work\经营平台验收\runtime\py\Scripts\python.exe' -B -m unittest discover -s tests -p test_team_customer_register.py -v</code></p>
+  <p>本次实跑 3 项均通过，覆盖共享档案和撤权、旧私有档案、幂等重试及并发修改。测试使用临时数据库。正式版最近一次回执的范围是独立工作区聊天、文字访谈和本机升级；本报告没有进行全量功能验收或双机联调。<a href="architecture-reference-index.html#legacy-e61db00fa55b">本次测试</a> · <a href="architecture-reference-index.html#legacy-e25bc9df3bf7">本版验收范围</a></p>
+</main>
+</html>

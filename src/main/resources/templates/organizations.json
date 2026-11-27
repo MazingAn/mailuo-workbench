@@ -1,0 +1,87 @@
+[
+  {
+    "id": "micro",
+    "name": "微型通用",
+    "description": "人手较少时用三个小组覆盖接单、交付和日常事务，负责人可兼任。",
+    "version": 2,
+    "departments": [
+      {"id": "gen-adm", "displayName": "综合事务组", "parentOrganizationId": null, "responsibilities": "部门定位 小团队的人事、行政和财务对接窗口。\n主要职责 办理员工手续和办公采购，归档合同与凭证，汇总报销及往来款资料，联系记账服务。\n适合任务 准备新员工入职资料、补齐报销凭证、汇总本月待结算款、交接记账单据。"},
+      {"id": "gen-biz", "displayName": "业务拓展组", "parentOrganizationId": null, "responsibilities": "部门定位 从接触客户到确认订单的业务窗口。\n主要职责 开发客户、澄清需求、编制报价并推进签约。将约定范围、交期、验收条件和回款节点交给履约人员。\n适合任务 跟进意向客户、核对报价、安排签约、整理订单交接单。"},
+      {"id": "gen-del", "displayName": "交付服务组", "parentOrganizationId": null, "responsibilities": "部门定位 承接订单后的履约和客户服务。\n主要职责 排定交付、协调所需人员和资源、收集客户验收结果、跟进退换或服务问题。客户提出超出约定的需求时交业务拓展组确认。\n适合任务 排交付日程、确认签收、补做验收资料、跟进售后工单。"}
+    ]
+  },
+  {
+    "id": "functional",
+    "name": "小企业职能通用",
+    "description": "适合已经有专职管理人员的团队，将销售、运营、财务和行政人事分别管理。",
+    "version": 2,
+    "departments": [
+      {"id": "fn-sales", "displayName": "市场销售部", "parentOrganizationId": null, "responsibilities": "部门定位 负责市场获客、客户维护和签约。\n主要职责 组织市场推广，分派线索，确认需求、报价与合同条款。成交后把客户承诺交给运营交付部。\n适合任务 安排推广活动、跟进渠道线索、准备报价、核对合同和订单。"},
+      {"id": "fn-ops", "displayName": "运营交付部", "parentOrganizationId": null, "responsibilities": "部门定位 组织已确认订单的履行，负责交付结果。\n主要职责 制定履约计划，调配人员和供应商资源，处理交付异常，记录验收及售后结果。\n适合任务 拆分订单交付事项、协调供应商延误、组织客户验收、处理售后问题。"},
+      {"id": "fn-fin", "displayName": "财务部", "parentOrganizationId": null, "responsibilities": "部门定位 管理账务、资金与财务报告。\n主要职责 复核凭证及收付款单据，维护应收应付和预算执行记录，办理开票、月结及税务申报。\n适合任务 核对发票与订单、编制回款明细、提交费用月报、跟进往来差异。"},
+      {"id": "fn-admin", "displayName": "行政人事部", "parentOrganizationId": null, "responsibilities": "部门定位 提供人员手续和日常办公支持。\n主要职责 组织招聘、入离职和考勤，维护人员档案和办公资产，管理印章登记、制度发放及档案借阅。\n适合任务 安排面试、办理人员调动、盘点办公设备、登记档案借阅。"}
+    ]
+  },
+  {
+    "id": "trade",
+    "name": "商贸流通",
+    "description": "适合批发、零售和电商，覆盖接单、采购、发货与售后。",
+    "version": 2,
+    "departments": [
+      {"id": "tr-sales", "displayName": "销售部", "parentOrganizationId": null, "responsibilities": "部门定位 管理销售渠道、商品报价和客户订单。\n主要职责 维护商品与客户资料，确认价格、订单和交期，跟进应收节点，并向供应链部同步促销和订单变更。\n适合任务 更新渠道价目表、跟进批发报价、核对订单数量、通知客户交期变化。"},
+      {"id": "tr-sup", "displayName": "供应链部", "parentOrganizationId": null, "responsibilities": "部门定位 统筹备货、采购和出库节奏。\n主要职责 按销量、库存和交期制定备货计划，协调采购组和仓储物流组，跟踪缺货、滞销与供应中断。\n适合任务 制定大促备货计划、复核补货量、协调缺货订单、整理滞销库存处理方案。"},
+      {"id": "tr-buy", "displayName": "采购组", "parentOrganizationId": "tr-sup", "responsibilities": "部门定位 执行商品采购并跟进供应商履约。\n主要职责 询价比价，按批准数量下单，跟踪到货并处理数量、质量或交期差异，向仓库交接到货信息。\n适合任务 比较供应商报价、发出采购单、催补缺货商品、办理差异退供。"},
+      {"id": "tr-log", "displayName": "仓储物流组", "parentOrganizationId": "tr-sup", "responsibilities": "部门定位 管理实物库存和发货交接。\n主要职责 办理验收登记、上架、拣货和出库，跟进运输签收，核对实物盘点差异并处理丢损记录。\n适合任务 收货入库、生成拣货清单、跟踪异常运单、复盘盘点差异。"},
+      {"id": "tr-cs", "displayName": "客户服务部", "parentOrganizationId": null, "responsibilities": "部门定位 受理订单咨询、退换货和投诉。\n主要职责 核对售后凭证，协调仓库收退件与财务退款，向客户反馈进度，归纳高频问题。\n适合任务 查订单进度、登记破损投诉、跟进退换货、汇总本月售后原因。"},
+      {"id": "tr-fin", "displayName": "财务部", "parentOrganizationId": null, "responsibilities": "部门定位 管理渠道与供应商结算，核实货款和退款。\n主要职责 核对平台账单、采购单据及银行流水，维护应收应付，办理开票和税务申报。\n适合任务 核对电商平台结算、复核退款单、核销客户回款、整理采购应付款。"},
+      {"id": "tr-adm", "displayName": "综合管理部", "parentOrganizationId": null, "responsibilities": "部门定位 保障商贸团队的人事、行政和证照事务。\n主要职责 办理人员手续和行政物资采购，维护网点证照、场地资料、合同档案及制度记录。\n适合任务 跟踪门店证照到期、安排员工入职、归档渠道合同、登记办公物资。"}
+    ]
+  },
+  {
+    "id": "services",
+    "name": "专业服务",
+    "description": "适合咨询、设计、培训和技术服务，区分商务签约与服务交付。",
+    "version": 2,
+    "departments": [
+      {"id": "svc-biz", "displayName": "商务拓展部", "parentOrganizationId": null, "responsibilities": "部门定位 管理专业服务的商机、合同和续约。\n主要职责 与客户明确服务范围、报价、验收条件和付款节点，完成签约，向服务交付部交接承诺事项。\n适合任务 对接咨询需求、编制服务报价、确认合同变更条款、跟进服务续约。"},
+      {"id": "svc-del", "displayName": "服务交付部", "parentOrganizationId": null, "responsibilities": "部门定位 统筹服务团队和交付质量，对履约结果负责。\n主要职责 安排排期与专业人员，复核关键成果，组织验收。范围变化涉及合同条款时与商务拓展部确认。\n适合任务 安排顾问工期、复核交付报告、评估需求变更影响、组织阶段验收。"},
+      {"id": "svc-impl", "displayName": "项目实施组", "parentOrganizationId": "svc-del", "responsibilities": "部门定位 执行已约定的咨询、设计、培训或技术服务。\n主要职责 收集实施所需资料，按方案完成工作并记录进度，提交交付件、客户确认和整改记录。\n适合任务 组织现场调研、编制方案成果、完成阶段交付、复核整改结果。"},
+      {"id": "svc-cs", "displayName": "客户支持组", "parentOrganizationId": "svc-del", "responsibilities": "部门定位 帮助客户接手成果并支持日常使用。\n主要职责 编排交接培训，受理答疑和工单，跟踪解决进度，将重复问题反馈给实施或交付负责人。\n适合任务 准备培训资料、跟进服务工单、维护常见问题说明、反馈使用障碍。"},
+      {"id": "svc-adm", "displayName": "综合管理部", "parentOrganizationId": null, "responsibilities": "部门定位 为专业人员和合作方提供人事、行政与档案支持。\n主要职责 维护员工、专家和外部合作方资料，办理行政采购，归档服务合同、交付和验收记录。\n适合任务 登记专家资料、办理顾问入场手续、归档签收文件、盘点会议与办公资产。"},
+      {"id": "svc-fin", "displayName": "财务部", "parentOrganizationId": null, "responsibilities": "部门定位 按服务合同跟踪收入、结算与成本。\n主要职责 按收款和验收节点开票对账，维护应收账款及人工、差旅和外包成本记录，完成账税处理。\n适合任务 核对里程碑开票、催收逾期款、按合同汇总外包成本、复核差旅报销。"}
+    ]
+  },
+  {
+    "id": "manufacturing",
+    "name": "轻工制造",
+    "description": "适合小型工厂或加工企业，生产计划和车间归生产部，质量检验单列。",
+    "version": 2,
+    "departments": [
+      {"id": "mfg-sales", "displayName": "销售部", "parentOrganizationId": null, "responsibilities": "部门定位 承接客户订单并管理交付承诺。\n主要职责 维护客户、确认产品规格和报价，与生产计划组核实交期，传递订单变更并向客户反馈发货和质量处理进度。\n适合任务 确认订单规格、跟进样品和报价、通知订单变更、登记客户质量反馈。"},
+      {"id": "mfg-prod", "displayName": "生产部", "parentOrganizationId": null, "responsibilities": "部门定位 组织生产计划和车间执行，对产量与交期负责。\n主要职责 调配班次、人员和设备，维护工艺及安全记录，协调缺料和停机，向质量部交接待验批次。\n适合任务 安排班次与产线、协调紧急插单、跟进异常停机、制定产量改善措施。"},
+      {"id": "mfg-plan", "displayName": "生产计划组", "parentOrganizationId": "mfg-prod", "responsibilities": "部门定位 把订单转成可执行的生产排程和工单。\n主要职责 核对产能、物料和设备可用性，编排工单与交期，跟踪进度和完工数量，及时传递延期风险。\n适合任务 编排周生产计划、复核物料需求、调整工单顺序、盘点订单进度。"},
+      {"id": "mfg-shop", "displayName": "生产车间", "parentOrganizationId": "mfg-prod", "responsibilities": "部门定位 按工艺要求执行工单并记录现场生产。\n主要职责 按计划领料、加工和报工，登记设备点检、产量及异常，向质量和仓储办理完工交接。\n适合任务 执行当班工单、填写设备点检记录、上报物料异常、交接完工数量。"},
+      {"id": "mfg-qa", "displayName": "质量部", "parentOrganizationId": null, "responsibilities": "部门定位 负责制造过程中的检验与放行判定。\n主要职责 核查来料、制程和成品，登记并隔离不合格品，跟踪整改和复检，记录批次放行依据。\n适合任务 编制检验记录、判定批次放行、跟进供应商质量问题、复核返工结果。"},
+      {"id": "mfg-sup", "displayName": "供应链部", "parentOrganizationId": null, "responsibilities": "部门定位 保障供应、库存和发运满足生产及交货计划。\n主要职责 统筹原料供应、库存周转和发运计划，协调采购、仓储与生产的交接，预警供应中断和库存积压。\n适合任务 制定用料保障计划、协调紧急缺料、复核库存周转、安排发运窗口。"},
+      {"id": "mfg-buy", "displayName": "采购组", "parentOrganizationId": "mfg-sup", "responsibilities": "部门定位 执行原料、辅料和生产物资采购。\n主要职责 维护供应商交货记录，比较规格、报价和交期，按已确认需求下单，跟进到货和补货。\n适合任务 询比原料报价、核对采购规格、催交关键物料、跟进来料退供。"},
+      {"id": "mfg-store", "displayName": "仓储组", "parentOrganizationId": "mfg-sup", "responsibilities": "部门定位 保管原料、在库成品和实物批次记录。\n主要职责 按状态办理收料、领料和成品入库，登记批次，开展盘点并复核库存差异，按放行记录交接发运。\n适合任务 完成领料出库、核对成品批次、执行循环盘点、移交发货清单。"},
+      {"id": "mfg-fin", "displayName": "财务部", "parentOrganizationId": null, "responsibilities": "部门定位 负责制造成本、资金往来和财务核算。\n主要职责 归集材料、人工及制造费用，核对库存金额、往来单据和账款，办理开票、月结与税务申报。\n适合任务 核算产品成本、核对原料耗用差异、复核采购结算、汇总销售回款。"},
+      {"id": "mfg-adm", "displayName": "综合管理部", "parentOrganizationId": null, "responsibilities": "部门定位 提供工厂人事、后勤和证照档案支持。\n主要职责 维护人员、岗位培训和证照记录，安排办公后勤及行政物资，归档供应商合同和管理制度。\n适合任务 核对新员工培训登记、提醒资质续期、安排办公用品采购、归档供应商合同。"}
+    ]
+  },
+  {
+    "id": "technology",
+    "name": "科技研发",
+    "description": "适合以自有产品为主的小团队，分别组织研发、销售和客户实施。",
+    "version": 2,
+    "departments": [
+      {"id": "tech-rd", "displayName": "产品研发部", "parentOrganizationId": null, "responsibilities": "部门定位 统筹自有产品从需求到版本发布的工作。\n主要职责 确定研发优先级、资源和版本边界，协调产品、研发与测试，复核上线条件并跟踪技术风险。\n适合任务 排研发优先级、评估版本延期风险、协调跨组依赖、组织发布评审。"},
+      {"id": "tech-pm", "displayName": "产品组", "parentOrganizationId": "tech-rd", "responsibilities": "部门定位 把客户和业务问题转成明确的产品需求。\n主要职责 收集需求、维护产品路线与规格，定义验收条件，结合上线数据和用户反馈迭代方案。\n适合任务 整理用户访谈、编写功能验收条件、核对需求范围、分析上线反馈。"},
+      {"id": "tech-eng", "displayName": "研发组", "parentOrganizationId": "tech-rd", "responsibilities": "部门定位 实现产品功能并维护技术运行。\n主要职责 评估技术方案，维护代码、构建和部署，记录变更，处理线上故障并向测试组交接验证版本。\n适合任务 实现已确认需求、修复线上问题、编写迁移脚本、准备部署和回滚说明。"},
+      {"id": "tech-qa", "displayName": "测试组", "parentOrganizationId": "tech-rd", "responsibilities": "部门定位 核实功能表现和版本质量，给出发布验证结果。\n主要职责 按验收条件设计用例，验证功能和兼容性，跟踪缺陷复测，提交版本验证记录。\n适合任务 设计验收用例、执行版本回归、复测已修缺陷、整理发布验证报告。"},
+      {"id": "tech-sales", "displayName": "市场销售部", "parentOrganizationId": null, "responsibilities": "部门定位 负责产品获客、售前演示和签约。\n主要职责 开展推广与售前沟通，核对产品能力和报价，将合同约定、上线条件和客户承诺交给实施团队。\n适合任务 准备售前演示、跟进销售线索、确认产品报价、整理客户交接清单。"},
+      {"id": "tech-del", "displayName": "客户实施部", "parentOrganizationId": null, "responsibilities": "部门定位 负责客户上线、交接和使用支持。\n主要职责 承接签约客户的配置、数据准备和培训，组织上线验收，跟进使用问题并将产品改进需求转给产品组。\n适合任务 核对客户上线清单、配置工作环境、培训管理员、跟进客户报障。"},
+      {"id": "tech-adm", "displayName": "综合事务部", "parentOrganizationId": null, "responsibilities": "部门定位 提供小型研发企业的人事、行政和财务对接。\n主要职责 办理人员手续及办公采购，记录设备和服务订阅，归集费用、票据与合同，联系记账和税务服务。\n适合任务 准备入职设备、核对软件续费、归集费用发票、归档供应商协议。"}
+    ]
+  }
+]

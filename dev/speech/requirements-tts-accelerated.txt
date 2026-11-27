@@ -1,0 +1,2 @@
+# 安装到项目vendor，仅与现有qwen-tts0.1.1/transformers4.57使用；不升级共享依赖。
+faster-qwen3-tts==0.3.2 --hash=sha256:b17b2839d56cb178f5c382d85214ae62852b5728830bfeda066e6a15c832a364
