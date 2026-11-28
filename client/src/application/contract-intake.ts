@@ -82,7 +82,7 @@ export function contractNodeDeadline(row: IntakeClause) {
 }
 
 export function isAcceptanceNode(label: string) {
-  return /^(?:(?:最终|竣工)?验收|终验)$/.test(label.trim())
+  return /(?:验收|终验)(?:合格|通过|完成)?(?:日期|日)?$/.test(label.trim())
 }
 
 export function dependsOnAcceptance(rule?: string | null) {

@@ -1,5 +1,6 @@
 package mailuo.workbench.business.knowledge.api;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.time.Instant;
 import java.util.List;
 
@@ -12,4 +13,7 @@ public final class KnowledgeFile {
     public Space { sections = List.copyOf(sections); }
   }
   public record Layout(long version, List<Section> sections) {}
+  public record ArchiveTarget(String id, String name) {}
+  public record SourceContract(String id, String number, String title) {}
+  public record Opened(@JsonUnwrapped Space space, boolean canUpload, SourceContract sourceContract) {}
 }

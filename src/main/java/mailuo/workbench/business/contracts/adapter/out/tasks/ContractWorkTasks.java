@@ -58,6 +58,7 @@ public final class ContractWorkTasks implements ContractFollowUps.Tasks {
   }
 
   @Override public boolean isOpen(String taskId) { return tasks.reminderOpen(taskId); }
+  @Override public boolean dismissed(String taskId) { return tasks.reminderDismissed(taskId); }
   @Override public boolean isOwner(String taskId, String employee) { return tasks.ownsTask(taskId, employee); }
   @Override public void resolve(String taskId) { tasks.resolveBusinessReminder(taskId); }
   @Override public void ensure(String taskId, String title, Assignee assignee) {

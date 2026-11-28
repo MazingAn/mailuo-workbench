@@ -42,10 +42,10 @@ onBeforeRouteLeave(mayLeave);onBeforeRouteUpdate(mayLeave)
       <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <ElButton v-if="error&&!loading" @click="load()">重新读取</ElButton>
       <p v-if="loading" role="status">正在读取合同与对话…</p>
-      <ContractFollowUpChat v-if="plan" :key="contractId" :contract-id="contractId" :speech-context="[plan.title,plan.contract?.partyA,plan.contract?.partyB].filter(Boolean).join('\n')" :composer-target="composerHost" :scroll-target="threadHost" @busy="busy = $event" @changed="plan=$event" />
+      <ContractFollowUpChat v-if="plan" :key="contractId" :contract-id="contractId" :plan="plan" :speech-context="[plan.title,plan.contract?.partyA,plan.contract?.partyB].filter(Boolean).join('\n')" :composer-target="composerHost" :scroll-target="threadHost" @busy="busy = $event" @changed="plan=$event" />
     </div>
     <div ref="composerHost" />
-    <ContractDetailsDrawer v-if="showDetails" :key="contractId" :contract-id="contractId" @close="showDetails=false" />
+    <ContractDetailsDrawer v-if="showDetails" :key="contractId" :contract-id="contractId" @close="showDetails=false" @changed="plan = $event" />
   </section>
 </template>
 

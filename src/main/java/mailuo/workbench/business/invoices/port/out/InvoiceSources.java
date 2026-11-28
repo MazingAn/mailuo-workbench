@@ -6,5 +6,6 @@ public interface InvoiceSources {
   record Department(String id,String name){}
   List<Department> departments();
   Source resolve(Actor actor,String kind,String id);
+  default Source forConversation(Actor actor,String kind,String id) { throw new Unavailable(); }
   final class Unavailable extends RuntimeException{}
 }

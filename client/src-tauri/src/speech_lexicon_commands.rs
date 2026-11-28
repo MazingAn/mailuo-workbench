@@ -170,8 +170,9 @@ pub async fn query_speech_lexicon(
 }
 
 /// 对话复用同一份授权索引；租期失效时刷新，返回值仍只是候选，详情必须由Java重验。
+pub(crate) const CONVERSATION_CANDIDATE_LIMIT: usize = 40;
 pub(crate) async fn conversation_candidates(app:&AppHandle, api:&JavaApi, text:&str)->Result<ContextPack,ApiError>{
-    let query=Query{text:text.chars().take(1400).collect(),related_term_ids:vec![],context_key:String::new(),include_hints:false,limit:40};
+    let query=Query{text:text.chars().take(1400).collect(),related_term_ids:vec![],context_key:String::new(),include_hints:false,limit:CONVERSATION_CANDIDATE_LIMIT};
     let runtime=app.state::<SpeechLexiconRuntime>();
     let copy=query.clone();
     let mut pack=run(app,api,&runtime,move|store|store.query(&copy,now())).await?;

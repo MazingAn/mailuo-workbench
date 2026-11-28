@@ -108,21 +108,25 @@ onMounted(refresh)
       <div class="table-frame admin-table-frame">
         <ElTable ref="table" v-loading="loading" class="admin-table" :data="pageRows" row-key="key" height="100%" table-layout="fixed"
           tooltip-effect="light" :tooltip-options="adminTableTooltip" :empty-text="department || person || position ? '暂无匹配的任职记录' : '暂无任职记录'">
-          <ElTableColumn prop="person" label="员工" min-width="92" show-overflow-tooltip>
-            <template #default="{ row }"><span class="admin-name">{{ row.person }}</span></template>
-          </ElTableColumn>
-          <ElTableColumn prop="department" label="任职部门" min-width="110" show-overflow-tooltip />
-          <ElTableColumn prop="position" label="岗位" min-width="110" show-overflow-tooltip />
-          <ElTableColumn prop="start" label="生效时间" min-width="164" show-overflow-tooltip />
-          <ElTableColumn prop="end" label="结束时间" min-width="164" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.end || '长期' }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="status" label="状态" width="84">
+          <ElTableColumn label="员工与岗位" min-width="122">
             <template #default="{ row }">
-              <ElTag size="small" effect="plain" :type="stateLabels[row.status as keyof typeof stateLabels]">{{ row.status }}</ElTag>
+              <div class="appointment-person">
+                <div class="appointment-identity"><strong>{{ row.person }}</strong>
+                  <ElTag size="small" effect="plain" :type="stateLabels[row.status as keyof typeof stateLabels]">{{ row.status }}</ElTag>
+                </div>
+                <span>{{ row.department }} · {{ row.position }}</span>
+              </div>
             </template>
           </ElTableColumn>
-          <ElTableColumn v-if="showActions" label="操作" width="154" align="right" fixed="right">
+          <ElTableColumn label="任期" min-width="154">
+            <template #default="{ row }">
+              <div class="appointment-period">
+                <span><small>起</small> <time :datetime="row.record.effectiveFrom">{{ row.start }}</time></span>
+                <span><small>至</small> <time v-if="row.end" :datetime="row.record.effectiveUntil">{{ row.end }}</time><template v-else>长期</template></span>
+              </div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn v-if="showActions" label="操作" width="122" align="right">
             <template #default="{ row }">
               <div v-if="row.canEdit" class="appointment-row-actions">
                 <ElButton class="admin-row-action" :icon="EditPen" link type="primary" :disabled="loading"
@@ -146,7 +150,12 @@ onMounted(refresh)
 <style scoped>
 .appointment-filters { min-width: 294px; max-width: 570px; }
 .appointment-filters :deep(.el-select), .appointment-filters :deep(.el-select-v2) { flex: 1 1 0; min-width: 0; }
-.appointment-row-actions { display: flex; justify-content: flex-end; }
-.appointment-row-actions :deep(.el-button + .el-button) { margin-inline-start: 2px; }
+.appointment-person, .appointment-period { display: grid; gap: 3px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
+.appointment-identity { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.appointment-identity strong { color: var(--text); font-weight: 550; }
+.appointment-person > span, .appointment-period small { color: var(--muted); font-size: 12px; }
+.appointment-period time { font-variant-numeric: tabular-nums; }
+.appointment-row-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.appointment-row-actions :deep(.el-button + .el-button) { margin-inline-start: 0; }
 .appointment-row-actions :deep(.el-button--danger:hover:not(:disabled)) { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 </style>

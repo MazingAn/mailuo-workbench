@@ -23,7 +23,7 @@ function remove(reference:ResourceRef){references.value=references.value.filter(
     <ElButton text circle :icon="Link2" aria-label="引用资源" title="搜索并引用项目、合同、资料、客户、待办与流程" :disabled="disabled" @click="open=true" />
     <span v-for="item in selected" :key="resourceKey(item.reference)" class="resource-chip" :title="item.label?.title||'引用当前不可访问'"><small>{{resourceKindLabels[item.reference.kind]||item.reference.kind}}</small>{{item.label?.title||'待核对引用'}}<ElButton text circle :icon="X" :aria-label="'移除引用：'+(item.label?.title||resourceKindLabels[item.reference.kind])" :disabled="disabled" @click="remove(item.reference)" /></span>
     <AdminDialog v-model="open" title="引用资源" width="min(800px,95vw)" modal-class="admin-theme" append-to-body>
-      <p class="resource-hint">先搜索信息标签；发送时会重新核验权限，加载最新摘要和项目状态。引用不会授予额外访问权限。</p>
+      <p class="resource-hint">可按名称、编号或标签查找。发送时会取回所选资料的最新摘要。</p>
       <div class="resource-search"><ElInput v-model="query" clearable aria-label="综合搜索资源" placeholder="搜索名称、编号或标签" /><ElSelect v-model="kind" clearable aria-label="引用资源类型" placeholder="全部资源"><ElOption v-for="value in result?.kinds||[]" :key="value" :value="value" :label="resourceKindLabels[value]||value" /></ElSelect></div>
       <ElAlert v-if="error" type="error" :title="error" :closable="false" />
       <ElTable :data="result?.items||[]" class="admin-table" :row-key="(row:ResourceLabel)=>resourceKey(row.reference)" empty-text="没有可访问的匹配资源" max-height="380">

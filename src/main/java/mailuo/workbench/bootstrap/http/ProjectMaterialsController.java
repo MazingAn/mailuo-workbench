@@ -18,7 +18,7 @@ public final class ProjectMaterialsController {
   public ProjectMaterialsController(ProjectMaterialsService materials,Identity identity,JsonMapper json,WorkstationDirectoryWriter writer){this.materials=materials;this.identity=identity;this.json=json;this.writer=writer;}
   private Actor actor(HttpServletRequest r){return identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization")));}
   @GetMapping("/materials") public List<Document> list(HttpServletRequest r,@PathVariable String id){return materials.list(actor(r),id);}
-  @GetMapping("/materials/{documentId}") public Document get(HttpServletRequest r,@PathVariable String id,@PathVariable String documentId){return materials.document(actor(r),id,documentId);}
+  @GetMapping("/materials/{documentId}") public Detail get(HttpServletRequest r,@PathVariable String id,@PathVariable String documentId){return materials.detail(actor(r),id,documentId);}
   @PostMapping(path="/materials",consumes="application/octet-stream") public Document upload(HttpServletRequest r,@PathVariable String id)throws IOException{
     actor(r);var input=new DataInputStream(r.getInputStream());int length=input.readInt();if(length<1||length>16000)throw new IllegalArgumentException("资料信息无效");
     var data=json.readValue(input.readNBytes(length),Upload.class);var bytes=input.readNBytes(20*1024*1024+1);

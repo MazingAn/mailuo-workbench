@@ -33,9 +33,12 @@ import mailuo.workbench.business.contracts.port.out.ContractMaterials;
 import mailuo.workbench.business.contracts.port.out.ContractLifecycleStore;
 import org.bson.conversions.Bson;
 import mailuo.workbench.business.contracts.port.out.ContractRegister;
+import mailuo.workbench.business.contracts.port.out.SignedContractRegister;
 import org.bson.Document;
 
-public final class MongoContractRegister implements ContractRegister, ContractMaterials, ContractLifecycleStore {
+public final class MongoContractRegister implements ContractRegister, ContractMaterials, ContractLifecycleStore, SignedContractRegister {
+  private static final com.mongodb.client.model.Collation EXACT = com.mongodb.client.model.Collation.builder()
+      .locale("en").collationStrength(com.mongodb.client.model.CollationStrength.SECONDARY).build();
   private final MongoCollection<Document> contracts;
   private final MongoCollection<Document> revisions;
 
@@ -51,6 +54,8 @@ public final class MongoContractRegister implements ContractRegister, ContractMa
     contracts.createIndex(ascending("customerId", "_id"));
     contracts.createIndex(ascending("organizationId", "_id"));
     contracts.createIndex(ascending("organizationId", "lifecycle.status", "_id"));
+    contracts.createIndex(ascending("title", "_id"), new IndexOptions().name("exact_title_ci").collation(EXACT));
+    contracts.createIndex(ascending("number", "_id"), new IndexOptions().name("exact_number_ci").collation(EXACT));
     revisions = db.getCollection("contract_review_materials")
         .withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
   }
@@ -190,6 +195,38 @@ public final class MongoContractRegister implements ContractRegister, ContractMa
         "lifecycle.version","lifecycle.status","lifecycle.signedOn","lifecycle.signedOnRestricted","lifecycle.effectiveOn",
         "draft.revision","draft.digest","draft.size","draft.policy","draft.signedOn",
         "published.revision","published.digest","published.size","published.policy","published.signedOn");
+  }
+
+  @Override public java.util.stream.Stream<State> registeredDates(String customerId) {
+    var filter = customerId == null ? active() : and(active(), eq("customerId", customerId));
+    return registrations(filter, summaryFields());
+  }
+
+  @Override public java.util.stream.Stream<State> registeredPrices() {
+    return registrations(active(), priceFields());
+  }
+
+  private java.util.stream.Stream<State> registrations(Bson filter, Bson fields) {
+    var cursor = contracts.find(filter).sort(ascending("_id")).projection(fields)
+        .batchSize(100).map(this::decode).iterator();
+    var rows = java.util.Spliterators.spliteratorUnknownSize(cursor, java.util.Spliterator.ORDERED);
+    return java.util.stream.StreamSupport.stream(rows, false).onClose(cursor::close);
+  }
+
+  private static Bson priceFields() {
+    return com.mongodb.client.model.Projections.fields(summaryFields(),
+        include("draft.amount", "draft.currency", "published.amount", "published.currency"));
+  }
+
+  @Override public Optional<State> registeredPrice(String id) {
+    return Optional.ofNullable(contracts.find(and(active(), eq("_id", id))).projection(priceFields()).first()).map(this::decode);
+  }
+
+  @Override public java.util.stream.Stream<State> named(List<String> terms) {
+    var match = or(com.mongodb.client.model.Filters.in("title", terms), com.mongodb.client.model.Filters.in("number", terms));
+    var cursor = contracts.find(and(active(), match)).collation(EXACT).projection(summaryFields()).batchSize(50).map(this::decode).iterator();
+    var rows = java.util.Spliterators.spliteratorUnknownSize(cursor, java.util.Spliterator.NONNULL);
+    return java.util.stream.StreamSupport.stream(rows, false).onClose(cursor::close);
   }
 
   private State decode(Document row) {

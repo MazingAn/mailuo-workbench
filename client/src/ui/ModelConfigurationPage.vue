@@ -29,6 +29,7 @@ const canSave = computed(() => !querying.value && modelOptions.value.some(model 
 let queryTimer: ReturnType<typeof setTimeout> | undefined
 let queryRevision = 0
 const grant = ref<ModelAllowance>()
+const grantModel = computed(() => models.value.find(model => model.id === grant.value?.routeId))
 const busy = ref(false)
 const error = ref('')
 const formError = ref('')
@@ -192,23 +193,28 @@ async function saveAllowance() {
       <ElAlert v-if="error" class="admin-load-error" type="error" show-icon :title="error" :closable="false" />
       <div class="table-frame admin-table-frame">
         <ElTable height="100%" :data="models" row-key="id" class="admin-table" empty-text="尚未配置公司模型">
-          <ElTableColumn prop="name" label="供应商" min-width="155" show-overflow-tooltip />
-          <ElTableColumn prop="modelName" label="使用模型" min-width="150" show-overflow-tooltip />
-          <ElTableColumn label="状态" width="136">
+          <ElTableColumn label="模型与供应商" min-width="116">
+            <template #default="{ row }">
+              <div class="model-identity"><strong>{{ row.modelName }}</strong><small>{{ row.name }}</small></div>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="状态" width="98">
             <template #default="{ row }">
               <ElTag v-if="!row.available" size="small" type="warning">{{ row.needsKey ? '待更新密钥' : '待更新配置' }}</ElTag>
               <ElTag v-else-if="row.id === defaultId" size="small">全局默认</ElTag>
               <ElTag v-else size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已启用' : '已停用' }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn label="操作" min-width="270" align="right">
+          <ElTableColumn label="操作" min-width="140" align="right">
             <template #default="{ row }">
-              <ElButton v-if="row.providerId" :icon="EditPen" text size="small" :disabled="busy" @click="edit(row.id)">修改</ElButton>
-              <ElButton v-if="row.providerId && row.available" text size="small" :disabled="busy" @click="toggleModel(row.id)">
-                {{ row.enabled ? '停用' : '启用' }}
-              </ElButton>
-              <ElButton :icon="User" text size="small" :disabled="busy" @click="authorize(row.id)">员工授权</ElButton>
-              <ElButton text size="small" :disabled="busy || !row.enabled || !row.available || row.id === defaultId" @click="chooseDefault(row.id)">设为默认</ElButton>
+              <div class="model-actions">
+                <ElButton :icon="User" text size="small" :disabled="busy" @click="authorize(row.id)">员工授权</ElButton>
+                <ElButton v-if="row.providerId" :icon="EditPen" text size="small" :disabled="busy" @click="edit(row.id)">修改</ElButton>
+                <ElButton v-if="row.providerId && row.available" text size="small" :disabled="busy" @click="toggleModel(row.id)">
+                  {{ row.enabled ? '停用' : '启用' }}
+                </ElButton>
+                <ElButton text size="small" :disabled="busy || !row.enabled || !row.available || row.id === defaultId" @click="chooseDefault(row.id)">设为默认</ElButton>
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -251,6 +257,7 @@ async function saveAllowance() {
     <AdminDialog v-if="grant" :model-value="true" title="员工模型授权" width="min(460px, 95vw)" append-to-body align-center
       class="admin-theme admin-dialog" modal-class="admin-dialog-overlay" @update:model-value="!$event && (grant = undefined)">
       <ElForm class="admin-form" label-position="top" :disabled="busy" @submit.prevent="saveAllowance">
+        <p v-if="grantModel" class="model-grant-target"><strong>{{ grantModel.modelName }}</strong> · {{ grantModel.name }}</p>
         <ElFormItem label="员工" required>
           <ElSelect v-if="people.length" v-model="grant.personId" filterable placeholder="搜索员工姓名" popper-class="admin-theme admin-select-menu"
             @change="readAllowance">
@@ -269,6 +276,13 @@ async function saveAllowance() {
 </template>
 
 <style scoped>
+.model-identity { display: grid; gap: 2px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
+.model-identity strong { color: var(--text); font-weight: 550; }
+.model-identity small, .model-grant-target { color: var(--muted); font-size: 12px; }
+.model-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 4px; }
+.model-actions :deep(.el-button + .el-button) { margin-left: 0; }
+.model-grant-target { margin: 0; overflow-wrap: anywhere; }
+.model-grant-target strong { color: var(--text); }
 .model-query-note {
   width: 100%;
   margin-top: 6px;

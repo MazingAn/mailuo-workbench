@@ -2,14 +2,14 @@
 import { confirmAction } from '../primitives/confirm-action'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { Delete, Document, Plus, RefreshRight } from '@element-plus/icons-vue'
-import { ElAlert, ElButton, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn, ElTag } from 'element-plus'
+import { Document, Plus, RefreshRight } from '@element-plus/icons-vue'
+import { ElAlert, ElButton, ElMessage, ElOption, ElSelect } from 'element-plus'
 import AdminPageToolbar from '../AdminPageToolbar.vue'
 import type { FulfillmentStatus, IntakeContractItem, IntakeCustomer, IntakeRecord, WorkingDraftInfo } from '../../api/contract-intake'
 import { viewer } from '../../application/session'
 import { errorMessage } from '../../api/workstation'
 import { contractLocation, contractMode, rememberContract } from '../../application/contract-workspace'
-import { deleteIntakeContract, displayContractNumber, fulfillmentLabels, fulfillmentTag,
+import { deleteIntakeContract, fulfillmentLabels,
   listIntakeContracts, listWorkingContracts, loadIntakeContext, searchIntakeCustomers } from '../../application/contract-intake'
 import ContractAgentIntake from './ContractAgentIntake.vue'
 import ContractDetailsDrawer from './ContractDetailsDrawer.vue'
@@ -17,6 +17,8 @@ import ContractCustomerSelect from './ContractCustomerSelect.vue'
 import ContractFulfillmentDialog from './ContractFulfillmentDialog.vue'
 import ContractFollowUpDrawer from './ContractFollowUpDrawer.vue'
 import './contract-intake.css'
+import ContractLedgerTable from './ContractLedgerTable.vue'
+import './contract-ledger.css'
 import { organizationFor, readConversationOrganization, saveConversationOrganization, refreshConversationOrganization } from '../../application/conversation-organization'
 import ConversationOrganizer from '../history/ConversationOrganizer.vue'
 
@@ -42,7 +44,6 @@ const changingRecord = ref(false)
 const statusFilter = ref<FulfillmentStatus | null>(null), deleting = ref<string>()
 const detailId = ref(''), viewing = ref(false), detailVersion=ref(0)
 const fulfillmentTarget = shallowRef<IntakeRecord>(), followUpTarget = ref<string>()
-const materialLabels: Record<string, string> = { DRAFT: '草稿', PENDING: '审核中', APPROVED: '已发布', RETURNED: '已退回', RESTRICTED: '按权限查看' }
 let historyRequest = 0, draftRequest = 0
 const agentCustomer = shallowRef<IntakeCustomer>()
 const customers = shallowRef<IntakeCustomer[]>([]), customerLoading = ref(false), customerError = ref(''), moreCustomers = ref(false)
@@ -162,7 +163,7 @@ onMounted(async () => {
 
 <template>
   <section class="intake-page admin-theme" :class="{ 'intake-page-chat': showingWorkspace && canDraft, 'intake-page-ledger': !showingWorkspace }" aria-label="合同管理">
-    <AdminPageToolbar v-if="!showingWorkspace || !canDraft" title-id="intake-title" :title="showingAgent ? '合同对话' : listTab === 'drafts' ? '未完成录入' : listTab === 'deleted' ? '已删除录入' : '合同台账'" :icon="Document">
+    <AdminPageToolbar v-if="!showingWorkspace || !canDraft" title-id="intake-title" :title="showingAgent ? '合同对话' : '合同台账'" :icon="Document">
       <template #actions>
         <ElButton v-if="canDraft" :disabled="agentBusy" :icon="Plus" @click="newManual">手工录入合同</ElButton>
         <ElButton v-if="canDraft" :disabled="agentBusy" type="primary" @click="router.push(contractLocation('agent', {}))">新建合同录入对话</ElButton>
@@ -172,54 +173,51 @@ onMounted(async () => {
     <p v-if="loadingContext" role="status">正在读取合同权限…</p>
     <ElAlert v-if="!loadingContext && !canDraft" type="info" :title="showingAgent ? '当前账号暂不能办理合同录入对话' : '当前账号暂不能新建合同'"
       :description="registrationUnavailableReason || '请核对当前任职与合同权限。现有合同仍按服务器授权查看。'" :closable="false" show-icon />
-    <section v-show="!showingWorkspace" class="intake-panel intake-history" aria-label="合同业务列表">
-      <div class="admin-section-toolbar">
-        <div class="admin-filters">
-          <ElButton :type="listTab === 'contracts' ? 'primary' : 'default'" plain @click="listTab = 'contracts'">合同台账</ElButton>
-          <ElButton v-if="canDraft" :type="listTab === 'drafts' ? 'primary' : 'default'" plain @click="listTab = 'drafts'; readDrafts()">未完成录入</ElButton>
-          <ElButton v-if="canDraft" :type="listTab === 'deleted' ? 'primary' : 'default'" plain @click="listTab = 'deleted'; readDrafts()">已删除录入</ElButton>
-          <ElSelect v-if="listTab === 'contracts'" v-model="statusFilter" clearable :value-on-clear="null" placeholder="全部履约状态" aria-label="按履约状态筛选" popper-class="admin-theme admin-select-menu">
+    <section v-show="!showingWorkspace" class="intake-history" aria-label="合同业务列表">
+      <div class="ledger-controls">
+        <nav class="ledger-views" aria-label="合同列表视图">
+          <button type="button" :aria-current="listTab === 'contracts' ? 'page' : undefined" @click="listTab = 'contracts'">已登记合同</button>
+          <button v-if="canDraft" type="button" :aria-current="listTab === 'drafts' ? 'page' : undefined" @click="listTab = 'drafts'; readDrafts()">未完成录入</button>
+          <button v-if="canDraft" type="button" :aria-current="listTab === 'deleted' ? 'page' : undefined" @click="listTab = 'deleted'; readDrafts()">已删除录入</button>
+        </nav>
+        <div class="ledger-filters">
+          <ElSelect v-if="listTab === 'contracts'" v-model="statusFilter" clearable :value-on-clear="null" placeholder="全部履约状态"
+            aria-label="按履约状态筛选" popper-class="admin-theme admin-select-menu">
             <ElOption v-for="(label, status) in fulfillmentLabels" :key="status" :label="label" :value="status" />
           </ElSelect>
+          <ElButton text :icon="RefreshRight" :loading="historyLoading || draftLoading" @click="refreshContext">刷新</ElButton>
         </div>
-        <ElButton :icon="RefreshRight" :loading="historyLoading || draftLoading" @click="refreshContext">刷新</ElButton>
       </div>
-      <ElAlert v-if="historyError || draftError" type="error" :title="listTab === 'contracts' ? historyError : draftError" :closable="false" />
-      <ElTable v-if="listTab === 'contracts'" class="admin-table" :data="contracts" height="100%" row-key="id" empty-text="没有符合条件的合同">
-        <ElTableColumn label="合同编号" prop="number" width="165" show-overflow-tooltip><template #default="{ row }">{{ displayContractNumber(row.number) }}</template></ElTableColumn>
-        <ElTableColumn label="合同标题" prop="title" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">
-            <button v-if="row.canViewDraft" type="button" class="intake-ledger-link intake-ledger-title" :aria-label="'查看合同详情：' + row.title" @click="openRecord(row.id)">{{ row.title }}</button>
-            <template v-else>{{ row.title }}</template>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="签署日期" prop="signedOn" width="120" />
-        <ElTableColumn label="履约状态" width="108"><template #default="{ row }">
-          <component :is="row.canMaintainFulfillment ? 'button' : 'span'" :type="row.canMaintainFulfillment ? 'button' : undefined"
-            :aria-label="row.canMaintainFulfillment ? '查看履约状态：' + row.title : undefined"
-            :class="{ 'intake-ledger-link': row.canMaintainFulfillment }" @click="row.canMaintainFulfillment && openFulfillment(row.id)">
-            <ElTag effect="plain" :type="fulfillmentTag(row.fulfillmentStatus)">{{ fulfillmentLabels[(row.fulfillmentStatus ?? 'UNRECORDED') as FulfillmentStatus] }}</ElTag>
-          </component>
-        </template></ElTableColumn>
-        <ElTableColumn label="材料状态" width="94"><template #default="{ row }">{{ materialLabels[row.status] || row.status }}</template></ElTableColumn>
-        <ElTableColumn label="操作" width="220" fixed="right" align="right"><template #default="{ row }"><div class="intake-ledger-actions">
-          <ElButton v-if="row.canViewDraft" link type="primary" @click="openRecord(row.id)">合同详情</ElButton>
-          <ElButton v-if="row.canMaintainFulfillment || row.canFinance || (row.canViewDraft && canDraft)" link type="primary" @click="continueContract(row.id)">打开合同对话</ElButton>
-          <ElButton v-if="row.canMaintainFulfillment" link type="primary" @click="openFulfillment(row.id)">履约状态</ElButton>
-          <ElButton v-if="row.canViewDraft && row.canMaintainFulfillment || row.canFinance" link type="primary" @click="followUpTarget = row.id">履约跟进</ElButton>
-          <ElButton v-if="row.canDelete" link type="danger" :icon="Delete" :loading="deleting === row.id" @click="removeContract(row.id)">删除</ElButton>
-        </div></template></ElTableColumn>
-      </ElTable>
-      <ElTable v-else class="admin-table" :data="visibleDrafts" height="100%" row-key="id" :empty-text="listTab === 'deleted' ? '暂无已删除的录入记录' : '暂无未完成的合同录入'">
-        <ElTableColumn label="合同事项" min-width="240" show-overflow-tooltip><template #default="{ row }">{{ row.title || row.filename || '未命名合同' }}</template></ElTableColumn>
-        <ElTableColumn prop="filename" label="原件" min-width="180" show-overflow-tooltip />
-        <ElTableColumn label="办理状态" width="140"><template #default="{ row }"><ElTag :type="row.registered ? 'success' : 'warning'" effect="plain">{{ row.registered ? '已登记到台账' : '未完成录入' }}</ElTag></template></ElTableColumn>
-        <ElTableColumn label="操作" width="320" align="right"><template #default="{ row }">
-          <ElButton v-if="listTab === 'deleted'" link type="primary" :disabled="changingRecord" @click="changeRecordState(row.id, false)">恢复录入</ElButton>
-          <template v-else><ElButton link @click="organizingDraft = row as WorkingDraftInfo">整理录入</ElButton><ElButton link type="primary" @click="openWorking(row.id, 'ledger')">继续填写</ElButton><ElButton link type="primary" @click="openWorking(row.id, 'agent')">打开对话</ElButton><ElButton link type="danger" :disabled="changingRecord" @click="changeRecordState(row.id, true)">删除录入</ElButton></template>
-        </template></ElTableColumn>
-      </ElTable>
-      <div class="intake-history-nav"><ElButton :disabled="listTab === 'contracts' ? historyLoading || !historyOffset : draftLoading || !draftOffset" @click="listTab === 'contracts' ? readHistory(historyOffset - 50) : readDrafts(draftOffset - 30)">上一页</ElButton><ElButton :disabled="listTab === 'contracts' ? historyLoading || !moreRecords : draftLoading || !moreDrafts" @click="listTab === 'contracts' ? readHistory(historyOffset + 50) : readDrafts(draftOffset + 30)">下一页</ElButton></div>
+      <ElAlert v-if="listTab === 'contracts' ? historyError : draftError" type="error"
+        :title="listTab === 'contracts' ? historyError : draftError" :closable="false" />
+      <div :key="listTab" class="ledger-scroll" :aria-busy="listTab === 'contracts' ? historyLoading : draftLoading">
+        <ContractLedgerTable v-if="listTab === 'contracts'" :rows="contracts" :can-draft="canDraft" :deleting="deleting"
+          @detail="openRecord" @chat="continueContract" @status="openFulfillment" @follow-up="followUpTarget = $event" @remove="removeContract"/>
+        <table v-else class="contract-ledger-table ledger-drafts" :aria-label="listTab === 'deleted' ? '已删除录入' : '未完成录入'">
+          <thead><tr><th scope="col">合同事项 / 原件</th><th scope="col">办理状态</th><th scope="col" class="ledger-actions-column">操作</th></tr></thead>
+          <tbody><tr v-for="row in visibleDrafts" :key="row.id">
+            <td class="ledger-identity"><strong class="ledger-title">{{ row.title || row.filename || '未命名合同' }}</strong>
+              <span v-if="row.title || !row.filename" class="ledger-number">原件 · {{ row.filename || '未上传' }}</span></td>
+            <td><span class="ledger-field-label">办理状态</span>{{ row.registered ? '已登记到台账' : '未完成录入' }}</td>
+            <td class="ledger-actions-cell"><div class="ledger-row-actions">
+              <button v-if="listTab === 'deleted'" type="button" :disabled="changingRecord" @click="changeRecordState(row.id, false)">恢复录入</button>
+              <template v-else>
+                <button type="button" @click="openWorking(row.id, 'ledger')">继续填写</button>
+                <button type="button" @click="openWorking(row.id, 'agent')">打开对话</button>
+                <button type="button" @click="organizingDraft = row">整理录入</button>
+                <button type="button" class="ledger-delete" :disabled="changingRecord" @click="changeRecordState(row.id, true)">删除录入</button>
+              </template>
+            </div></td>
+          </tr></tbody>
+        </table>
+        <p v-if="!(listTab === 'contracts' ? contracts.length : visibleDrafts.length) && !(listTab === 'contracts' ? historyError : draftError)" class="ledger-empty" role="status">
+          {{ (listTab === 'contracts' ? historyLoading : draftLoading) ? '正在读取…' : listTab === 'contracts' ? '没有符合条件的合同' : listTab === 'deleted' ? '暂无已删除的录入记录' : '暂无未完成的合同录入' }}
+        </p>
+      </div>
+      <div v-if="listTab === 'contracts' ? historyOffset > 0 || moreRecords : draftOffset > 0 || moreDrafts" class="intake-history-nav">
+        <ElButton :disabled="listTab === 'contracts' ? historyLoading || !historyOffset : draftLoading || !draftOffset" @click="listTab === 'contracts' ? readHistory(historyOffset - 50) : readDrafts(draftOffset - 30)">上一页</ElButton>
+        <ElButton :disabled="listTab === 'contracts' ? historyLoading || !moreRecords : draftLoading || !moreDrafts" @click="listTab === 'contracts' ? readHistory(historyOffset + 50) : readDrafts(draftOffset + 30)">下一页</ElButton>
+      </div>
     </section>
     <ContractAgentIntake v-if="canDraft" ref="editor" v-show="showingWorkspace" :class="{ 'intake-form': !showingAgent }"
       :active="showingWorkspace" :presentation="showingAgent ? 'agent' : 'business'" :requested-draft-id="requestedDraft" :customer="agentCustomer"
@@ -234,8 +232,3 @@ onMounted(async () => {
     <ConversationOrganizer v-if="organizingDraft" heading="整理录入记录" kind="CONTRACT_DRAFT" :subject-id="organizingDraft.id" :title="organizingDraft.title || organizingDraft.filename" @close="organizingDraft = undefined" @saved="organizingDraft = undefined; readDrafts(draftOffset)" />
   </section>
 </template>
-
-<style scoped>
-.intake-ledger-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 10px;padding-block:4px}
-.intake-ledger-actions .el-button{margin-left:0}
-</style>

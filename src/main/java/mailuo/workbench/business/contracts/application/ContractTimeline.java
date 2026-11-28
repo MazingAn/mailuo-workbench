@@ -89,11 +89,23 @@ public final class ContractTimeline {
     return match.find() || rule.length() < 0 || rule.unit().equals("工作日") ? null : rule;
   }
 
-  static Clause actualAcceptanceBasis(Clause target, List<Clause> milestones, Clause self) {
+  private static Offset relativeNodeRule(Clause target) {
     if (target.due() == null) return null;
     var text = normalized(target.due());
     if (DATE.matcher(text).find()) return null;
     var rule = offset(text);
+    return rule == null || rule.trigger().startsWith("签") ? null : rule;
+  }
+
+  static Clause uniquePrerequisite(Clause target, List<Clause> milestones, Clause self) {
+    var rule = relativeNodeRule(target);
+    if (rule == null) return null;
+    var matching = matchingAnchors(rule.trigger(), milestones, self);
+    return matching.size() == 1 ? matching.getFirst() : null;
+  }
+
+  static Clause actualAcceptanceBasis(Clause target, List<Clause> milestones, Clause self) {
+    var rule = relativeNodeRule(target);
     if (rule == null || !isAcceptance(rule.trigger())) return null;
     return actualAnchor(rule.trigger(), matchingAnchors(rule.trigger(), milestones, self), self);
   }

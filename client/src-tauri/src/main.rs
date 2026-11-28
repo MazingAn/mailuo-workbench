@@ -5,6 +5,7 @@ mod contract_attachment;
 mod contract_harness;
 mod contract_intake_commands;
 mod crm_commands;
+mod work_task_commands;
 mod customer_relationship_commands;
 mod invoice_commands;
 mod customer_career_commands;
@@ -15,6 +16,7 @@ mod employee_commands;
 mod java_api;
 mod model_commands;
 mod conversation_commands;
+mod chat_actions;
 mod project_commands;
 mod model_provider;
 mod reply_stream;
@@ -58,6 +60,11 @@ async fn sign_out(app: AppHandle, api: State<'_, JavaApi>, preview: State<'_, co
 #[tauri::command]
 async fn read_directory(api: State<'_, JavaApi>) -> Result<DirectorySnapshot, ApiError> {
     api.directory().await
+}
+
+#[tauri::command]
+async fn read_workplace_people(api: State<'_, JavaApi>) -> Result<serde_json::Value, ApiError> {
+    JavaApi::json(api.get("/api/v1/me/workplace-directory/people").await?).await
 }
 
 #[tauri::command]
@@ -145,6 +152,7 @@ fn main() {
             current_session,
             sign_out,
             read_directory,
+            read_workplace_people,
             create_appointment,
             end_appointment,
             read_organization_templates,
@@ -225,6 +233,10 @@ fn main() {
             contract_intake_commands::read_follow_up_for_task,
             contract_intake_commands::save_follow_up_date,
             read_my_work_tasks,
+            work_task_commands::read_work_task,
+            work_task_commands::change_work_task,
+            work_task_commands::read_contract_task_summaries,
+            work_task_commands::read_interview_task_sources,
             crm_commands::read_crm_context,
             customer_relationship_commands::customer_relationship_request,
             invoice_commands::invoice_request,

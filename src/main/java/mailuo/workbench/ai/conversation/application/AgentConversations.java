@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import mailuo.workbench.ai.conversation.domain.ActionDraft;
 import mailuo.workbench.ai.conversation.domain.AgentConversation;
 import mailuo.workbench.ai.conversation.domain.AgentConversation.Turn;
 import mailuo.workbench.ai.conversation.port.out.AgentConversationStore;
@@ -57,14 +58,36 @@ public final class AgentConversations {
   }
   public Turn append(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
       List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references) {
+    return append(ownerId,id,turnId,sopId,prompt,response,modelId,references,null);
+  }
+  public Turn append(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references, mailuo.workbench.ai.conversation.domain.ActionDraft draft) {
+    return append(ownerId,id,turnId,sopId,prompt,response,modelId,references,draft,null);
+  }
+
+  public Turn appendClarification(String ownerId, String id, String turnId, String prompt, String response, String capability) {
+    var awaiting = TurnIntent.Capability.find(capability).filter(TurnIntent.Capability::acceptsSubject)
+        .orElseThrow(() -> new IllegalArgumentException("该业务能力不支持补充查询对象"));
+    return append(ownerId,id,turnId,null,prompt,response,null,List.of(),null,awaiting.id());
+  }
+
+  private Turn append(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references, mailuo.workbench.ai.conversation.domain.ActionDraft draft,
+      String awaitingCapability) {
+    return appendWork(ownerId,id,turnId,sopId,prompt,response,modelId,references,draft,awaitingCapability,List.of());
+  }
+
+  Turn appendWork(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft draft,String awaitingCapability,List<Turn> parts) {
     String conversationId = conversationId(id);
     if (turnId == null || !ID.matcher(turnId).matches())
       throw new IllegalArgumentException("对话轮次编号无效");
     var refs=references==null?List.<mailuo.workbench.ai.conversation.api.ResourceContext.Ref>of():references.stream().distinct().toList();
-    if(refs.size()>50||refs.stream().anyMatch(ref->ref==null||ref.kind()==null||ref.kind().length()>60||ref.id()==null||ref.id().length()>256))throw new IllegalArgumentException("对话引用无效");
+    if(refs.size()>50||refs.stream().anyMatch(ref->!ResourceContexts.validId(ref)))throw new IllegalArgumentException("对话引用无效");
+    if (draft != null) draft.checkSources(refs);
     Turn requested = new Turn(
         turnId, optional(sopId, 256, "SOP 编号"), text(prompt, 16000, "输入内容"),
-        text(response, 100000, "回答内容"), optional(modelId, 256, "模型编号"), now(),refs);
+        text(response, 100000, "回答内容"), optional(modelId, 256, "模型编号"), now(),refs,draft,awaitingCapability,parts);
     var stored = store.append(ownerId, conversationId, requested).orElseThrow(Missing::new);
     if (!stored.sameContent(requested))
       throw new IllegalStateException("同一轮次编号已用于不同的对话内容");

@@ -11,6 +11,7 @@ import AdminPageToolbar from '../AdminPageToolbar.vue'
 import AdminDialog from '../primitives/AdminDialog.vue'
 import ResourceLookup from '../primitives/ResourceLookup.vue'
 import {confirmAction} from '../primitives/confirm-action'
+import '../primitives/business-records.css'
 
 const route=useRoute(),router=useRouter()
 const context=shallowRef<InvoiceContext>(),view=shallowRef<InvoiceView>(),rows=ref<InvoiceEntry[]>([]),sources=ref<InvoiceSource[]>([])
@@ -67,14 +68,30 @@ function search(){offset.value=0;void load()}
 </script>
 
 <template>
-  <section class="invoice-page admin-theme" aria-label="发票与财务资料">
+  <section class="invoice-page admin-theme business-record-viewport" aria-label="发票与财务资料">
     <AdminPageToolbar :title="title" title-id="invoice-title" :icon="ReceiptText"><template #actions><ElButton v-if="!isList" :disabled="busy" @click="router.push({name:'invoices'})">返回发票列表</ElButton><ElButton v-else-if="context?.organizations.some(o=>o.canManage)" type="primary" @click="router.push({name:'invoice-detail',params:{id:'new'},query:route.query})">登记发票</ElButton><ElButton :disabled="busy||hasChanges" @click="load">刷新</ElButton></template></AdminPageToolbar>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <ElAlert v-if="notice" :title="notice" type="success" @close="notice=''" show-icon />
     <p v-if="loading" role="status">正在读取发票资料…</p>
     <template v-else-if="isList">
       <div class="admin-filters invoice-filters"><ElInput v-model="query" placeholder="搜索发票号码、购销方或备注" aria-label="搜索发票" clearable @keyup.enter="search" /><ElSelect v-model="status" clearable placeholder="全部状态" aria-label="发票状态" @change="search"><ElOption v-for="(label,key) in invoiceStatusLabels" :key="key" :value="key" :label="label" /></ElSelect><ElButton @click="search">查找</ElButton></div>
-      <ElTable :data="rows" class="admin-table" row-key="id" empty-text="暂无当前可访问的发票资料"><ElTableColumn label="发票" min-width="210"><template #default="{row}"><ElButton link type="primary" @click="router.push({name:'invoice-detail',params:{id:row.id}})">{{row.data.invoiceNumber||'未编号发票'}}</ElButton><small class="invoice-secondary">{{row.data.direction==='SALES'?'销售发票':'采购发票'}} · {{row.data.issuedOn||'日期待补充'}}</small></template></ElTableColumn><ElTableColumn label="购买方 / 销售方" min-width="240"><template #default="{row}"><span>{{row.data.buyer||'购买方待补充'}}</span><small class="invoice-secondary">{{row.data.seller||'销售方待补充'}}</small></template></ElTableColumn><ElTableColumn label="价税合计" width="175" align="right"><template #default="{row}"><strong>{{invoiceAmount(row.data.grossAmount)}}</strong><small class="invoice-secondary">{{row.data.currency}}</small></template></ElTableColumn><ElTableColumn label="状态" width="110"><template #default="{row}"><ElTag :type="row.status==='RECORDED'?'success':row.status==='VOIDED'?'info':'warning'" effect="plain">{{invoiceStatusLabels[row.status as InvoiceStatus]}}</ElTag></template></ElTableColumn></ElTable>
+      <ElTable :data="rows" class="admin-table business-record-table" row-key="id"
+        :empty-text="query || status ? '没有符合筛选条件的发票' : '暂无当前可访问的发票资料'">
+        <ElTableColumn label="发票" class-name="record-title" min-width="210"><template #default="{row}">
+          <ElButton link type="primary" @click="router.push({name:'invoice-detail',params:{id:row.id}})">{{row.data.invoiceNumber||'未编号发票'}}</ElButton>
+          <small class="invoice-secondary">{{row.data.direction==='SALES'?'销售发票':'采购发票'}} · {{row.data.issuedOn||'日期待补充'}}</small>
+        </template></ElTableColumn>
+        <ElTableColumn label="购买方 / 销售方" class-name="invoice-parties-cell" min-width="240"><template #default="{row}">
+          <span><span class="invoice-party-label">购买方 </span>{{row.data.buyer||'购买方待补充'}}</span>
+          <small class="invoice-secondary"><span class="invoice-party-label">销售方 </span>{{row.data.seller||'销售方待补充'}}</small>
+        </template></ElTableColumn>
+        <ElTableColumn label="价税合计" class-name="record-field invoice-total-cell" width="175" align="right"><template #default="{row}">
+          <strong>{{invoiceAmount(row.data.grossAmount)}}</strong><small class="invoice-secondary">{{row.data.currency}}</small>
+        </template></ElTableColumn>
+        <ElTableColumn label="状态" class-name="invoice-status-cell" width="110"><template #default="{row}">
+          <ElTag :type="row.status==='RECORDED'?'success':row.status==='VOIDED'?'info':'warning'" effect="plain">{{invoiceStatusLabels[row.status as InvoiceStatus]}}</ElTag>
+        </template></ElTableColumn>
+      </ElTable>
       <footer v-if="offset>0||hasMore" class="invoice-pagination"><span>第 {{Math.floor(offset/20)+1}} 页</span><div><ElButton :disabled="offset===0" @click="offset=Math.max(0,offset-20);load()">上一页</ElButton><ElButton :disabled="!hasMore" @click="offset+=20;load()">下一页</ElButton></div></footer>
       <p v-if="!context?.organizations.length" class="invoice-secondary">当前账号尚未获得发票读取范围。管理员可在权限配置中分配发票角色及部门范围。</p>
     </template>
@@ -105,6 +122,22 @@ function search(){offset.value=0;void load()}
   </section>
 </template>
 <style scoped>
-.invoice-page{padding:24px;display:grid;gap:20px;min-width:0;max-width:1280px;margin:auto}.invoice-secondary{display:block;font-size:12px;color:var(--muted);margin:5px 0;line-height:1.6}.invoice-filters{display:grid;grid-template-columns:minmax(200px,1fr) 180px auto;gap:12px}.invoice-overview{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.invoice-overview>div{display:flex;flex-direction:column;align-items:flex-start;gap:10px}.invoice-overview span{font-size:12px;color:var(--muted)}.invoice-overview strong{font-size:28px}.invoice-overview .invoice-date{font-size:15px}.invoice-page :deep(.el-select),.invoice-page :deep(.el-date-editor){width:100%}.invoice-page h2{margin:12px 0 16px}.invoice-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:0}.invoice-facts dt{font-size:12px;color:var(--muted);margin-bottom:7px}.invoice-facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.invoice-wide{grid-column:1/-1}.invoice-attachments{border-top:1px solid var(--line);padding-top:16px}.invoice-attachments header,.invoice-attachments article,.invoice-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.invoice-attachments article{padding:12px 0}.invoice-attachments article>div{min-width:0;overflow-wrap:anywhere}.invoice-attachments small{display:block;color:var(--muted);margin-top:5px}.invoice-pagination{font-size:12px;color:var(--muted)}
-@media(max-width:640px){.invoice-page{padding:16px 12px}.invoice-overview{grid-template-columns:1fr 1fr;padding:16px}.invoice-overview>div:first-child{grid-column:1/-1}.invoice-filters{grid-template-columns:minmax(0,1fr) auto}.invoice-filters>.el-input{grid-column:1/-1}.invoice-facts{grid-template-columns:1fr}}
+.invoice-page{display:grid;gap:16px;width:100%;min-width:0;max-width:1280px;margin:auto}.invoice-secondary{display:block;font-size:12px;color:var(--muted);margin:5px 0;line-height:1.6}.invoice-filters{display:grid;grid-template-columns:minmax(200px,1fr) 180px auto;gap:12px}.invoice-overview{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.invoice-overview>div{display:flex;flex-direction:column;align-items:flex-start;gap:10px}.invoice-overview span{font-size:12px;color:var(--muted)}.invoice-overview strong{font-size:28px}.invoice-overview .invoice-date{font-size:15px}.invoice-page :deep(.el-select),.invoice-page :deep(.el-date-editor){width:100%}.invoice-page h2{margin:12px 0 16px}.invoice-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:0}.invoice-facts dt{font-size:12px;color:var(--muted);margin-bottom:7px}.invoice-facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.invoice-wide{grid-column:1/-1}.invoice-attachments{border-top:1px solid var(--line);padding-top:16px}.invoice-attachments header,.invoice-attachments article,.invoice-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.invoice-attachments article{padding:12px 0}.invoice-attachments article>div{min-width:0;overflow-wrap:anywhere}.invoice-attachments small{display:block;color:var(--muted);margin-top:5px}.invoice-pagination{font-size:12px;color:var(--muted)}
+@container business-records (max-width:640px){.invoice-overview{grid-template-columns:1fr 1fr;padding:16px}.invoice-overview>div:first-child{grid-column:1/-1}.invoice-filters{grid-template-columns:minmax(0,1fr) auto}.invoice-filters>.el-input{grid-column:1/-1}.invoice-facts{grid-template-columns:1fr}}
+.invoice-party-label { display: none; }
+.invoice-page :deep(.invoice-total-cell) { --record-label: '价税合计'; }
+.invoice-page .admin-form-grid { row-gap: 8px; }
+@container business-records (max-width:930px) {
+  .invoice-page :deep(.business-record-table .record-title) { grid-column: 1; }
+  .invoice-page :deep(.invoice-status-cell) { grid-row: 1; grid-column: 2; justify-self: end; }
+  .invoice-page :deep(.invoice-total-cell) { grid-row: 2; grid-column: 2; text-align: end; }
+  .invoice-page :deep(.invoice-parties-cell) { grid-row: 2; grid-column: 1; }
+  .invoice-party-label { display: inline; color: var(--muted); font-size: 12px; }
+}
+@container business-records (max-width:620px) {
+  .invoice-filters { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+  .invoice-filters > .el-input { grid-column: 1 / -1; }
+  .invoice-overview { gap: 12px; padding: 16px; }
+  .invoice-page .admin-form-grid { column-gap: 12px; }
+}
 </style>

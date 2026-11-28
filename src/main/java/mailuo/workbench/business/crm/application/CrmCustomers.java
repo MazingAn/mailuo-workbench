@@ -1,6 +1,7 @@
 package mailuo.workbench.business.crm.application;
 
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -11,6 +12,7 @@ import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import mailuo.workbench.business.crm.api.CrmPositionAccess;
 import mailuo.workbench.business.crm.api.CustomerDirectory;
+import mailuo.workbench.business.crm.api.CustomerIdentityQuery;
 import mailuo.workbench.business.crm.api.CustomerLinks;
 import mailuo.workbench.business.crm.port.out.CustomerStore;
 import mailuo.workbench.platform.directory.api.DirectoryQuery;
@@ -18,7 +20,7 @@ import mailuo.workbench.business.crm.api.CustomerCard;
 import mailuo.workbench.business.crm.api.CustomerCard.Type;
 import mailuo.workbench.platform.identity.api.Actor;
 
-public final class CrmCustomers implements CustomerDirectory {
+public final class CrmCustomers implements CustomerIdentityQuery {
   public record Page(List<CustomerCard> items, boolean hasMore, Map<String, String> companyNames) {
     public Page {
       items = List.copyOf(items);
@@ -50,6 +52,28 @@ public final class CrmCustomers implements CustomerDirectory {
 
   public Page search(Actor actor, String query, int offset, int limit) {
     return search(actor, query, offset, limit, null, null, null, false);
+  }
+
+  public List<CustomerCard> exactNames(Actor actor, List<String> terms, int limit) {
+    if (terms.isEmpty() || terms.size() > 512 || limit < 1 || limit > 51) throw new IllegalArgumentException("客户名称查询无效");
+    return store.exact(readableScopes(actor), terms, limit);
+  }
+
+  @Override public List<CustomerCard> exactIdentities(Actor actor, String term, int limit) {
+    if (term == null || term.isBlank() || term.length() > 200 || term.chars().anyMatch(Character::isISOControl)
+        || limit < 1 || limit > 51) throw new IllegalArgumentException("请提供有效的客户名称、已登记别称或编号");
+    return store.exactIdentities(readableScopes(actor), term.strip(), limit);
+  }
+
+  @Override public Optional<CustomerCard> affiliatedCompany(Actor actor, String personId, boolean requireContact) {
+    var person = requireReadable(actor, personId);
+    if (person.type() != Type.PERSON || person.companyId() == null) return Optional.empty();
+    var organization = store.findActive(person.companyId())
+        .filter(card -> card.type() == Type.COMPANY && access.canRead(actor, card.organizationId(), Type.COMPANY));
+    if (!requireContact) return organization;
+    return organization.filter(card -> card.contactName() != null
+        && CustomerCard.lookupKey(person.name()).equals(CustomerCard.lookupKey(card.contactName()))
+        && store.uniqueAffiliatedName(card.id(), person.name(), person.id()));
   }
 
   public Page search(Actor actor, String query, int offset, int limit, CustomerCard.Type type,
@@ -112,6 +136,20 @@ public final class CrmCustomers implements CustomerDirectory {
     return store.findActive(customerId)
         .filter(card -> access.canRead(actor, card.organizationId(), card.type()))
         .orElseThrow(CustomerDirectory.Missing::new);
+  }
+
+  /** 访谈读取沿用现行客户可见范围和该类客户的维护岗位资格。 */
+  public Map<String, String> maintainedCustomerNames(Actor actor, Set<String> ids) {
+    if (ids.isEmpty()) return Map.of();
+    record Scope(String org, Type type) {}
+    var allowed = new HashMap<Scope, Boolean>();
+    var names = new HashMap<String, String>();
+    for (var customer : store.activeNames(ids)) {
+      var scope = new Scope(customer.organizationId(), customer.type());
+      if (allowed.computeIfAbsent(scope, key -> access.canRead(actor, key.org(), key.type())
+          && access.canMaintain(actor, key.org(), key.type()))) names.put(customer.id(), customer.name());
+    }
+    return names;
   }
 
   public CustomerCard create(Actor actor, CustomerCard card) {

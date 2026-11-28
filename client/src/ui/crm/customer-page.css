@@ -54,6 +54,17 @@
 .crm-list-filters .admin-search { flex: 1 1 220px; }
 .crm-list-filters .admin-department { flex: 0 1 160px; }
 .crm-page .crm-pagination { padding-inline: 0; }
+.crm-number-cell { --record-label: '客户编号'; }
+.crm-company-cell { --record-label: '归口单位'; }
+.crm-nature-cell { --record-label: '单位性质'; }
+.crm-rating-cell { --record-label: '星级'; }
+.crm-phone-cell { --record-label: '联系电话'; }
+.crm-org-cell { --record-label: '负责部门'; }
+@container business-records (max-width: 930px) {
+  .crm-list-page .business-record-table .record-title { grid-column: 1; }
+  .crm-list-page .crm-status-cell { grid-column: 2; grid-row: 1; justify-self: end; }
+  .crm-list-page .business-record-table .crm-customer-name > span { white-space: normal; }
+}
 
 .crm-profile-facts {
   display: grid;

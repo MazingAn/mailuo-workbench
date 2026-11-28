@@ -14,6 +14,7 @@ public interface ContractMaterials {
   Optional<State> state(String id);
   Optional<SubmittedVersion> submittedVersion(String id, long revision);
   List<State> forCustomer(String customerId);
+  java.util.stream.Stream<State> named(List<String> terms);
   Set<String> organizations();
   List<State> after(String cursor, int limit, Set<String> organizations, boolean legacy, boolean reviewOnly,
       Status fulfillmentStatus);

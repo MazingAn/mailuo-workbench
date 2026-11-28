@@ -5,7 +5,8 @@ import java.util.Optional;
 import mailuo.workbench.ai.conversation.api.ConversationOrganization.*;
 
 public interface ConversationOrganizationStore {
-  Optional<Entry> find(String owner, Kind kind, String id);
-  boolean save(String owner, Entry entry, long expected);
-  List<Entry> list(String owner, int offset, int limit);
+  record Stored(Entry entry, boolean includesDraft) {}
+  Optional<Stored> find(String owner, Kind kind, String id);
+  boolean save(String owner, Stored value, long expected);
+  List<Stored> list(String owner, int offset, int limit);
 }

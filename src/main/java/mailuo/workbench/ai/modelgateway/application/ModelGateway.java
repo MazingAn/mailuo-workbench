@@ -197,10 +197,10 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
 
   private ModelRoute authorizedDefault(Actor actor) {
     var route = findDefault(availableRoutes().filter(ModelRoute::enabled).toList())
-        .orElseThrow(() -> new IllegalStateException("请在公司工作站启用全局模型，并在有多个模型时指定默认路由"));
+        .orElseThrow(() -> new Blocked(Block.NO_DEFAULT,"请在公司工作站启用全局模型，并在有多个模型时指定默认路由"));
     if (!actor.superAdmin() && store.allowances(actor.employeeId()).stream()
         .noneMatch(allowance -> allowance.enabled() && allowance.routeId().equals(route.id())))
-      throw new IllegalStateException("当前员工未获授权使用公司的默认模型");
+      throw new Blocked(Block.NOT_AUTHORIZED,"当前员工未获授权使用公司的默认模型");
     return route;
   }
 
@@ -275,13 +275,17 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
     return complete(actor, request, false, null);
   }
 
+  public JsonNode completeIntent(Actor actor, JsonNode request) {
+    return complete(actor,request,false,null,null,true);
+  }
+
   private JsonNode complete(Actor actor, JsonNode request, boolean extracting, byte[] pageImage) {
-    return complete(actor,request,extracting,pageImage,null);
+    return complete(actor,request,extracting,pageImage,null,false);
   }
   public JsonNode stream(Actor actor,JsonNode request,java.util.function.Consumer<JsonNode> frames){
-    return complete(actor,request,false,null,java.util.Objects.requireNonNull(frames));
+    return complete(actor,request,false,null,java.util.Objects.requireNonNull(frames),false);
   }
-  private JsonNode complete(Actor actor,JsonNode request,boolean extracting,byte[] pageImage,java.util.function.Consumer<JsonNode> frames){
+  private JsonNode complete(Actor actor,JsonNode request,boolean extracting,byte[] pageImage,java.util.function.Consumer<JsonNode> frames,boolean intent){
     if ((request.hasNonNull("tools") && !request.path("tools").isEmpty())
         || (request.hasNonNull("functions") && !request.path("functions").isEmpty()))
       throw new IllegalArgumentException("基础模型入口仅接收文字，不开放工具调用");
@@ -343,6 +347,7 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
       var payload = json.createObjectNode().put("model", route.model()).put("stream", frames!=null);
       payload.set("messages", json.valueToTree(messages));
       responseOptions(payload, route, thinking, output);
+      if (intent && "catalog-glm".equals(route.id()) && "glm-5.3-flash".equals(route.model())) payload.put("temperature",0);
       if(frames!=null)payload.putObject("stream_options").put("include_usage",true);
       var result = frames==null?provider.complete(route,payload):provider.stream(route,payload,frame->{
         var safe=json.createObjectNode().put("id",call.toString()).put("model",route.id()).put("object","chat.completion.chunk");
@@ -377,10 +382,10 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
     } catch (InterruptedException failure) {
       Thread.currentThread().interrupt();
       store.finish(call, 0, 0, false, "UNKNOWN", "INTERRUPTED", route);
-      throw new IllegalStateException("模型调用被中断，结果及额度待核实");
+      throw new IllegalStateException("模型调用被中断，结果及额度待核实", failure);
     } catch (Exception failure) {
       store.finish(call, 0, 0, false, "UNKNOWN", "UPSTREAM_ERROR", route);
-      throw new IllegalStateException("模型调用未完成，已保留调用记录及待核实额度");
+      throw new IllegalStateException("模型调用未完成，已保留调用记录及待核实额度", failure);
     }
   }
 

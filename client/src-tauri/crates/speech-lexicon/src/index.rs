@@ -27,6 +27,26 @@ fn fuzzy(text: &str) -> String {
         .replace('l', "n")
 }
 
+impl Candidate {
+    /// The normal index also finds names embedded in a sentence. A CRM lookup compares the entire supplied name.
+    pub fn whole_name_match(&self, literal: &str) -> Option<&'static str> {
+        if !matches!(self.match_kind.as_str(), "EXACT" | "ALIAS" | "HOMOPHONE" | "NEAR_PHONETIC") {
+            return None;
+        }
+        let text = normalized(literal);
+        if text.is_empty() { return None; }
+        if normalized(&self.term.text) == text { return Some("EXACT"); }
+        if self.term.aliases.iter().any(|alias| normalized(alias) == text) { return Some("ALIAS"); }
+        let sound = phonetic(&text);
+        if sound.is_empty() { return None; }
+        let sounds = std::iter::once(&self.term.text).chain(&self.term.aliases)
+            .chain(&self.term.pronunciations).map(|name| phonetic(name));
+        if sounds.clone().any(|other| other == sound) { return Some("HOMOPHONE"); }
+        let near = fuzzy(&sound);
+        sounds.into_iter().any(|other| fuzzy(&other) == near).then_some("NEAR_PHONETIC")
+    }
+}
+
 #[derive(Default)]
 pub struct Index {
     pub terms: HashMap<String, Term>,

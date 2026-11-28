@@ -3,6 +3,7 @@ package mailuo.workbench.bootstrap.http;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import mailuo.workbench.business.projects.api.ProjectFile.*;
+import mailuo.workbench.business.projects.api.ProjectExecution.LinkedProgress;
 import mailuo.workbench.business.projects.application.*;
 import mailuo.workbench.bootstrap.ops.WorkstationDirectoryWriter;
 import mailuo.workbench.platform.identity.api.*;
@@ -14,14 +15,18 @@ import org.springframework.web.bind.annotation.*;
 public final class ProjectController {
   private final Projects projects;
   private final ProjectTemplates templates;
+  private final ExecuteProjects execution;
   private final Identity identity;
   private final WorkstationDirectoryWriter writer;
-  public ProjectController(Projects projects, ProjectTemplates templates, Identity identity, WorkstationDirectoryWriter writer) {
+  public ProjectController(Projects projects, ProjectTemplates templates, ExecuteProjects execution, Identity identity, WorkstationDirectoryWriter writer) {
     this.projects = projects; this.templates = templates; this.identity = identity; this.writer = writer;
+    this.execution = execution;
   }
   private Actor actor(HttpServletRequest r) { return identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization"))); }
   @GetMapping("/templates") public List<Template> templates(HttpServletRequest r) { actor(r); return templates.list(); }
   @GetMapping("/context") public Context context(HttpServletRequest r) { return projects.context(actor(r)); }
+  @GetMapping("/by-contract/{contractId}/execution") public List<LinkedProgress> forContract(
+      HttpServletRequest r, @PathVariable String contractId) { return execution.forContract(actor(r), contractId); }
   @GetMapping("/owners") public List<PersonOption> owners(HttpServletRequest r, @RequestParam String organizationId,
       @RequestParam(defaultValue = "") String q) { return projects.owners(actor(r), organizationId, q); }
   @GetMapping public Page list(HttpServletRequest r, @RequestParam(required = false) String organizationId,
@@ -40,6 +45,6 @@ public final class ProjectController {
   }
   @DeleteMapping("/{id}/contracts/{contractId}") public View unlink(HttpServletRequest r, @PathVariable String id,
       @PathVariable String contractId, @RequestParam long version) {
-    return projects.unlinkContract(actor(r), id, contractId, version);
+    return writer.call(() -> projects.unlinkContract(actor(r), id, contractId, version));
   }
 }

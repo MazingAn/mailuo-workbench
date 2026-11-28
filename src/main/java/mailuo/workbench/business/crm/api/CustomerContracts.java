@@ -12,4 +12,5 @@ public interface CustomerContracts {
 
   /** includeRegisterTitles 仅供已有 CRM 主档读取权的调用方沿用登记标题。 */
   List<Node> forCustomer(Actor actor, String customerId, boolean includeRegisterTitles);
+  default List<Node> forConversation(Actor actor, String customerId) { return List.of(); }
 }

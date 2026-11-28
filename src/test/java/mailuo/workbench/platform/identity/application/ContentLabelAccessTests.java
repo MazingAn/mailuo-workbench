@@ -78,6 +78,8 @@ class ContentLabelAccessTests {
         assertEquals(1, labels.replace(admin, personal).version());
         assertThrows(IllegalStateException.class, () -> labels.replace(admin, personal));
         assertEquals(Set.of(FINANCE, TECHNICAL, BUSINESS_LEAD), labels.effective(emp));
+        assertTrue(labels.activeEmployee(emp));
+        assertFalse(labels.activeEmployee(new Actor("other-company-employee")));
         assertTrue(labels.covers(emp, Set.of(FINANCE, BUSINESS_LEAD)));
         assertFalse(labels.covers(emp, Set.of(FINANCE, CUSTOMER_LEAD)));
         assertFalse(labels.covers(emp, Set.of()));
@@ -86,8 +88,10 @@ class ContentLabelAccessTests {
         editor.endAppointment("emp", "pa", now.minusSeconds(1), now);
         assertFalse(labels.covers(emp, Set.of(FINANCE)));
         directory.startOffboarding("emp", now);
+        assertFalse(labels.activeEmployee(emp));
         assertTrue(labels.effective(emp).isEmpty());
         directory.finishOffboarding("emp");
+        assertFalse(labels.activeEmployee(emp));
         assertTrue(labels.effective(emp).isEmpty());
 
         assertThrows(IllegalStateException.class, () -> store.checkPersonDeletion("emp"));

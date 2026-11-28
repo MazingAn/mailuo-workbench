@@ -1,0 +1,65 @@
+.task-inbox {container-type:inline-size;display:flex;flex-direction:column;min-height:0;height:100%;min-width:0;background:var(--mw-surface);color:var(--mw-ink);padding:clamp(14px,2.2vw,32px);padding-bottom:12px}
+.inbox-heading,.inbox-heading-title,.inbox-tools,.inbox-back,.inbox-tabs,.inbox-group h2,.task-kind,.task-detail-top{display:flex;align-items:center}
+.inbox-heading{justify-content:space-between;gap:12px;margin-bottom:16px}
+.inbox-heading-title,.inbox-tools{gap:10px;min-width:0}
+.inbox-heading h1{font-size:24px;letter-spacing:-.04em;line-height:1.35}
+.inbox-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--mw-green-fill);color:var(--mw-green)}
+.inbox-back{gap:5px;color:var(--mw-secondary);text-decoration:none}
+.inbox-controls{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--mw-line);margin-bottom:4px}
+.inbox-controls .el-input{max-width:225px;min-width:0;margin-bottom:6px}
+.inbox-tabs{gap:clamp(8px,1.4vw,22px);min-width:0;flex-wrap:wrap}
+.inbox-tabs button{position:relative;white-space:nowrap;padding:9px 1px 13px!important;font-size:14px!important;font-weight:550!important;color:var(--mw-secondary)!important;border-radius:0!important}
+.inbox-tabs button[aria-current=page]{color:var(--mw-primary)!important}
+.inbox-tabs button[aria-current=page]::after{content:'';position:absolute;bottom:0;height:3px;background:var(--mw-green);border-radius:2px;left:0;right:0}
+.inbox-tabs button span{font-size:11px;line-height:18px;min-width:18px;padding-inline:4px;border-radius:5px;background:var(--mw-quiet);color:var(--mw-secondary)}
+.inbox-tabs button[aria-current=page] span{background:var(--mw-green-fill);color:var(--mw-green)}
+.inbox-selection{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;margin-top:8px;border-radius:8px;background:var(--mw-green-fill)}
+.inbox-selection label,.task-checkbox{display:inline-flex;align-items:center;gap:7px}
+.inbox-selection span{font-size:12px;color:var(--mw-secondary)}
+.inbox-selection input,.task-checkbox input{width:16px;height:16px;accent-color:var(--mw-green);cursor:pointer}
+.inbox-scroll,.task-detail{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain}
+.inbox-group{margin:16px 0 20px}
+.inbox-group h2{gap:8px;font-size:13px;line-height:20px;margin:0 0 7px!important}
+.inbox-group h2 i{width:7px;height:7px;border-radius:50%;background:var(--mw-secondary)}
+.inbox-group[data-priority="0"] h2 i{background:var(--el-color-danger)}
+.inbox-group[data-priority="1"] h2 i{background:var(--mw-orange)}
+.inbox-group h2 span{color:var(--mw-secondary);font-size:12px;font-weight:450}
+.inbox-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:59px;padding:8px 13px;border:1px solid var(--mw-line);background:var(--mw-surface);position:relative}
+.inbox-row + .inbox-row{border-top:0}
+.inbox-group h2 + .inbox-row{border-radius:8px 8px 0 0}
+.inbox-group .inbox-row:last-child{border-radius:0 0 8px 8px}
+.inbox-group h2 + .inbox-row:last-child{border-radius:8px}
+.inbox-row:focus-within,.inbox-row:hover{background:var(--mw-quiet)}
+.task-symbol{width:29px;height:32px;display:grid;place-items:center;color:var(--mw-secondary)}
+.task-title{font-weight:600;color:var(--mw-ink);text-decoration:none;overflow-wrap:anywhere;line-height:1.5}
+.task-title:hover,.inbox-back:hover{color:var(--mw-green);text-decoration:underline;text-underline-offset:3px}
+.task-copy{min-width:0}
+.task-copy p{color:var(--mw-secondary);font-size:12px;line-height:1.5;margin-top:3px;overflow-wrap:anywhere}
+.task-copy p i{padding:0 6px;font-style:normal}
+.task-due{grid-column:3;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--mw-secondary);white-space:nowrap}
+.inbox-row .task-actions{grid-column:4;justify-self:end}
+.inbox-group[data-priority="0"] .task-due{color:var(--el-color-danger-dark-2)}
+.inbox-group[data-priority="1"] .task-due{color:var(--mw-orange)}
+.inbox-empty{padding:34px 14px;text-align:center;color:var(--mw-secondary)}
+.inbox-empty>span{width:44px;height:44px;display:grid;place-items:center;margin:auto auto 10px;border-radius:12px;background:var(--mw-quiet)}
+.inbox-empty h2{font-size:15px;font-weight:550}
+.inbox-alert{padding:8px 10px;border:1px solid var(--mw-orange);border-radius:6px;margin-bottom:8px;color:var(--mw-orange);overflow-wrap:anywhere}
+.inbox-more-results{margin-top:6px}
+.task-detail-card{max-width:830px;padding:clamp(14px,3vw,28px);border:1px solid var(--mw-line);border-radius:10px}
+.task-detail-top{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.task-kind,.task-state,.task-context{font-size:12px;color:var(--mw-secondary)}
+.task-kind{gap:5px}.task-state{padding:2px 8px;border-radius:5px;background:var(--mw-quiet)}
+.task-detail-card h2{margin:12px 0!important;font-size:21px;line-height:1.4;overflow-wrap:anywhere}
+.inbox-origin{display:inline-flex;align-items:center;gap:6px;color:var(--mw-green);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.task-detail dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 22px;margin:16px 0;padding:15px 0;border-block:1px solid var(--mw-line)}
+.task-detail dt{color:var(--mw-secondary)}.task-detail dd{margin:0;overflow-wrap:anywhere}
+@container (max-width:630px){
+  .inbox-controls{flex-wrap:wrap;gap:4px}.inbox-controls .el-input{max-width:none;order:-1}.inbox-tabs{gap:16px}.inbox-tabs button{padding-block:5px 9px!important}
+  .inbox-row{grid-template-columns: minmax(0,1fr) auto;gap:2px 8px;padding:9px 10px}.task-symbol{display:none}
+  .task-copy{grid-column:1;grid-row:1}.task-due{grid-column:1;grid-row:2;justify-self:start}
+  .inbox-row .task-actions{grid-column:2;grid-row:1/span 2}
+  .inbox-row:has(.task-checkbox){grid-template-columns:20px minmax(0,1fr)}
+  .inbox-row:has(.task-checkbox) .task-copy,.inbox-row:has(.task-checkbox) .task-due{grid-column:2}
+  .task-checkbox{grid-row:1/span 2}.inbox-heading{margin-bottom:10px}.inbox-heading h1{font-size:21px}.inbox-group{margin:12px 0 15px}
+}
+@container(max-width:380px){.inbox-tabs{gap:8px}.inbox-tabs button{font-size:12px!important;gap:3px!important}.inbox-mark{display:none}.inbox-back{font-size:12px}.inbox-tools{gap:4px}.task-detail dl{column-gap:10px}}

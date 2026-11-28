@@ -23,8 +23,7 @@ class SpeechVoiceDatabaseTests {
     assertTrue(schema.matches("qa_speech_voice_[a-f0-9]{32}"));
     try (var connection=DriverManager.getConnection(url,user,password); var sql=connection.createStatement()) {
       sql.execute("create schema "+schema);
-      try {
-        var db=new RelationalDatabase(url+(url.contains("?")?"&":"?")+"currentSchema="+schema,user,password);
+      try (var db=new RelationalDatabase(url+(url.contains("?")?"&":"?")+"currentSchema="+schema,user,password)) {
         var store=new SqlVoiceConfigurationStore(db);store.initialize();store.initialize();
         assertEquals("vivian",store.read().speaker());assertEquals(1,store.read().version());
         try(var tasks=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {

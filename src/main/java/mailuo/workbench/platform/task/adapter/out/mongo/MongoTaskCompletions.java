@@ -43,10 +43,10 @@ public final class MongoTaskCompletions implements MonthlyMetricProvider {
     var match = and(eq("status", COMPLETE), gte("completedAt", Date.from(period.startInclusive())),
         lt("completedAt", Date.from(period.endExclusive())), lte("completedAt", Date.from(period.asOf())));
     if (ownerId != null) match = and(match, eq("ownerId", ownerId));
-    try (var rows = tasks.find(match).projection(include("_id", "organizationId", "version"))
+    try (var rows = tasks.find(match).projection(include("_id", "organizationId", "version", "completionVersion"))
         .batchSize(512).cursor()) {
       rows.forEachRemaining(row -> selected.accept(new Reference(row.getString("_id"),
-          row.getString("organizationId"), row.get("version", Number.class).longValue())));
+          row.getString("organizationId"), row.get("completionVersion", row.getLong("version")))));
     }
   }
 
@@ -54,19 +54,22 @@ public final class MongoTaskCompletions implements MonthlyMetricProvider {
   public List<CompletedTask> evidence(List<Reference> references) {
     if (references.isEmpty()) return List.of();
     var ids = references.stream().map(Reference::sourceId).toList();
-    var found = new HashMap<String, CompletedTask>();
-    for (var row : tasks.find(and(eq("status", COMPLETE), in("_id", ids)))
-        .projection(include("title", "ownerId", "organizationId", "completedAt", "version"))) {
-      var task = new CompletedTask(row.getString("_id"), row.getString("title"),
-          row.getString("ownerId"), row.getString("organizationId"), row.getDate("completedAt").toInstant(),
-          row.get("version", Number.class).longValue());
-      found.put(task.taskId(), task);
+    var found = new HashMap<String, Document>();
+    for (var row : tasks.find(in("_id", ids)).projection(include("title", "version", "history.type",
+        "history.toOwnerId", "history.toOrganizationId", "history.at"))) {
+      found.put(row.getString("_id"), row);
     }
     return references.stream().map(ref -> {
-      var task = found.get(ref.sourceId());
-      if (task == null || task.version() != ref.version() || !task.organizationId().equals(ref.organizationId()))
+      var row = found.get(ref.sourceId());
+      var history = row == null ? List.<Document>of() : row.getList("history", Document.class);
+      if (row == null || history.size() != row.getLong("version") || ref.version() > history.size())
         throw new IllegalStateException("无法读取统计所引用的已完成任务版本");
-      return task;
+      // 每个版本对应一个不可改写的事件；已出具的报告在任务重新办理或转交后仍引用当时的归属。
+      var event = history.get((int) ref.version() - 1);
+      if (!COMPLETE.equals(event.getString("type")) || !ref.organizationId().equals(event.getString("toOrganizationId")))
+        throw new IllegalStateException("无法读取统计所引用的已完成任务版本");
+      return new CompletedTask(ref.sourceId(), row.getString("title"), event.getString("toOwnerId"),
+          ref.organizationId(), event.getDate("at").toInstant(), ref.version());
     }).toList();
   }
 }

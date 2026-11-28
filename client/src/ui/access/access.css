@@ -1,4 +1,6 @@
 .access-catalog-page { flex: 1; min-height: 0; padding: 0; background: var(--surface); }
+.access-page .admin-toolbar-sections .el-radio-button__inner { outline: none; }
+.access-page .el-radio-button__original-radio:focus-visible + .el-radio-button__inner { outline: 2px solid var(--brand); outline-offset: -2px; }
 .access-catalog-page .permission-catalog { height: 100%; }
 .permission-catalog { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .permission-catalog-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
@@ -15,6 +17,8 @@
   background: var(--surface);
 }
 .permission-catalog--editable .permission-catalog-layout { flex: none; height: clamp(135px, 39dvh, 340px); }
+.permission-catalog-layout.permission-catalog-selection { grid-template-columns: minmax(0, 1fr); }
+.permission-catalog-selection .permission-catalog-group + .permission-catalog-group { margin-top: var(--space-4); }
 .permission-catalog-modules {
   min-height: 0;
   overflow: auto;

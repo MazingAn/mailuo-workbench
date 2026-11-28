@@ -1,4 +1,5 @@
 package mailuo.workbench.business.contracts;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.mongodb.ConnectionString;
@@ -103,6 +104,8 @@ class ContractManagementMongoTests {
             (actor,required) -> labels.getOrDefault(actor,Set.of()).containsAll(required),new FileOriginalStore(originals),
             new ContractReviews(new ResourceReviewService(approvalStore,Clock.systemUTC())));
         store.register(new ContractRecord("C","NO-1","样本","client",1));
+        assertEquals(List.of("C"), contracts.exactNames(sales,List.of("no-1"),8).stream().map(Item::id).toList());
+        assertTrue(contracts.exactNames(outsider,List.of("样本"),8).isEmpty());
         assertProjection(contracts.item(sales, "C"), contracts.forCustomer(sales, "client", true).getFirst().contract());
         assertTrue(contracts.forCustomer(engineer, "client", false).isEmpty());
         assertThrows(CustomerDirectory.Missing.class, () -> contracts.forCustomer(engineer, "client", true));

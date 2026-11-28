@@ -60,7 +60,7 @@ async function load() {
     if (!id && !context.customerScopes.PERSON?.managed.length) throw new Error('当前账号没有自然人客户建档权限')
     card.value = person
     editingProfile.value = !person || route.query.edit === '1' && canEdit.value
-    if (person && route.query.section === 'attributes') tab.value = 'attributes'
+    if (person && (route.query.section === 'attributes' || route.query.section === 'relationships')) tab.value = route.query.section
     const companyId = person ? person.companyId : originCompany.value
     if (companyId) {
       const companyRequest = readCustomer(companyId).then(company => {

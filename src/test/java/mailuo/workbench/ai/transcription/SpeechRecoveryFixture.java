@@ -9,7 +9,11 @@ public class SpeechRecoveryFixture {
     Path events=Path.of(args[0]);
     var input=new java.io.BufferedReader(new java.io.InputStreamReader(System.in,StandardCharsets.UTF_8));
     for(String line; (line=input.readLine())!=null;){
-      if(line.contains("\"operation\":\"cancel\""))continue;
+      if(line.contains("\"operation\":\"cancel\"")){
+        if(args.length>1&&args[1].equals("track-cancels"))
+          Files.writeString(Path.of(events+".cancels"),ProcessHandle.current().pid()+" "+line+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+        continue;
+      }
       if(line.contains("warmup")){
         Files.writeString(events,"warm "+ProcessHandle.current().pid()+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);
         if(args.length>1&&args[1].equals("fail-once")&&!Files.exists(Path.of(args[0]+".failed"))){Files.writeString(Path.of(args[0]+".failed"),"failed");System.exit(73);}

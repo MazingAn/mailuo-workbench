@@ -25,6 +25,50 @@ class AgentConversationsMongoTests {
   private static final Instant CHANGED = CREATED.plusSeconds(2);
 
   @Test
+  void persistsOnlyTheAwaitedCapabilityAndChecksItOnReplay() throws Exception {
+    withDatabase((store, reopened) -> {
+      var service = new AgentConversations(store, clock(CREATED));
+      var reader = new AgentConversations(reopened, clock(CHANGED));
+      var chat = service.create(ALICE, "补充查询对象").id();
+      var ordinary = service.append(ALICE, chat, uuid(), null, "你好", "你好", null);
+      String turnId = uuid(), prompt = "查一下项目", reply = "请补充项目全名。";
+      var turn = service.appendClarification(ALICE, chat, turnId, prompt, reply, "resource.project");
+      var stored = reader.get(ALICE, chat).turns();
+      assertEquals(ordinary, stored.getFirst());
+      assertNull(stored.getFirst().awaitingCapability());
+      assertEquals("resource.project", stored.getLast().awaitingCapability());
+      assertTrue(stored.getLast().references().isEmpty());
+      assertNull(stored.getLast().actionDraft());
+      assertEquals(turn, reader.appendClarification(ALICE, chat, turnId, prompt, reply, "resource.project"));
+      assertThrows(IllegalStateException.class, () -> reader.appendClarification(ALICE, chat, turnId, prompt, reply, "resource.contract"));
+      assertThrows(IllegalStateException.class, () -> reader.append(ALICE, chat, turnId, null, prompt, reply, null));
+      for (String invalid : List.of("conversation.general", "请查询甲公司")) {
+        assertThrows(IllegalArgumentException.class, () -> reader.appendClarification(ALICE, chat, uuid(), prompt, reply, invalid));
+      }
+      assertEquals(List.of(ordinary, turn), reader.get(ALICE, chat).turns());
+    });
+  }
+
+  @Test
+  void reloadsPendingFormWithoutPromotingItToAReceipt() throws Exception {
+    withDatabase((store, reopened) -> {
+      var service = new AgentConversations(store, clock(CREATED));
+      String chat = service.create(ALICE, "办理").id();
+      String turnId = uuid();
+      var draft = new mailuo.workbench.ai.conversation.domain.ActionDraft("PROJECT_NOTE", java.util.Map.of(
+          "projectId","p1", "projectName","巡检", "stepId","s1", "stageTitle","联调", "version","1", "note","等回签"));
+      var refs = List.of(new mailuo.workbench.ai.conversation.api.ResourceContext.Ref("PROJECT","p1"));
+      assertThrows(IllegalArgumentException.class, () -> service.append(ALICE,chat,turnId,null,"追加备注","待确认","qa",List.of(),draft));
+      var pending = service.append(ALICE,chat,turnId,null,"追加备注","待确认","qa",refs,draft);
+      var reader = new AgentConversations(reopened, clock(CHANGED));
+      assertEquals(draft, reader.get(ALICE,chat).turns().getFirst().actionDraft());
+      assertEquals(pending, reader.append(ALICE,chat,turnId,null,"追加备注","待确认","qa",refs,draft));
+      assertThrows(IllegalStateException.class, () -> reader.append(ALICE,chat,turnId,null,"追加备注","待确认","qa",refs));
+      assertThrows(AgentConversations.Missing.class, () -> reader.get(BOB,chat));
+    });
+  }
+
+  @Test
   void persistsAcrossInstancesAndIsolatesEveryOperationByOwner() throws Exception {
     withDatabase(
         (store, reconnected) -> {

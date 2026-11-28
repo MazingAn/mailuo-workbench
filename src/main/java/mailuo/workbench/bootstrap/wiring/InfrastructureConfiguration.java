@@ -129,14 +129,20 @@ public class InfrastructureConfiguration {
         audit, identity, directory, relational, fields, tasks, writer, references);
   }
 
-  @Bean
+  @Bean(destroyMethod = "close")
   RelationalDatabase relationalDatabase(
       @Value("${mailuo.sql.url}") String url,
       @Value("${mailuo.sql.username}") String username,
-      @Value("${mailuo.sql.password}") String password) {
-    var database = new RelationalDatabase(url, username, password);
-    database.migrate();
-    return database;
+      @Value("${mailuo.sql.password}") String password,
+      @Value("${mailuo.sql.pool-size:10}") int maxConnections) {
+    var database = new RelationalDatabase(url, username, password, maxConnections);
+    try {
+      database.migrate();
+      return database;
+    } catch (RuntimeException | Error failure) {
+      database.close();
+      throw failure;
+    }
   }
 
   @Bean

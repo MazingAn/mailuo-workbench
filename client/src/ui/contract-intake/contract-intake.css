@@ -39,11 +39,6 @@
 .intake-footer-actions, .intake-history-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3); }
 .intake-footer .el-alert { margin-bottom: var(--space-2); }
 .intake-state { display: grid; gap: var(--space-3); justify-items: start; }
-.intake-history { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); border: 0; padding: 0; border-radius: 0; }
-.intake-ledger-link { max-width: 100%; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: var(--brand); cursor: pointer; }
-.intake-ledger-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-.intake-ledger-title:hover { text-decoration: underline; }
-.intake-ledger-link:hover .el-tag { border-color: var(--el-color-primary-light-5); }
 @media (max-width: 900px) {
   .intake-basics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

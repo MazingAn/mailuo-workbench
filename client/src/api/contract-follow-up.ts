@@ -17,6 +17,7 @@ export interface FollowUpNode {
   dueRule: string | null
   agreedOn?: string | null
   expectedOn?: string | null
+  prerequisiteNodeId?: string | null
   deadlineChange?: {
     originalOn: string | null
     recalculatedOn: string
@@ -40,11 +41,8 @@ export interface FollowUpPlan {
   } | null
 }
 
-export interface WorkTask {
-  id: string
-  title: string
-  createdAt: string
-}
+import type { WorkTask } from './work-tasks'
+export type { WorkTask } from './work-tasks'
 export interface FollowUpActualAction { type: 'record_actual'; nodeId: string; label: string; date: string | null; evidence: string }
 export interface FollowUpMessage { question: string; answer: string; recordedAt: string | null; references?:ResourceRef[]; actions?: FollowUpActualAction[] | null }
 

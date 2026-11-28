@@ -11,6 +11,11 @@ import mailuo.workbench.business.crm.api.CustomerContracts;
 import mailuo.workbench.business.contracts.api.ContractPermissions;
 import mailuo.workbench.business.contracts.api.ContractReviews;
 import mailuo.workbench.business.contracts.application.ContractManagement;
+import mailuo.workbench.business.contracts.application.LatestSignedContracts;
+import mailuo.workbench.business.contracts.application.CustomerSignedContracts;
+import mailuo.workbench.business.crm.api.CustomerIdentityQuery;
+import mailuo.workbench.business.contracts.port.out.SignedContractRegister;
+import mailuo.workbench.platform.identity.api.SharedBusinessReader;
 import mailuo.workbench.business.contracts.adapter.out.document.ContractScanOcr;
 import mailuo.workbench.business.contracts.application.ContractIntakeService;
 import mailuo.workbench.business.contracts.application.ContractFulfillment;
@@ -45,6 +50,16 @@ public class CustomerRelationshipConfiguration {
   @Bean ContractManagement contractManagement(ContractMaterials materials, CustomerDirectory customers,
       CrmPositionAccess positions, ResourceAccess access, ContentLabelPolicy labels, OriginalFiles originals, ContractReviews reviews) {
     return new ContractManagement(materials, customers, positions, access, labels, originals, reviews);
+  }
+  @Bean LatestSignedContracts latestSignedContracts(SignedContractRegister register, ContractManagement management, SharedBusinessReader employees) {
+    return new LatestSignedContracts(register, management, employees);
+  }
+  @Bean mailuo.workbench.business.contracts.application.ContractAmountRegister contractAmountRegister(
+      SignedContractRegister register, ContractManagement management, SharedBusinessReader employees) {
+    return new mailuo.workbench.business.contracts.application.ContractAmountRegister(register, management, employees);
+  }
+  @Bean CustomerSignedContracts customerSignedContracts(CustomerIdentityQuery customers, LatestSignedContracts contracts, SharedBusinessReader employees) {
+    return new CustomerSignedContracts(customers, contracts, employees);
   }
   @Bean ContractIntakeService contractIntake(ContractManagement contracts, ContractRegister register, OriginalFiles originals, Clock clock,
       @Value("${mailuo.contract.ocr.python:${MAILUO_CONTRACT_OCR_PYTHON:}}") String python,

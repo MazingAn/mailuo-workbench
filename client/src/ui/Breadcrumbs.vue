@@ -6,8 +6,14 @@ import { ChevronRight } from 'lucide-vue-next'
 import { ElBreadcrumb, ElBreadcrumbItem, ElIcon } from 'element-plus'
 
 const route = useRoute()
+const chatLabel = computed(() => {
+  if (route.query.manage === '1') return '会话管理'
+  if (route.query.stage) return '阶段对话'
+  if (route.query.project) return '项目对话'
+  return '普通对话'
+})
 const crumbs = computed(() => route.matched.flatMap(record => record.meta.label
-  ? [{ label: record.meta.label, icon: record.meta.icon ?? Setting, to: record.meta.breadcrumbLink }] : []))
+  ? [{ label: record.name === 'general-chat' ? chatLabel.value : record.meta.label, icon: record.meta.icon ?? Setting, to: record.meta.breadcrumbLink }] : []))
 </script>
 
 <template>

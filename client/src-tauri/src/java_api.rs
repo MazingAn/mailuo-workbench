@@ -33,6 +33,7 @@ impl ApiError {
 
 #[derive(Deserialize)]
 struct Problem {
+    code: Option<String>,
     message: Option<String>,
 }
 
@@ -47,6 +48,12 @@ pub struct JavaApi {
     client: Client,
     upload_client: Client,
     session: Mutex<Session>,
+}
+
+fn public_intent_error(code: Option<&str>) -> bool {
+    matches!(code, Some("INTENT_DAILY_QUOTA" | "INTENT_NOT_AUTHORIZED" | "INTENT_NO_DEFAULT"
+        | "INTENT_TIMEOUT" | "INTENT_INTERRUPTED" | "INTENT_UNAVAILABLE"
+        | "INTENT_INVALID_PLAN" | "INTENT_INVALID_CONTEXT"))
 }
 
 impl JavaApi {
@@ -113,11 +120,12 @@ impl JavaApi {
             .get("x-request-id")
             .and_then(|header| header.to_str().ok())
             .map(str::to_owned);
-        let message = if (400..500).contains(&status) {
+        let message = if (400..500).contains(&status) || status == 503 {
             response
                 .json::<Problem>()
                 .await
                 .ok()
+                .filter(|problem| status != 503 || public_intent_error(problem.code.as_deref()))
                 .and_then(|problem| problem.message)
                 .filter(|message| !message.trim().is_empty())
         } else {
@@ -319,6 +327,11 @@ impl JavaApi {
         self.authenticated(self.client.delete(self.endpoint(path)).query(query)).await
     }
 
+    pub(crate) async fn get_by_id(&self, path: &str, id: &str) -> Result<Response, ApiError> {
+        let url = self.endpoint_with_segment(path, id)?;
+        self.authenticated(self.client.get(url)).await
+    }
+
     pub(crate) async fn get(&self, path: &str) -> Result<Response, ApiError> {
         self.authenticated(self.client.get(self.endpoint(path)))
             .await
@@ -403,6 +416,14 @@ impl JavaApi {
 
 #[cfg(test)]
 mod transport_tests {
+    #[test]
+    fn quota_and_timeout_explain_distinct_failures_without_exposing_upstream_messages() {
+        assert!(super::public_intent_error(Some("INTENT_DAILY_QUOTA")));
+        assert!(super::public_intent_error(Some("INTENT_TIMEOUT")));
+        assert!(!super::public_intent_error(Some("INTENT_PROVIDER_INTERNAL")));
+        assert!(!super::public_intent_error(None));
+    }
+
     use super::*;
     #[test]
     fn streaming_request_accepts_ndjson_while_regular_requests_keep_json(){

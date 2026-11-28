@@ -5,6 +5,7 @@ import java.util.List;
 public final class ContractFollowUp {
   private ContractFollowUp() {}
   public enum Kind { DELIVERY, PAYMENT, STATUS, CLOSURE }
+  public record TaskSummary(String taskId, String contractTitle, String nodeLabel, String plannedOn) {}
   public enum State { UPCOMING, DUE, OVERDUE, DATE_NEEDED, RECORDED, LATE, EVIDENCE_NEEDED, CLOSED, STOPPED }
   public record DeadlineChange(String originalOn, String recalculatedOn, String acceptanceOn,
                                String acceptanceEvidence, String clauseSource) {
@@ -14,11 +15,11 @@ public final class ContractFollowUp {
   }
   public record Node(String id, Kind kind, String label, String plannedOn, String actualOn, String source,
                      String actualSource, State state, String taskId, String assigneeStatus, boolean canEditActual,
-                     String dueRule, String agreedOn, String expectedOn, DeadlineChange deadlineChange) {
+                     String dueRule, String agreedOn, String expectedOn, DeadlineChange deadlineChange, String prerequisiteNodeId) {
     public Node(String id, Kind kind, String label, String plannedOn, String actualOn, String source,
         String actualSource, State state, String taskId, String assigneeStatus, boolean canEditActual, String dueRule) {
       this(id, kind, label, plannedOn, actualOn, source, actualSource, state, taskId, assigneeStatus, canEditActual,
-          dueRule, plannedOn, null, null);
+          dueRule, plannedOn, null, null, null);
     }
   }
   /** 已经由合同用例按岗位、标签及发布版本裁剪的本轮资料。 */

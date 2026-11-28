@@ -15,7 +15,7 @@ import mailuo.workbench.platform.task.port.out.WorkTaskStore;
 public final class TaskWorkbench {
   public record Department(String id, String displayName, boolean canManage, boolean canCreateOwn) {}
   public record Item(String id, String title, String organizationId, String ownerId, String ownerName, String sopId,
-                     long version, boolean canEdit) {}
+                     long version, java.time.Instant dueAt, boolean canEdit) {}
   public record Page(List<Department> organizations, List<DirectoryAdminStore.Assignee> people,
                      List<Item> tasks, boolean hasMore) {}
 
@@ -55,7 +55,7 @@ public final class TaskWorkbench {
     var items = records.stream().limit(PAGE_SIZE)
         .map(t -> new Item(t.id(), t.title(), t.organizationId(), t.ownerId(),
             names.computeIfAbsent(t.ownerId(), id -> directory.findPerson(id).map(p -> p.displayName()).orElse(id)),
-            t.sopId(), t.version(),
+            t.sopId(), t.version(), t.dueAt(),
             t.status() == WorkTask.Status.IN_PROGRESS && (me.equals(t.ownerId()) || tasks.canManage(actor, t.organizationId(), t.ownerId()))))
         .toList();
     return new Page(List.copyOf(departments), people, items, records.size() > PAGE_SIZE);

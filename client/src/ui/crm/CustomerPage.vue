@@ -12,6 +12,7 @@ import { errorMessage } from '../../api/workstation'
 import { crmContext, findCustomers, readCustomer, refreshCrmContext } from '../../application/crm'
 import { adminTableTooltip } from '../admin-theme'
 import './customer-page.css'
+import '../primitives/business-records.css'
 import CustomerEditor from './CustomerEditor.vue'
 import CustomerMaintenanceDialog from './CustomerMaintenanceDialog.vue'
 import CustomerImportDialog from './CustomerImportDialog.vue'
@@ -53,6 +54,11 @@ onBeforeRouteLeave(mayCloseDetail)
 const detail = shallowRef<CustomerCard>()
 const detailError = ref('')
 const detailLoading = ref(false)
+const relationshipSection = ref<HTMLElement>()
+watch(relationshipSection, section => {
+  if (section && route.query.section === 'relationships' && route.query.company === detail.value?.id)
+    section.scrollIntoView({block:'start'})
+}, {flush:'post'})
 let detailRequest = 0
 const linkedPeople = shallowRef<CustomerPage>()
 const linkedPage = ref(1)
@@ -231,44 +237,44 @@ async function saved(card: CustomerCard) {
             </ElSelect>
           </div>
           <ElAlert v-if="error" class="admin-load-error" type="error" :title="error" :closable="false" show-icon />
-          <div class="table-frame admin-table-frame">
-            <ElTable v-loading="loading || loadingContext" class="admin-table" :data="page?.items ?? []" row-key="id"
+          <div class="table-frame admin-table-frame business-record-viewport">
+            <ElTable v-loading="loading || loadingContext" class="admin-table business-record-table" :data="page?.items ?? []" row-key="id"
               height="100%" table-layout="fixed" tooltip-effect="light" :tooltip-options="adminTableTooltip"
               :empty-text="!loadingContext && !readable.length ? '当前账号没有客户资料读取范围' : (search || department ? '未找到匹配的客户' : '暂无' + typeName + '客户')">
-              <ElTableColumn :label="isPerson ? '姓名' : '单位名称'" min-width="135" show-overflow-tooltip>
+              <ElTableColumn :label="isPerson ? '姓名' : '单位名称'" class-name="record-title" min-width="135" show-overflow-tooltip>
                 <template #default="{ row }">
                   <span class="crm-customer-name">
                     <ElIcon aria-hidden="true"><component :is="typeIcon" /></ElIcon><span>{{ row.name }}</span>
                   </span>
                 </template>
               </ElTableColumn>
-              <ElTableColumn label="客户编号" prop="customerNumber" width="106" show-overflow-tooltip />
-              <ElTableColumn v-if="isPerson" key="company" label="归口单位" min-width="145" show-overflow-tooltip>
+              <ElTableColumn label="客户编号" prop="customerNumber" class-name="record-field crm-number-cell" width="106" show-overflow-tooltip />
+              <ElTableColumn v-if="isPerson" key="company" label="归口单位" class-name="record-field crm-company-cell" min-width="145" show-overflow-tooltip>
                 <template #default="{ row }">
                   <ElButton v-if="companyName(row.companyId)" class="admin-row-action" type="primary" link
                     @click="openDetail(row.companyId)">{{ companyName(row.companyId) }}</ElButton>
                   <span v-else class="crm-muted">{{ row.companyId ? '已关联' : '未关联' }}</span>
                 </template>
               </ElTableColumn>
-              <ElTableColumn v-else key="nature" label="单位性质" min-width="122" show-overflow-tooltip>
+              <ElTableColumn v-else key="nature" label="单位性质" class-name="record-field crm-nature-cell" min-width="122" show-overflow-tooltip>
                 <template #default="{ row }">{{ natureName(row.categoryId) }}</template>
               </ElTableColumn>
-              <ElTableColumn v-if="!isPerson" key="rating" label="星级" width="84" align="center">
+              <ElTableColumn v-if="!isPerson" key="rating" label="星级" class-name="record-field crm-rating-cell" width="84" align="center">
                 <template #default="{ row }">
                   <span v-if="row.rating?.stars" class="crm-rating-label"><ElIcon aria-hidden="true"><StarFilled /></ElIcon>{{ row.rating.stars }} 星</span>
                   <span v-else class="crm-muted">未分级</span>
                 </template>
               </ElTableColumn>
-              <ElTableColumn label="联系电话" min-width="125" show-overflow-tooltip>
+              <ElTableColumn label="联系电话" class-name="record-field crm-phone-cell" min-width="125" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.phone || '—' }}</template>
               </ElTableColumn>
-              <ElTableColumn label="负责部门" min-width="115" show-overflow-tooltip>
+              <ElTableColumn label="负责部门" class-name="record-field crm-org-cell" min-width="115" show-overflow-tooltip>
                 <template #default="{ row }">{{ departmentName(row.organizationId) }}</template>
               </ElTableColumn>
-              <ElTableColumn label="状态" width="76" align="center">
+              <ElTableColumn label="状态" class-name="crm-status-cell" width="76" align="center">
                 <template #default="{ row }"><ElTag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">{{ row.enabled ? '启用' : '停用' }}</ElTag></template>
               </ElTableColumn>
-              <ElTableColumn label="操作" :width="isPerson ? 219 : 134" align="right" fixed="right">
+              <ElTableColumn label="操作" class-name="record-actions" :width="isPerson ? 219 : 134" align="right" fixed="right">
                 <template #default="{ row }">
                   <ElButton class="admin-row-action" type="primary" link :icon="View" @click="row.type === 'PERSON' ? openPerson(row.id) : openDetail(row.id)">详情</ElButton>
                   <ElButton v-if="canEdit(row.organizationId)" class="admin-row-action" type="primary" link :icon="EditPen" @click="editListedCustomer(row.id)">编辑</ElButton>
@@ -326,7 +332,7 @@ async function saved(card: CustomerCard) {
           <ElDescriptionsItem label="邮箱">{{ detail.email || '—' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="备注"><span class="crm-notes">{{ detail.notes || '—' }}</span></ElDescriptionsItem>
         </ElDescriptions>
-        <CustomerRelationshipsPanel ref="relationshipsEditor" :key="detail.id" :customer-id="detail.id" :can-maintain="canEdit(detail.organizationId,detail.type)" />
+        <div ref="relationshipSection"><CustomerRelationshipsPanel ref="relationshipsEditor" :key="detail.id" :customer-id="detail.id" :can-maintain="canEdit(detail.organizationId,detail.type)" /></div>
         <section aria-labelledby="linked-people-title">
           <div class="crm-detail-heading">
             <h3 id="linked-people-title">归口自然人</h3>
@@ -374,7 +380,8 @@ async function saved(card: CustomerCard) {
 .crm-rating-label { display: inline-flex; align-items: center; gap: var(--space-1); }
 .crm-rating-label .el-icon { color: var(--el-color-warning-dark-2); }
 .crm-pagination { align-items: center; justify-content: space-between; font-size: 13px; color: var(--el-text-color-secondary); }
-.crm-detail { display: grid; gap: 18px; min-width: 0; }
+.crm-detail { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; min-width: 0; }
+.crm-detail > section { min-width: 0; }
 .crm-detail-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px; }
 .crm-detail-heading h2 { margin: 0 0 7px; font-size: 18px; overflow-wrap: anywhere; }
 .crm-detail-heading h3 { margin: 0; font-size: 15px; }

@@ -24,10 +24,16 @@ public class InvoiceConfiguration {
   @Bean InvoiceSources invoiceSources(DirectoryRoster directory,CrmCustomers customers,ContractManagement contracts,Projects projects){return new InvoiceSources(){
     public List<Department> departments(){return directory.allOrganizations().stream().map(org->new Department(org.id(),org.displayName())).toList();}
     public Source resolve(Actor actor,String kind,String id){
+      return read(actor,kind,id,false);
+    }
+    public Source forConversation(Actor actor,String kind,String id) {
+      return read(actor,kind,id,true);
+    }
+    private Source read(Actor actor,String kind,String id,boolean readOnly) {
       try{return switch(kind){
         case "CUSTOMER"->{var customer=customers.requireReadable(actor,id);yield new Source(kind,id,customer.name(),customer.version(),customer.companyId(),List.of(),true);}
-        case "CONTRACT"->{var contract=contracts.item(actor,id);yield new Source(kind,id,contract.title(),contract.revision(),contract.customerId(),List.of(),true);}
-        case "PROJECT"->{var project=projects.view(actor,id).project();yield new Source(kind,id,project.information().name(),project.version(),project.information().customerId(),project.contracts().stream().map(link->link.contractId()).toList(),true);}
+        case "CONTRACT"->{var contract=readOnly?contracts.readOnlyItem(actor,id):contracts.item(actor,id);yield new Source(kind,id,contract.title(),contract.revision(),contract.customerId(),List.of(),true);}
+        case "PROJECT"->{var project=readOnly?projects.forConversation(actor,id):projects.view(actor,id).project();yield new Source(kind,id,project.information().name(),project.version(),project.information().customerId(),project.contracts().stream().map(link->link.contractId()).toList(),true);}
         default->throw new IllegalArgumentException("发票关联类型无效");
       };}catch(AccessDenied|CustomerDirectory.Missing|ContractManagement.Missing|ProjectReferences.Missing missing){throw new InvoiceSources.Unavailable();}
     }

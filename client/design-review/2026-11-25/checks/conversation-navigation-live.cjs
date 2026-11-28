@@ -6,7 +6,9 @@ const http = require("node:http");
 const {once} = require("node:events");
 const {randomBytes,randomUUID} = require("node:crypto");
 const {native,option} = require("./projects-live.cjs");
-const {withIsolatedWorkbench} = require("E:/mailuo-workbench/dev/verify-sop.cjs");
+const {withIsolatedWorkbench} = require("../../../../dev/verify-sop.cjs");
+const output = path.resolve(process.env.MAILUO_NAVIGATION_EVIDENCE || path.join(__dirname,".."));
+fs.mkdirSync(output,{recursive:true});
 const report={checks:[],screenshots:[],modelRequests:0};
 const pass=text=>{report.checks.push(text);console.log("通过 "+text);};
 const answer="登记后的合同对话可以继续";
@@ -18,7 +20,7 @@ const provider=http.createServer(async(req,res)=>{
     message:{role:"assistant",content:JSON.stringify({answer,section:null,changes:[]})},finish_reason:"stop"}],
     usage:{prompt_tokens:50,completion_tokens:30,total_tokens:80}}));
 });
-async function screenshot(page,name){await page.screenshot({path:path.join(__dirname,"..",name),scale:"css",animations:"disabled"});report.screenshots.push(name);}
+async function screenshot(page,name){await page.screenshot({path:path.join(output,name),scale:"css",animations:"disabled"});report.screenshots.push(name);}
 async function run(){
   provider.listen(0,"127.0.0.1");await once(provider,"listening");
   try {await withIsolatedWorkbench(async({request,login,admin,base,scratch,mongoFixture})=>{
@@ -60,10 +62,12 @@ async function run(){
     const general=await(await post("/agent/conversations",{title:"正常的普通对话"},token)).json();
     await post("/agent/conversations/"+general.id+"/turns",{id:randomUUID(),prompt:"测试普通消息",response:"## 普通对话记录\n\n继续交流",modelId:null},token);
     const history=()=>read("/agent/conversation-organization/history?state=ACTIVE",token);
+    const registeredHistory=async state=>(await read("/agent/conversation-organization/history?state="+state+"&query="+encodeURIComponent(contract.title),token)).items.filter(item=>item.subject.id===contract.id);
     assert.equal((await history()).total,53);
     assert.equal((await history()).items.some(i=>i.subject.id===draft.id||i.subject.id===registered.id),false);
     pass("新建和分类合同表单都不会自动混入对话历史，旧 JSON 无开始标记仍可读取");
     await native(base,scratch,async page=>{
+      report.environment={base};
       let stage="登录";
       const chatMode=()=>page.locator(".mw-mode").getByRole("link",{name:"对话",exact:true});
       const historyLink=()=>page.locator(".mw-chat-nav").getByRole("link",{name:"会话管理",exact:true});
@@ -74,6 +78,7 @@ async function run(){
       try {
         await page.locator("#username").fill(user.username);await page.locator("#password").fill(user.password);
         await page.getByRole("button",{name:"登录",exact:true}).click();await page.locator("#workspace-navigation").waitFor();
+        report.environment.pageUrl=page.url();
         stage="普通入口与历史";
         await chatMode().click();await page.getByRole("textbox",{name:"普通消息",exact:true}).waitFor();assert.match(page.url(),/#\/chat$/);
         stage="统一最近列表与分页搜索";
@@ -142,18 +147,22 @@ async function run(){
         await chatMode().click();await page.getByRole("textbox",{name:"普通消息",exact:true}).waitFor();assert.match(page.url(),/#\/chat$/);
         await screenshot(page,"conversation-general-entry.png");
         pass("合同对话中点击顶部对话返回普通新对话，不再跳入合同业务表单");
-        const metadataPath="/agent/conversation-organization/CONTRACT_DRAFT/"+contract.id;
+        const metadataPath="/agent/conversation-organization/CONTRACT_FOLLOW_UP/"+contract.id;
         const entry=await read(metadataPath,token);
         await post(metadataPath,{version:entry.version,category:"合同核对",projectId:null,state:"ACTIVE"},token,"PUT");
         function legacyMetadata(state){
-          return mongoFixture('const key='+JSON.stringify(JSON.stringify([user.username,"CONTRACT_DRAFT",contract.id]))+';const row=db.conversation_organization.findOne({_id:key});const data=JSON.parse(row.data);delete data.conversationStarted;data.state='+JSON.stringify(state)+';db.conversation_organization.updateOne({_id:key},{$set:{data:JSON.stringify(data)}});');
+          // Recreate a single legacy intake key from the real employee's current entry in the isolated fixture.
+          const key=kind=>JSON.stringify([user.username,kind,contract.id]);
+          const current=JSON.stringify(key("CONTRACT_FOLLOW_UP")),old=JSON.stringify(key("CONTRACT_DRAFT"));
+          const changed=JSON.parse(mongoFixture('const rows=db.conversation_organization;const row=rows.findOne({_id:'+current+'});const data=JSON.parse(row.data);delete data.conversationStarted;data.kind="CONTRACT_DRAFT";data.state='+JSON.stringify(state)+';row._id='+old+';row.data=JSON.stringify(data);delete row.includesDraft;rows.replaceOne({_id:row._id},row,{upsert:true});rows.deleteOne({_id:'+current+'});JSON.stringify(data)'));
+          assert.equal(changed.category,"合同核对");
         }
-        legacyMetadata("ACTIVE");assert.equal((await history()).items.some(i=>i.subject.id===contract.id),false);
+        legacyMetadata("ACTIVE");assert.equal((await registeredHistory("ACTIVE")).length,0);
         stage="同部门同事的合同对话";
         await page.locator(".mw-account").click();await page.getByText("退出登录",{exact:true}).click();await page.locator("#username").waitFor();
         await page.locator("#username").fill(colleague.username);await page.locator("#password").fill(colleague.password);
         await page.getByRole("button",{name:"登录",exact:true}).click();await page.locator("#workspace-navigation").waitFor();
-        await page.locator(".mw-business-nav").getByRole("link",{name:"合同台账",exact:true}).click();
+        await openLedger();
         await page.getByRole("row").filter({hasText:"已登记的服务合同"}).getByRole("button",{name:"打开合同对话",exact:true}).click();
         await page.waitForURL(/\/follow-up$/);await assertChatRoute();
         assert.equal(await page.getByText(answer,{exact:true}).count(),0);
@@ -169,14 +178,17 @@ async function run(){
         await page.getByRole("navigation",{name:"最近对话",exact:true}).getByRole("button",{name:"已登记的服务合同",exact:true}).waitFor();
         assert.equal((await read(metadataPath,token)).conversationStarted,true);
         assert.equal((await read(metadataPath,token)).category,"合同核对");
+        assert.deepEqual((await registeredHistory("ACTIVE")).map(item=>item.subject.kind),["CONTRACT_FOLLOW_UP"]);
         legacyMetadata("DELETED");
         const recovery=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke("conversation_organization_request",{request:{operation:"recover-local"}}));
         assert.equal(recovery.recovered,0);assert.equal((await read(metadataPath,token)).state,"DELETED");
+        assert.equal((await registeredHistory("ACTIVE")).length,0);
+        assert.deepEqual((await registeredHistory("DELETED")).map(item=>[item.subject.kind,item.organization.category]),[["CONTRACT_FOLLOW_UP","合同核对"]]);
         pass("实际本地 DSH 旧会话自动补回最近索引，保留分类，同一记录不重复，已删除记录不被恢复");
       }catch(error){await screenshot(page,"conversation-navigation-failure.png").catch(()=>{});throw Error(stage+" | "+error.message+" | "+(await page.locator("body").innerText()).slice(-1400));}
     });
-  });report.status="passed";
-  fs.writeFileSync(path.join(__dirname,"conversation-navigation-live-result.json"),JSON.stringify(report,null,2)+"\n");
+  },{javaEnv:{MAILUO_SPEECH_COMMAND:"[]",MAILUO_SPEECH_TTS_COMMAND:"[]",MAILUO_SPEECH_PROOFREAD_COMMAND:"[]"}});report.status="passed";
+  fs.writeFileSync(path.join(process.env.MAILUO_NAVIGATION_EVIDENCE ? output : __dirname,"conversation-navigation-live-result.json"),JSON.stringify(report,null,2)+"\n");
   }finally{provider.closeAllConnections();await new Promise(resolve=>provider.close(resolve));}
 }
 run().catch(error=>{console.error(error.message);process.exitCode=1;});

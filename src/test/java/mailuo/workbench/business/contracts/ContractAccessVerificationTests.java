@@ -66,6 +66,9 @@ class ContractAccessVerificationTests {
     labels.put("reviewer", Set.of(ContentLabel.FINANCE, ContentLabel.TECHNICAL));
     assertEquals(VerificationStatus.UNAVAILABLE, contracts.verifyAccess(reviewer, "contract", Operation.OPEN_ORIGINAL).status());
     assertTrue(contracts.verificationTargets(reviewer, 0, 1).isEmpty());
+    assertTrue(contracts.exactNames(reviewer, List.of(state("author",true).record().title()), 8).isEmpty());
+    assertThrows(ContractManagement.Missing.class, () -> contracts.resourceFacts(reviewer, "contract"));
+    assertThrows(ContractManagement.Missing.class, () -> contracts.readOnlyItem(reviewer, "contract"));
   }
 
   @Test void submissionVerificationChecksOwnerMaintenanceRightsAndMaterials() {
@@ -112,6 +115,9 @@ class ContractAccessVerificationTests {
     public Optional<State> state(String id) { return row.record().id().equals(id) ? Optional.of(row) : Optional.empty(); }
     public Optional<SubmittedVersion> submittedVersion(String id, long revision) { return Optional.empty(); }
     public List<State> forCustomer(String customerId) { return List.of(row); }
+    public java.util.stream.Stream<State> named(List<String> terms) {
+      return terms.contains(row.record().title()) || terms.contains(row.record().number()) ? java.util.stream.Stream.of(row) : java.util.stream.Stream.empty();
+    }
     public Set<String> organizations() { return Set.of(row.organizationId()); }
     public List<State> after(String cursor, int limit, Set<String> orgs, boolean legacy, boolean reviewOnly,
         mailuo.workbench.business.contracts.api.ContractLifecycle.Status fulfillmentStatus) {

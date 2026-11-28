@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 
 @RestController
 public final class ModelController {
+  private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ModelController.class);
   private final ModelGateway gateway;
   private final SessionAuthenticator identity;
 
@@ -108,6 +109,7 @@ public final class ModelController {
   }
   private ResponseEntity<?> stream(HttpServletRequest request,JsonNode input){
     var owner=actor(request);var token=BearerSessionToken.from(request.getHeader("Authorization"));
+    Object requestId = request.getAttribute("mailuo.contentStreamId");
     var emitter=new org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter(125_000L);
     var json=tools.jackson.databind.json.JsonMapper.builder().build();
     java.util.function.Consumer<String> send=value->{try{emitter.send(value,MediaType.TEXT_EVENT_STREAM);}catch(java.io.IOException failure){throw new IllegalStateException("对话流连接中断",failure);}};
@@ -117,7 +119,13 @@ public final class ModelController {
           if(!owner.employeeId().equals(identity.currentActor(token).employeeId()))throw new mailuo.workbench.platform.identity.api.InvalidSessionException();
           send.accept("data: "+json.writeValueAsString(frame)+"\n\n");
         });send.accept("data: [DONE]\n\n");
-      }catch(RuntimeException failure){try{send.accept("data: "+json.writeValueAsString(Map.of("error",Map.of("message","回复生成未完成，已收到的内容仅供参考，请重试")))+"\n\n");}catch(RuntimeException ignored){}}
+      } catch (RuntimeException failure) {
+        Throwable root = failure;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        LOG.warn("Model stream interrupted request={} failure={} cause={} sqlState={}", requestId,
+            failure.getClass().getSimpleName(), root.getClass().getSimpleName(),
+            root instanceof java.sql.SQLException sql ? sql.getSQLState() : null);
+        try{send.accept("data: "+json.writeValueAsString(Map.of("error",Map.of("message","回复生成未完成，已收到的内容仅供参考，请重试")))+"\n\n");}catch(RuntimeException ignored){}}
       finally{emitter.complete();}
     });
     emitter.onTimeout(task::interrupt);emitter.onError(ignored->task.interrupt());task.start();

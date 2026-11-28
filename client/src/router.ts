@@ -35,7 +35,7 @@ export const router = createRouter({
   routes: [
     { path: '/', redirect: { name: 'people' } },
     { path: '/login', name: 'login', component: () => import('./ui/LoginPage.vue') },
-    { path: '/restricted', name: 'restricted', component: () => import('./ui/RestrictedPage.vue') },
+    { path: '/restricted', name: 'restricted', meta: { label: '访问受限', icon: Lock }, component: () => import('./ui/RestrictedPage.vue') },
     { path: '/chat/:id?', name: 'general-chat', meta: { label: '普通对话', icon: ChatDotRound }, component: () => import('./ui/GeneralChatPage.vue') },
     { path: '/chat/contracts/:draftId?', name: 'contract-conversation', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractIntakePage.vue') },
     { path: '/chat/contracts/:contractId/follow-up', name: 'contract-follow-up-chat', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractFollowUpPage.vue') },
@@ -46,6 +46,9 @@ export const router = createRouter({
     {path:'/invoices',name:'invoices',meta:{label:'发票与财务资料',access:'invoices'},component:()=>import('./ui/invoices/InvoicePage.vue')},
     {path:'/invoices/:id',name:'invoice-detail',meta:{label:'发票详情',access:'invoices'},component:()=>import('./ui/invoices/InvoicePage.vue')},
     { path: '/tasks/mine', name: 'my-tasks', meta: { label: '我的待办', icon: List }, component: () => import('./ui/MyTaskPage.vue') },
+    { path: '/workplace-directory', name: 'workplace-directory', meta: { label: '工作通讯录', icon: Postcard },
+      component: () => import('./ui/WorkplaceDirectoryPage.vue') },
+    { path: '/tasks/mine/:taskId', name: 'my-task-detail', props: true, meta: { label: '待办详情', icon: List }, component: () => import('./ui/MyTaskPage.vue') },
     { path: '/access', name: 'access', meta: { label: '权限配置', icon: Lock, access: 'permissions' },
       component: () => import('./ui/access/AccessPage.vue') },
     { path: '/contracts/intake', name: 'contract-intake', meta: { label: '合同管理', icon: Document, access: 'contract-intake' },
@@ -67,6 +70,8 @@ export const router = createRouter({
           component: () => import('./ui/crm/CustomerPersonPage.vue') },
         { path: 'people/:personId', name: 'crm-person', props: true, meta: { label: '自然人客户', icon: User },
           component: () => import('./ui/crm/CustomerPersonPage.vue') },
+        { path: ':personId/interviews/:interviewId', name: 'crm-interview-detail', props: true, meta: { label: '访谈记录', icon: Document },
+          component: () => import('./ui/crm/CustomerInterviewPage.vue') },
         { path: ':personId/feedback/:entryId?', redirect: to => ({
           name: 'crm-person', params: { personId: to.params.personId }, query: { section: 'attributes' },
         }) },

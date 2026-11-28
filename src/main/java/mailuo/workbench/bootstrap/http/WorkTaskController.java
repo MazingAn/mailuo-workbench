@@ -44,6 +44,11 @@ public final class WorkTaskController {
     return tasks.forPerson(actor, actor.employeeId());
   }
 
+  @GetMapping("/api/v1/tasks/{id}")
+  public WorkTask detail(HttpServletRequest request, @PathVariable String id) {
+    return writer.call(() -> tasks.read(actor(request), id));
+  }
+
   public record Person(String personId) {}
 
   @GetMapping("/api/v1/tasks/workbench")
@@ -103,5 +108,30 @@ public final class WorkTaskController {
     var result = new AtomicReference<WorkTask>();
     writer.run(() -> result.set(tasks.complete(actor(r), body.id(), body.version())));
     return result.get();
+  }
+
+  @PostMapping("/api/v1/tasks/expire")
+  public WorkTask expire(HttpServletRequest r, @RequestBody Change body) {
+    return writer.call(() -> tasks.expire(actor(r), body.id(), body.version()));
+  }
+
+  @PostMapping("/api/v1/tasks/archive")
+  public WorkTask archive(HttpServletRequest r, @RequestBody Change body) {
+    return writer.call(() -> tasks.archive(actor(r), body.id(), body.version()));
+  }
+
+  @PostMapping("/api/v1/tasks/delete")
+  public WorkTask delete(HttpServletRequest r, @RequestBody Change body) {
+    return writer.call(() -> tasks.delete(actor(r), body.id(), body.version()));
+  }
+
+  @PostMapping("/api/v1/tasks/restore")
+  public WorkTask restore(HttpServletRequest r, @RequestBody Change body) {
+    return writer.call(() -> tasks.restore(actor(r), body.id(), body.version()));
+  }
+
+  @PostMapping("/api/v1/tasks/reopen")
+  public WorkTask reopen(HttpServletRequest r, @RequestBody Change body) {
+    return writer.call(() -> tasks.reopen(actor(r), body.id(), body.version()));
   }
 }

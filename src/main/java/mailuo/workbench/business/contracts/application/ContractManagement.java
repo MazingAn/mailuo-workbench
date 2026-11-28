@@ -153,6 +153,74 @@ public final class ContractManagement implements CustomerContracts {
   }
   public Item item(Actor actor,String id) { return view(actor,get(id)).item(); }
 
+  private View readOnly(Actor actor, String id) {
+    return readOnly(actor, get(id));
+  }
+
+  private View readOnly(Actor actor, State state) {
+    return readOnly(actor, state, new HashMap<>());
+  }
+
+  private View readOnly(Actor actor, State state, Map<String,Rights> scopes) {
+    try { return view(actor, state, scopes, false); }
+    catch (PendingApprovalLink pending) { throw new Missing(); }
+  }
+
+  public Item readOnlyItem(Actor actor, String id) { return readOnly(actor, id).item(); }
+
+  public record SigningCustomer(String id, String name) {}
+  public java.util.Optional<SigningCustomer> signingCustomer(Actor actor, String contractId) {
+    var id = readOnlyItem(actor, contractId).customerId();
+    if (id == null || id.isBlank()) return java.util.Optional.empty();
+    try {
+      var customer = customers.requireReadable(actor, id);
+      return java.util.Optional.of(new SigningCustomer(customer.id(), customer.name()));
+    } catch (CustomerDirectory.Missing | AccessDenied unavailable) { return java.util.Optional.empty(); }
+  }
+
+  Item readOnlyItem(Actor actor, State registered) { return readOnly(actor, registered).item(); }
+
+  record ReadPrice(String amount, String currency, boolean draft, long revision, String signedOn) {}
+  ReadPrice readOnlyPrice(Actor actor, State registered) {
+    return readOnlyPrice(readOnly(actor, registered));
+  }
+  java.util.function.Function<State, ReadPrice> priceReader(Actor actor) {
+    var scopes = new HashMap<String,Rights>();
+    return state -> readOnlyPrice(readOnly(actor, state, scopes));
+  }
+  private ReadPrice readOnlyPrice(View view) {
+    if (!view.item().canViewDraft() && !view.item().canFinance()) throw new AccessDenied();
+    var material = view.item().canViewDraft() ? view.state().draft() : view.released();
+    return new ReadPrice(material.amount(), material.currency(), view.item().canViewDraft() && !"APPROVED".equals(view.item().status()),
+        material.revision(), material.signedOn());
+  }
+
+  public record ResourceFacts(Item item, mailuo.workbench.business.contracts.api.ContractIntake.Details intake,
+                              Finance finance, Technical technical) {}
+
+  public ResourceFacts resourceFacts(Actor actor, String id) {
+    var current = readOnly(actor, id);
+    var item = current.item();
+    var intake = item.canViewDraft() ? current.state().draft().intake() : null;
+    return new ResourceFacts(item, intake, item.canFinance() ? finance(current, id) : null,
+        item.canTechnical() ? technical(current, id) : null);
+  }
+
+  public List<Item> exactNames(Actor actor, List<String> terms, int limit) {
+    if (terms.isEmpty() || terms.size() > 512 || limit < 1 || limit > 51) throw new IllegalArgumentException("合同名称查询无效");
+    var result = new ArrayList<Item>();
+    var scopes = new HashMap<String, Rights>();
+    try (var matches = materials.named(terms)) {
+      var rows = matches.iterator();
+      while (result.size() < limit && rows.hasNext()) {
+        var state = rows.next();
+        try { result.add(view(actor, state, scopes, false).item()); }
+        catch (AccessDenied | Missing | PendingApprovalLink unavailable) { /* Invisible to this reader. */ }
+      }
+    }
+    return List.copyOf(result);
+  }
+
   private boolean underReview(State state) {
     if (state.submittedBy() == null) return false;
     if (state.approvalId() == null) return true;
@@ -241,14 +309,20 @@ public final class ContractManagement implements CustomerContracts {
   }
 
   @Override public List<Node> forCustomer(Actor actor, String customerId, boolean includeRegisterTitles) {
+    return forCustomer(actor,customerId,includeRegisterTitles,true);
+  }
+  @Override public List<Node> forConversation(Actor actor, String customerId) {
+    return forCustomer(actor,customerId,false,false);
+  }
+  private List<Node> forCustomer(Actor actor, String customerId, boolean includeRegisterTitles, boolean recoverApproval) {
     if (includeRegisterTitles) customers.requireReadable(actor, customerId);
     var result = new ArrayList<Node>();
     var scopes = new HashMap<String,Rights>();
     for (var state : materials.forCustomer(customerId)) {
       Item visible;
       try {
-        visible = view(actor, state, scopes).item();
-      } catch (Missing hidden) {
+        visible = view(actor, state, scopes, recoverApproval).item();
+      } catch (Missing | PendingApprovalLink hidden) {
         if (!includeRegisterTitles) continue;
         visible = null;
       }
@@ -344,6 +418,19 @@ public final class ContractManagement implements CustomerContracts {
     return new Draft(current.item(), material.amount(), material.currency(), material.amountSource(), material.technicalExcerpt(),
         material.technicalSource(), material.filename(), current.state().submittedBy(),
         current.review() == null ? null : current.review().reason(), material.intake());
+  }
+  /** Same visible version and field grants as the draft, finance, technical and original readers. */
+  public Draft readableMaterial(Actor actor, String id) {
+    var current = view(actor, get(id));
+    var item = current.item();
+    boolean internal = item.canViewDraft();
+    var material = internal ? current.state().draft() : current.released();
+    boolean money = internal || item.canFinance();
+    boolean technical = internal || item.canTechnical();
+    return new Draft(item, money ? material.amount() : null, money ? material.currency() : null,
+        money ? material.amountSource() : null, technical ? material.technicalExcerpt() : null,
+        technical ? material.technicalSource() : null, item.canOpenOriginal() ? material.filename() : null,
+        null, null, internal ? material.intake() : null);
   }
   public Draft save(Actor actor, String id, Fields fields) {
     var current = editable(actor,id,fields.revision());
@@ -472,13 +559,17 @@ public final class ContractManagement implements CustomerContracts {
         rights(actor,org).deletesRegister() && review.status() != Approvals.Status.PENDING);
   }
   public Finance finance(Actor actor, String id) {
-    var current = view(actor,get(id));
+    return finance(view(actor,get(id)),id);
+  }
+  private Finance finance(View current, String id) {
     if (!current.item().canFinance()) throw new AccessDenied();
     var material = current.released();
     return new Finance(id,material.revision(),material.amount(),material.currency(),material.amountSource());
   }
   public Technical technical(Actor actor, String id) {
-    var current = view(actor,get(id));
+    return technical(view(actor,get(id)),id);
+  }
+  private Technical technical(View current, String id) {
     if (!current.item().canTechnical()) throw new AccessDenied();
     var material = current.released();
     return new Technical(id,material.revision(),material.technicalExcerpt(),material.technicalSource());

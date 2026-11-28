@@ -60,10 +60,9 @@ class InfrastructureDatabaseTests {
     try (var connection = DriverManager.getConnection(url, user, password);
         var setup = connection.createStatement()) {
       setup.execute("create schema " + schema);
-      try (var mongo = MongoClients.create(System.getenv("MAILUO_DIRECTORY_TEST_MONGO"))) {
-        var db =
-            new RelationalDatabase(
-                url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema, user, password);
+      try (var mongo = MongoClients.create(System.getenv("MAILUO_DIRECTORY_TEST_MONGO"));
+          var db = new RelationalDatabase(
+              url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema, user, password)) {
         db.migrate();
         var directory = new MongoDirectory(mongo.getDatabase(database));
         directory.ensureOrganization("a", "运营", null);

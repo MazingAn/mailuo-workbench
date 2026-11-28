@@ -43,6 +43,18 @@ class ContractFollowUpTests {
   private static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
 
   @Test
+  void shortcutRequiresOneMilestoneAndASupportedRelativeRule() {
+    var first = new Clause("一期验收", "2026-11-01", "第一条");
+    var second = new Clause("二期验收", "2026-11-10", "第二条");
+    var payment = new Clause("验收款", "验收合格后15天内", "第三条");
+    assertEquals(first, ContractTimeline.uniquePrerequisite(payment, List.of(first), null));
+    assertNull(ContractTimeline.uniquePrerequisite(payment, List.of(first, second), null));
+    assertNull(ContractTimeline.uniquePrerequisite(payment, List.of(), null));
+    assertNull(ContractTimeline.uniquePrerequisite(new Clause("验收款", "验收后15个工作日", "第四条"), List.of(first), null));
+    assertNull(ContractTimeline.uniquePrerequisite(new Clause("尾款", "2027-01-15", "第五条"), List.of(first), null));
+  }
+
+  @Test
   void capturesPartyNamesWithSameLineAndSignatureBlock() {
     var text = """
         [第1页] 甲方（采购单位）：示例研究院；乙方：供应商
@@ -89,6 +101,64 @@ class ContractFollowUpTests {
     run(store, tasks, "2026-12-08");
     assertEquals(1, tasks.open.size());
     assertEquals("补齐合同履约凭证", tasks.title);
+  }
+
+  @Test
+  void aDismissedReminderStaysQuietUntilTheConfirmedDeadlineChanges() {
+    var store = new Store(state(ContractLifecycle.Status.IN_PROGRESS));
+    var tasks = new Tasks();
+    run(store, tasks, "2026-11-21");
+    var entry = store.links.entrySet().iterator().next();
+    String nodeId = entry.getKey();
+    String first = entry.getValue().taskId();
+    tasks.open.remove(first);
+    tasks.dismissed.add(first);
+    run(store, tasks, "2026-12-21");
+    assertTrue(tasks.open.isEmpty());
+    assertEquals(first, store.links.get(nodeId).taskId());
+
+    store.plans.put(nodeId, new Planned("2027-02-11", "业务确认新计划"));
+    run(store, tasks, "2027-02-09");
+    String changed = store.links.get(nodeId).taskId();
+    assertNotEquals(first, changed);
+    assertEquals(Set.of(changed), tasks.open);
+    store.plans.put(nodeId, new Planned("2027-05-11", "再次延期"));
+    run(store, tasks, "2027-02-10");
+    assertTrue(tasks.open.isEmpty());
+    run(store, tasks, "2027-05-11");
+    assertEquals(Set.of(store.links.get(nodeId).taskId()), tasks.open);
+  }
+
+  @Test
+  void oldStatusReminderClosesWhenTheNodeDisappears() {
+    var store = new Store(state(ContractLifecycle.Status.UNRECORDED));
+    var tasks = new Tasks();
+    run(store, tasks, "2026-11-10");
+    String old = store.links.get("status").taskId();
+    assertEquals(Set.of(old), tasks.open);
+    store.contract = state(ContractLifecycle.Status.IN_PROGRESS);
+    run(store, tasks, "2026-11-10");
+    assertTrue(tasks.open.isEmpty());
+  }
+
+  @Test
+  void paymentBasedOnPlannedAcceptanceWaitsUnlessTheOperatorExplicitlySchedulesIt() {
+    var details = new Details("样例", List.of(new Clause("设备验收", "2026-11-10", "第一条")),
+        List.of(new Clause("验收款", "验收后3天内", "第二条")), null, "operator");
+    var contract = state(ContractLifecycle.Status.IN_PROGRESS, details);
+    var store = new Store(contract);
+    var tasks = new Tasks();
+    var day = "2026-11-15";
+    var payment = ContractFollowUps.nodes(contract, Map.of(), Map.of(), LocalDate.parse(day)).stream()
+        .filter(node -> node.kind() == Kind.PAYMENT).findFirst().orElseThrow();
+    assertEquals("2026-11-13", payment.plannedOn());
+    run(store, tasks, day);
+    assertEquals(1, tasks.open.size());
+    assertFalse(store.links.containsKey(payment.id()));
+    store.plans.put(payment.id(), new Planned(payment.plannedOn(), "双方明确约定该日联系财务"));
+    run(store, tasks, day);
+    assertEquals(2, tasks.open.size());
+    assertTrue(tasks.open.contains(store.links.get(payment.id()).taskId()));
   }
 
   @Test
@@ -150,6 +220,7 @@ class ContractFollowUpTests {
         var tasks = new ContractFollowUps.Tasks() {
           public Assignee assignee(State contract, Node node) { return new Assignee(author.employeeId(), "department"); }
           public boolean isOpen(String id) { return work.reminderOpen(id); }
+          public boolean dismissed(String id) { return work.reminderDismissed(id); }
           public boolean isOwner(String id, String employee) { return work.ownsTask(id, employee); }
           public void resolve(String id) { work.resolveBusinessReminder(id); }
           public void ensure(String id, String title, Assignee assignee) {
@@ -190,9 +261,21 @@ class ContractFollowUpTests {
         assertTrue(financeView.nodes().stream().allMatch(item -> item.kind() == Kind.PAYMENT));
         assertEquals("交付确认单 QA-1", node(before, "系统交付").actualSource());
         assertNull(node(before, "系统交付").taskId());
-        assertEquals(4, work.openOwnedBy(author.employeeId()).size());
+        assertEquals(1, work.openOwnedBy(author.employeeId()).size());
         var previousAcceptance = node(before, "验收");
         var previousPayment = node(before, "验收款 · 65%");
+        assertNull(previousPayment.taskId());
+        assertNull(node(before, "质保金 · 5%").taskId());
+        assertNull(node(before, "质保到期").taskId());
+        var acceptanceTask = List.of(previousAcceptance.taskId());
+        assertEquals(List.of(new TaskSummary(previousAcceptance.taskId(), record.title(), previousAcceptance.label(), null)),
+            service.taskSummaries(author, acceptanceTask, work));
+        assertTrue(service.taskSummaries(author, acceptanceTask, (actor, ids) -> Set.of()).isEmpty());
+        assertTrue(service.taskSummaries(finance, acceptanceTask, (actor, ids) -> ids).isEmpty());
+        assertTrue(service.taskSummaries(deleteOnly, acceptanceTask, (actor, ids) -> ids).isEmpty());
+        assertEquals(previousAcceptance.id(), previousPayment.prerequisiteNodeId());
+        assertNull(previousAcceptance.prerequisiteNodeId()); // 合同约定工作日，当前排期不能唯一推算日期。
+        assertNull(node(financeView, "验收款 · 65%").prerequisiteNodeId());
         assertThrows(ContractManagement.Missing.class, () -> service.recordActual(new Actor("outsider"), record.id(),
             previousAcceptance.id(), new Actual("2022-03-15", "验收单 A-015")));
 
@@ -200,10 +283,10 @@ class ContractFollowUpTests {
         var updated = service.recordActual(author, record.id(), previousAcceptance.id(), new Actual("2022-03-15", basis));
         var acceptance = node(updated, "验收");
         assertEquals(basis, acceptance.actualSource());
+        assertEquals(acceptance.id(), node(updated, "验收款 · 65%").prerequisiteNodeId());
         assertEquals("2022-03-15", acceptance.actualOn());
         assertNull(acceptance.taskId());
         assertFalse(work.reminderOpen(previousAcceptance.taskId()));
-        assertFalse(work.reminderOpen(previousPayment.taskId()));
         assertEquals("2022-03-30", node(updated, "验收款 · 65%").plannedOn());
         assertEquals("2023-03-15", node(updated, "质保金 · 5%").plannedOn());
         assertEquals("2028-03-15", node(updated, "质保到期").plannedOn());
@@ -221,6 +304,12 @@ class ContractFollowUpTests {
         assertEquals(node(updated, "质保到期").deadlineChange(), node(next, "质保到期").deadlineChange());
         assertNotEquals(previousPayment.taskId(), node(next, "验收款 · 65%").taskId());
         assertEquals(2, work.openOwnedBy(author.employeeId()).size());
+        var releasedPayment = node(next, "验收款 · 65%");
+        var paymentIds = List.of(releasedPayment.taskId(), previousAcceptance.taskId());
+        assertEquals(List.of(new TaskSummary(releasedPayment.taskId(), record.title(), releasedPayment.label(), "2022-03-30")),
+            service.taskSummaries(finance, paymentIds, (actor, ids) -> ids));
+        assertThrows(IllegalArgumentException.class, () -> service.taskSummaries(author,
+            java.util.Collections.nCopies(101, "task"), work));
 
         assertTrue(management.ledger(author, 0, 10, null).getFirst().canDelete());
         assertFalse(management.ledger(maintainer, 0, 10, null).getFirst().canDelete());
@@ -251,11 +340,14 @@ class ContractFollowUpTests {
   }
 
   private static State state(ContractLifecycle.Status status) {
+    return state(status, new Details("样例", List.of(), List.of(new Clause("核对尾款", "2026-11-23", "第2页")), null, "operator"));
+  }
+
+  private static State state(ContractLifecycle.Status status, Details details) {
     boolean completed = status == ContractLifecycle.Status.COMPLETED;
     var lifecycle = ContractLifecycle.Snapshot.register(new ContractLifecycle.Initial("2026-11-01", status,
         completed ? "2026-11-17" : null, completed ? "第5页：双方确认本合同已履行完毕" : null), "operator",
         Instant.parse("2026-11-20T04:00:00Z"));
-    var details = new Details("样例", List.of(), List.of(new Clause("核对尾款", "2026-11-23", "第2页")), null, "operator");
     return new State(new ContractRecord("sample", "QA-01", "测试合同", "demo", 1), "department",
         new Material(1, null, null, null, null, null, null, null, lifecycle.signedOn(), details),
         null, null, null, lifecycle);
@@ -269,6 +361,7 @@ class ContractFollowUpTests {
   private static final class Store implements ContractFollowUpStore {
     private State contract;
     private final Map<String, TaskLink> links = new HashMap<>();
+    private final Map<String, Planned> plans = new HashMap<>();
     Store(State contract) { this.contract = contract; }
     @Override public List<State> activeAfter(String cursor, int limit) { return cursor.isEmpty() ? List.of(contract) : List.of(); }
     @Override public List<String> pendingRemovalAfter(String cursor, int limit) { return List.of(); }
@@ -276,19 +369,22 @@ class ContractFollowUpTests {
     @Override public void finishRemoval(String contractId) {}
     @Override public Map<String, Actual> actuals(String contractId) { return Map.of(); }
     @Override public void recordActual(String contractId, String nodeId, Actual actual, String employee, Instant at) {}
-    @Override public Map<String, Planned> planned(String contractId) { return Map.of(); }
+    @Override public Map<String, Planned> planned(String contractId) { return plans; }
     @Override public void recordPlan(String contractId, String nodeId, Planned planned, String employee, Instant at) {}
     @Override public Map<String, TaskLink> tasks(String contractId) { return links; }
+    @Override public List<TaskNode> taskNodes(Set<String> ids) { return List.of(); }
     @Override public void linkTask(String id, String nodeId, TaskLink task) { links.put(nodeId, task); }
     @Override public Optional<String> contractForTask(String taskId) { return Optional.empty(); }
   }
 
   private static final class Tasks implements ContractFollowUps.Tasks {
     private final HashSet<String> open = new HashSet<>();
+    private final HashSet<String> dismissed = new HashSet<>();
     private Assignee assignee;
     private String title;
     @Override public Assignee assignee(State contract, Node node) { return new Assignee("finance", "finance-department"); }
     @Override public boolean isOpen(String taskId) { return open.contains(taskId); }
+    @Override public boolean dismissed(String taskId) { return dismissed.contains(taskId); }
     @Override public boolean isOwner(String taskId, String employee) { return false; }
     @Override public void ensure(String taskId, String title, Assignee assignee) {
       this.assignee = assignee;

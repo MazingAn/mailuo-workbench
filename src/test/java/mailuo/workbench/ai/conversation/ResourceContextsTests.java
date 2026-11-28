@@ -41,7 +41,7 @@ class ResourceContextsTests {
   }
   @Test void sharedNotesRequireExplicitProjectAndKeepExpandedSourceRights(){
     var notes=new ArrayList<SharedNote>();
-    var subjects=new ConversationSubjects(){public void requireProject(Actor a,String id){}public void requireAvailable(Actor a,Kind k,String id){}public Subject describeFollowUp(Actor a,String id){throw new UnsupportedOperationException();}public List<Subject> owned(Actor a){return List.of();}};
+    var subjects=new ConversationSubjects(){public void requireProject(Actor a,String id){}public Kind availableKind(Actor a,Kind k,String id){return k;}public Subject describeFollowUp(Actor a,String id){throw new UnsupportedOperationException();}public List<Subject> owned(Actor a){return List.of();}};
     var store=new ProjectConversationStore(){public void append(SharedNote note){notes.add(note);}public List<SharedNote> recent(String id,int limit){return List.copyOf(notes);}};
     var service=new ProjectConversations(subjects,resources(),store,clock);
     assertThrows(IllegalArgumentException.class,()->service.share(actor,"p",new SharedInput(UUID.randomUUID().toString(),"问题","答复",List.of(contract))));

@@ -131,7 +131,10 @@ const conversations = computed(() => {
     items.set(id, { id, filename, title: receipt.value?.title || current.value.fields?.review.title || null,
       registered: !!receipt.value })
   }
-  return [...items.values()].filter(item => organizationFor('CONTRACT_DRAFT', item.id)?.conversationStarted && activeConversation('CONTRACT_DRAFT', item.id)).map(item => ({ id: item.id, title: item.title || item.filename,
+  return [...items.values()].filter(item => {
+    const kind = item.registered ? 'CONTRACT_FOLLOW_UP' : 'CONTRACT_DRAFT'
+    return organizationFor(kind, item.id)?.conversationStarted && activeConversation(kind, item.id)
+  }).map(item => ({ id: item.id, title: item.title || item.filename,
     detail: item.filename, pending: item.id === current.value?.id && !item.registered && !!(reviewTodoCount.value || problem.value),
     status: item.registered ? '已登记到台账' : item.id === current.value?.id && reviewTodoCount.value
       ? `还有 ${reviewTodoCount.value} 项待核对` : item.id === current.value?.id ? saved.value || '录入待保存' : '录入已保存' }))
@@ -302,7 +305,7 @@ function showDraft(job?: WorkingDraft<ContractWorkingFields>) {
   readError.value = ''
   emit('reset')
   publishContext()
-  if (job) void loadHistory(job.id)
+  if (job && !job.registered) void loadHistory(job.id)
   if (fields.value && !receipt.value && [...fields.value.review.content.milestones, ...fields.value.review.content.payments]
       .some(row => row.extensionMonths || row.actualOn)) void recalculate()
 }
@@ -318,6 +321,11 @@ async function openDraft(id: string) {
     if (current.value && !receipt.value && !await persist()) return
     const organization = await readConversationOrganization('CONTRACT_DRAFT', id)
     if (organization.state === 'DELETED') throw new Error('这条记录已删除，可到对话历史或合同台账的已删除列表恢复')
+    if (organization.kind === 'CONTRACT_FOLLOW_UP' && props.presentation === 'agent') {
+      opening.value = false
+      await router.replace({ name: 'contract-follow-up-chat', params: { contractId: organization.subjectId } })
+      return
+    }
     const job = await loadWorkingContract(id)
     if (!disposed) {
       if (props.presentation === 'agent') await startContractConversation(id)
@@ -797,11 +805,11 @@ async function register() {
           <ElAlert :title="historyError" type="warning" show-icon :closable="false" />
           <ElButton size="small" text @click="current && loadHistory(current.id)">重新读取对话</ElButton>
         </div>
-        <template v-for="turn in presentation === 'agent' ? turns : []" :key="turn.id">
+        <template v-for="turn in presentation === 'agent' && !receipt ? turns : []" :key="turn.id">
           <AgentMessage role="user"><UserMessage class="contract-message-text" :text="turn.question" /></AgentMessage>
           <AgentMessage role="assistant">
             <MessageMarkdown class="contract-message-text" :text="turn.answer" />
-            <SpeechPlayback v-if="!receipt && (turn.id!==turns.at(-1)?.id || pendingQuestion || !replyStream.audioState || replyStream.audioState==='stopped' || replyStream.audioError)" :draft-id="current?.id" :text="turn.answer" :disabled="busyNavigation || !active" />
+            <SpeechPlayback v-if="!receipt && (turn.id!==turns.at(-1)?.id || replyStream.active || !replyStream.audioState || replyStream.audioState==='stopped' || replyStream.audioError)" :draft-id="current?.id" :text="turn.answer" :disabled="busyNavigation || !active" />
             <ReferenceSources :references="turn.references" />
             <p v-if="turn.rejected" class="contract-conversation-status">本轮变更未通过校验，录入内容没有修改。</p>
             <ContractDraftChangeCard v-if="turn.changes.length" :changes="turn.changes" :review="receipt ? undefined : fields.review"
@@ -813,11 +821,11 @@ async function register() {
             </ElButton>
           </AgentMessage>
         </template>
-        <template v-if="pendingQuestion">
+        <template v-if="pendingQuestion && replyStream.active">
           <AgentMessage role="user"><MessageMarkdown class="contract-message-text" :text="pendingQuestion" /></AgentMessage>
           <AgentMessage role="assistant"><ReplyProgress :text="replyStream.text" :status="replyStream.status" :active="replyStream.active" :audio-state="replyStream.audioState" :audio-error="replyStream.audioError" :paused="replyStream.paused" @toggle-audio="replyStream.toggleAudio" @stop-audio="replyStream.stopAudio" @replay-audio="replyStream.replayAudio" /></AgentMessage>
         </template>
-        <ReplyProgress v-if="!pendingQuestion && replyStream.audioState" :text="chatError?replyStream.text:''" :status="replyStream.status" :active="false" :audio-state="replyStream.audioState" :audio-error="replyStream.audioError" :paused="replyStream.paused" @toggle-audio="replyStream.toggleAudio" @stop-audio="replyStream.stopAudio" @replay-audio="replyStream.replayAudio" />
+        <ReplyProgress v-if="!replyStream.active && replyStream.audioState" :text="chatError && replyStream.phase !== 'complete' ? replyStream.text : ''" :status="replyStream.status" :active="false" :audio-state="replyStream.audioState" :audio-error="replyStream.audioError" :paused="replyStream.paused" @toggle-audio="replyStream.toggleAudio" @stop-audio="replyStream.stopAudio" @replay-audio="replyStream.replayAudio" />
         <ElAlert v-if="chatError" :title="chatError" type="error" show-icon :closable="false" />
         <p v-if="sharing.warning.value" role="alert">{{sharing.warning.value}}<ElButton link :loading="sharing.sharing.value" @click="sharing.retry">重试项目共享</ElButton></p>
         <AgentMessage v-if="receipt" role="assistant">

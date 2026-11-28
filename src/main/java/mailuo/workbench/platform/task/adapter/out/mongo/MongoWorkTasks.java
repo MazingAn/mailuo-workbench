@@ -78,20 +78,25 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
 
   @Override
   public void saveChange(WorkTask next, long expectedVersion) {
-    var changed =
-        tasks.updateOne(
-            and(
-                eq("_id", next.id()),
-                eq("version", expectedVersion),
-                eq("status", WorkTask.Status.IN_PROGRESS.name())),
-            combine(
-                set("ownerId", next.ownerId()),
-                set("organizationId", next.organizationId()),
-                set("status", next.status().name()),
-                set("updatedAt", date(next.updatedAt())),
-                set("completedAt", date(next.completedAt())),
-                inc("version", 1L),
-                push("history", eventDocument(next.history().getLast()))));
+    var event = next.history().getLast();
+    var changes = new ArrayList<>(List.of(
+        set("ownerId", next.ownerId()),
+        set("organizationId", next.organizationId()),
+        set("status", next.status().name()),
+        set("filing", next.filing().name()),
+        set("updatedAt", date(next.updatedAt())),
+        set("completedAt", date(next.completedAt())),
+        inc("version", 1L),
+        push("history", eventDocument(event))));
+    if (event.type() == WorkTask.Change.COMPLETED) {
+      changes.add(set("completionVersion", next.version()));
+    } else if (next.status() == WorkTask.Status.COMPLETED) {
+      // 旧记录没有单独的办结版本，首次收纳前的版本即原办结版本。
+      changes.add(min("completionVersion", expectedVersion));
+    } else if (event.type() == WorkTask.Change.REOPENED) {
+      changes.add(unset("completionVersion"));
+    }
+    var changed = tasks.updateOne(and(eq("_id", next.id()), eq("version", expectedVersion)), combine(changes));
     if (changed.getMatchedCount() == 0) throw new IllegalStateException("任务已改变，请刷新后重试");
   }
 
@@ -130,9 +135,11 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
         .append("ownerId", t.ownerId())
         .append("organizationId", t.organizationId())
         .append("status", t.status().name())
+        .append("filing", t.filing().name())
         .append("createdAt", date(t.createdAt()))
         .append("updatedAt", date(t.updatedAt()))
         .append("completedAt", date(t.completedAt()))
+        .append("dueAt", date(t.dueAt()))
         .append("version", t.version())
         .append("history", t.history().stream().map(MongoWorkTasks::eventDocument).toList());
   }
@@ -156,9 +163,11 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
         d.getString("ownerId"),
         d.getString("organizationId"),
         WorkTask.Status.valueOf(d.getString("status")),
+        WorkTask.Filing.valueOf(d.get("filing", WorkTask.Filing.INBOX.name())),
         instant(d, "createdAt"),
         instant(d, "updatedAt"),
         instant(d, "completedAt"),
+        instant(d, "dueAt"),
         d.getLong("version"),
         d.getList("history", Document.class).stream().map(MongoWorkTasks::event).toList());
   }

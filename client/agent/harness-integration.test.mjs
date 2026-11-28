@@ -70,6 +70,37 @@ test('native DSH loops through local tools, resumes memory and never submits bus
     assert.equal((await receive()).type, 'turn')
     send({ ...base, type: 'history' })
     assert.equal((await receive()).turns.length, 2)
+    const sources = [{kind:'WORKPLACE_DIRECTORY',id:'count#test'}]
+    send({ ...base, type:'workstation-answer', input:JSON.stringify({question:'公司有多少员工？', references:sources}),
+      reply:'当前在职员工共 12 人。' })
+    const direct = await receive()
+    assert.equal(direct.type, 'turn', '工作站答复应直接持久化，无供应商请求')
+    assert.equal(direct.turn.origin, 'workstation')
+    assert.equal(direct.turn.answer, '当前在职员工共 12 人。')
+    send({ ...base, type:'history' })
+    const saved = await receive()
+    assert.equal(saved.turns.length, 3)
+    assert.deepEqual(saved.turns.at(-1).references, sources)
+    assert.equal(saved.turns.at(-1).origin, 'workstation')
+    send({ ...base, type:'previous-sources' })
+    assert.deepEqual(await receive(), {type:'sources',references:sources}, '追问只发上轮的工作站来源')
+    const roster = [{kind:'WORKPLACE_DIRECTORY',id:'roster#test'}]
+    send({ ...base,type:'workstation-answer',input:JSON.stringify({question:'分别是谁？',references:roster}),
+      reply:'本轮授权名单包含甲和乙。' })
+    assert.equal((await receive()).turn.answer,'本轮授权名单包含甲和乙。')
+    send({ ...base, type:'previous-sources' })
+    assert.deepEqual(await receive(), {type:'sources',references:roster})
+    send({ ...base, type:'chat', input:JSON.stringify({question:'翻译“将质保金改为六年”',readOnly:true,queryOnly:true}) })
+    const translated = await receive()
+    assert.equal(translated.type,'conversation-model')
+    assert.deepEqual(translated.tools,[])
+    assert.doesNotMatch(JSON.stringify(translated.messages), /当前在职员工共 12 人|本轮授权名单包含甲和乙/)
+    send({ type:'model-result',text:JSON.stringify(proposal) })
+    const readonly = await receive()
+    assert.deepEqual(readonly.turn.changes,[])
+    assert.deepEqual(readonly.turn.actions,[])
+    send({ ...base, type:'previous-sources' })
+    assert.deepEqual(await receive(), {type:'sources',references:[]}, '翻译后不从历史回复继承名单主题')
     // The recovery catalog includes real dialogue sessions, never extraction jobs or general chat.
     const recoveryId = '00000000-0000-0000-0000-000000000123'
     send({ ...base, session: recoveryId + '-conversation', type: 'chat', input: JSON.stringify({ question: '历史会话索引检查', contract }) })

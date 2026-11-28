@@ -22,18 +22,22 @@ public final class MongoConversationOrganization implements ConversationOrganiza
     entries.createIndex(Indexes.compoundIndex(Indexes.ascending("owner"), Indexes.descending("updatedAt", "_id")));
   }
   private String key(String owner, Kind kind, String id) { return json.writeValueAsString(List.of(owner, kind.name(), id)); }
-  private Entry read(Document row) { return json.readValue(row.getString("data"), Entry.class); }
-  public Optional<Entry> find(String owner, Kind kind, String id) {
+  private Stored read(Document row) {
+    return new Stored(json.readValue(row.getString("data"), Entry.class), Boolean.TRUE.equals(row.getBoolean("includesDraft")));
+  }
+  public Optional<Stored> find(String owner, Kind kind, String id) {
     return Optional.ofNullable(entries.find(eq("_id", key(owner, kind, id))).first()).map(this::read);
   }
-  public boolean save(String owner, Entry entry, long expected) {
+  public boolean save(String owner, Stored value, long expected) {
+    var entry = value.entry();
     var row = new Document("_id", key(owner, entry.kind(), entry.subjectId())).append("owner", owner)
-        .append("version", entry.version()).append("updatedAt", Date.from(entry.updatedAt())).append("data", json.writeValueAsString(entry));
+        .append("version", entry.version()).append("includesDraft", value.includesDraft())
+        .append("updatedAt", Date.from(entry.updatedAt())).append("data", json.writeValueAsString(entry));
     if (expected > 0) return entries.replaceOne(and(eq("_id", row.getString("_id")), eq("version", expected)), row).getMatchedCount() == 1;
     try { entries.insertOne(row); return true; }
     catch (MongoWriteException duplicate) { if (duplicate.getError().getCode() == 11000) return false; throw duplicate; }
   }
-  public List<Entry> list(String owner, int offset, int limit) {
+  public List<Stored> list(String owner, int offset, int limit) {
     return entries.find(eq("owner", owner)).sort(Indexes.descending("updatedAt", "_id"))
         .skip(offset).limit(limit).map(this::read).into(new ArrayList<>());
   }

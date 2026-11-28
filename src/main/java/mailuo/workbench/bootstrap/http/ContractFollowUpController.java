@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import mailuo.workbench.business.contracts.api.ContractFollowUp.Actual;
 import mailuo.workbench.business.contracts.api.ContractFollowUp.Plan;
 import mailuo.workbench.business.contracts.api.ContractFollowUp.Planned;
+import mailuo.workbench.business.contracts.api.ContractFollowUp.TaskSummary;
 import mailuo.workbench.business.contracts.api.ContractIntake.FollowUpAnswer;
 import mailuo.workbench.business.contracts.api.ContractIntake.FollowUpQuestion;
 import mailuo.workbench.business.contracts.api.ContractIntake.FollowUpMessage;
@@ -12,6 +13,7 @@ import mailuo.workbench.business.contracts.application.ContractIntakeAgent;
 import mailuo.workbench.platform.identity.adapter.in.http.BearerSessionToken;
 import mailuo.workbench.platform.identity.api.Actor;
 import mailuo.workbench.platform.identity.api.Identity;
+import mailuo.workbench.platform.task.api.TaskReferences;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -20,11 +22,13 @@ public final class ContractFollowUpController {
   private final ContractFollowUps followUp;
   private final Identity identity;
   private final ContractIntakeAgent agent;
+  private final TaskReferences taskAccess;
 
-  public ContractFollowUpController(ContractFollowUps followUp, Identity identity, ContractIntakeAgent agent) {
+  public ContractFollowUpController(ContractFollowUps followUp, Identity identity, ContractIntakeAgent agent, TaskReferences taskAccess) {
     this.followUp = followUp;
     this.identity = identity;
     this.agent = agent;
+    this.taskAccess = taskAccess;
   }
 
   @GetMapping("/{id}/follow-up")
@@ -44,6 +48,13 @@ public final class ContractFollowUpController {
   @GetMapping("/follow-up/by-task/{id}")
   public Plan byTask(@PathVariable String id, HttpServletRequest request) {
     return followUp.forTask(actor(request), id);
+  }
+
+  public record TaskSummaryRequest(java.util.List<String> taskIds) {}
+
+  @PostMapping("/follow-up/task-summaries")
+  public java.util.List<TaskSummary> taskSummaries(HttpServletRequest request, @RequestBody TaskSummaryRequest input) {
+    return followUp.taskSummaries(actor(request), input.taskIds(), taskAccess);
   }
 
   @PutMapping("/{id}/follow-up/{node}/actual")

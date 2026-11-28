@@ -348,6 +348,7 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
   private void auditContentStream(HttpServletRequest request, HttpServletResponse response,
       FilterChain chain) throws IOException, ServletException {
     UUID id = UUID.randomUUID();
+    request.setAttribute("mailuo.contentStreamId", id);
     response.setHeader("X-Request-Id", id.toString());
     response.setHeader("Cache-Control", "no-store");
     try {

@@ -142,17 +142,26 @@ public final class MongoAgentConversations implements AgentConversationStore, Di
   }
 
   private static Document document(Turn turn) {
-    return new Document("id", turn.id())
+    var stored = new Document("id", turn.id())
         .append("sopId", turn.sopId()).append("prompt", turn.prompt())
+        .append("actionDraft", turn.actionDraft() == null ? null : new Document("kind",turn.actionDraft().kind())
+            .append("fields", new Document(new java.util.HashMap<>(turn.actionDraft().fields()))))
         .append("response", turn.response()).append("modelId", turn.modelId())
         .append("createdAt", Date.from(turn.createdAt()))
         .append("references",turn.references().stream().map(ref->new Document("kind",ref.kind()).append("id",ref.id())).toList());
+    if (!turn.parts().isEmpty()) stored.append("parts",turn.parts().stream().map(MongoAgentConversations::document).toList());
+    if (turn.awaitingCapability() != null) stored.append("awaitingCapability", turn.awaitingCapability());
+    return stored;
   }
 
   private static Turn readTurn(Document turn) {
+    var draft = turn.get("actionDraft", Document.class);
+    var action = draft == null ? null : new mailuo.workbench.ai.conversation.domain.ActionDraft(draft.getString("kind"),
+        draft.get("fields",Document.class).entrySet().stream().collect(java.util.stream.Collectors.toMap(java.util.Map.Entry::getKey, e -> (String)e.getValue())));
     return new Turn(
         turn.getString("id"), turn.getString("sopId"), turn.getString("prompt"),
         turn.getString("response"), turn.getString("modelId"), turn.getDate("createdAt").toInstant(),
-        turn.getList("references",Document.class,List.of()).stream().map(ref->new mailuo.workbench.ai.conversation.api.ResourceContext.Ref(ref.getString("kind"),ref.getString("id"))).toList());
+        turn.getList("references",Document.class,List.of()).stream().map(ref->new mailuo.workbench.ai.conversation.api.ResourceContext.Ref(ref.getString("kind"),ref.getString("id"))).toList(), action, turn.getString("awaitingCapability"),
+        turn.getList("parts",Document.class,List.of()).stream().map(MongoAgentConversations::readTurn).toList());
   }
 }

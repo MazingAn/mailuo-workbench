@@ -60,4 +60,38 @@ class SpeechEngineRecoveryTests {
       assertTrue(diagnostics().contains("cancel_timeout"));assertEquals(0,status(engine,"synthesis").get("queued"));
     }
   }
+
+  @Test void lateFailedCallbackCannotHoldTheQueueOrCancelTheReplacementWorker()throws Exception {
+    try(var engine=engine("track-cancels");var tasks=Executors.newVirtualThreadPerTaskExecutor()) {
+      engine.warmupAsync();ready(engine);
+      var recognitionPid=engine.process(new SpeechProcessing.Request("health",null,null)).get("pid");
+      String id=UUID.randomUUID().toString();
+      var reader=new CompletableFuture<Thread>();
+      var releaseCallback=new CompletableFuture<Void>();
+      var oldRequest=tasks.submit(()->engine.stream(new SpeechProcessing.Request("synthesize-stream",null,"ignore-cancel",id),frame->{
+        reader.complete(Thread.currentThread());
+        releaseCallback.join();
+        throw new IllegalStateException("旧客户端连接已关闭");
+      }));
+      try {
+        var oldReader=reader.get(5,TimeUnit.SECONDS);
+        assertEquals(true,engine.process(new SpeechProcessing.Request("cancel",null,id)).get("cancelled"));
+        assertThrows(ExecutionException.class,()->oldRequest.get(2,TimeUnit.SECONDS));
+        ready(engine);
+        assertEquals(0,status(engine,"synthesis").get("queued"));
+        var replacement=((Number)status(engine,"synthesis").get("processId")).longValue();
+        releaseCallback.complete(null);
+        assertTrue(oldReader.join(Duration.ofSeconds(3)));
+        var next=engine.stream(new SpeechProcessing.Request("synthesize-stream",null,"下一句",UUID.randomUUID().toString()),frame->fail("测试引擎仅发结束帧"));
+        assertEquals(replacement,((Number)next.get("pid")).longValue());
+        assertEquals("qwen3-vivian-workplace-v1",next.get("voiceProfile"));
+        var cancels=Files.readAllLines(directory.resolve("tts.cancels"));
+        assertTrue(cancels.stream().anyMatch(line->line.contains(id)));
+        assertFalse(cancels.stream().anyMatch(line->line.startsWith(replacement+" ")));
+        assertEquals(recognitionPid,engine.process(new SpeechProcessing.Request("health",null,null)).get("pid"));
+      } finally {
+        releaseCallback.complete(null);
+      }
+    }
+  }
 }

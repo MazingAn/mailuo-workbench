@@ -39,6 +39,8 @@ public final class MongoCustomers implements CustomerStore, DirectoryReferenceGu
       "^(?:import-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", Pattern.CASE_INSENSITIVE);
   private static final String NUMBER = "customerNumber";
   private static final Bson UNNUMBERED = exists(NUMBER, false);
+  private static final com.mongodb.client.model.Collation NAME_COLLATION = com.mongodb.client.model.Collation.builder()
+      .locale("en").collationStrength(com.mongodb.client.model.CollationStrength.SECONDARY).build();
   private final MongoCollection<Document> customers;
   private final MongoCollection<Document> sequences;
 
@@ -52,6 +54,8 @@ public final class MongoCustomers implements CustomerStore, DirectoryReferenceGu
     customers.createIndex(Indexes.ascending("organizationId", "aliasKeys"));
     customers.createIndex(Indexes.ascending("creation.key"), new IndexOptions().unique(true).sparse(true));
     customers.createIndex(Indexes.ascending(NUMBER), new IndexOptions().unique(true).sparse(true));
+    customers.createIndex(Indexes.ascending("name"), new IndexOptions().name("exact_name_ci").collation(NAME_COLLATION));
+    customers.createIndex(Indexes.ascending(NUMBER), new IndexOptions().name("exact_number_ci").collation(NAME_COLLATION));
     numberExistingCustomers();
   }
 
@@ -63,6 +67,34 @@ public final class MongoCustomers implements CustomerStore, DirectoryReferenceGu
   @Override
   public Optional<CustomerCard> findActiveByNumber(String number) {
     return Optional.ofNullable(customers.find(and(ACTIVE, eq(NUMBER, number))).first()).map(MongoCustomers::card);
+  }
+
+  @Override public List<NamedCustomer> activeNames(Set<String> ids) {
+    return customers.find(and(ACTIVE, in("_id", ids))).projection(Projections.include("name", "organizationId", "type"))
+        .map(row -> new NamedCustomer(row.getString("_id"), row.getString("name"), row.getString("organizationId"),
+            CustomerCard.Type.valueOf(row.get("type", CustomerCard.Type.COMPANY.name())))).into(new ArrayList<>());
+  }
+
+  @Override public List<CustomerCard> exact(Scopes scopes, List<String> terms, int limit) {
+    var scope = or(and(PERSON, in("organizationId", scopes.people())), and(COMPANY, in("organizationId", scopes.companies())));
+    return customers.find(and(ACTIVE, scope, or(in("name", terms), in(NUMBER, terms))))
+        .collation(NAME_COLLATION).limit(limit).map(MongoCustomers::card).into(new ArrayList<>());
+  }
+
+  @Override public List<CustomerCard> exactIdentities(Scopes scopes, String term, int limit) {
+    var scope = or(and(PERSON, in("organizationId", scopes.people())), and(COMPANY, in("organizationId", scopes.companies())));
+    var key = CustomerCard.lookupKey(term);
+    var identities = or(eq("_id", term),eq(NUMBER, term),eq("nameKey", key),eq("name", term),
+        and(COMPANY, or(eq("aliasKeys", key),eq("aliases", term))));
+    return customers.find(and(ACTIVE, scope, identities)).collation(NAME_COLLATION)
+        .sort(Indexes.ascending("name","_id")).limit(limit).map(MongoCustomers::card).into(new ArrayList<>());
+  }
+
+  @Override public boolean uniqueAffiliatedName(String companyId, String name, String expectedId) {
+    var match = or(eq("nameKey", CustomerCard.lookupKey(name)), eq("name", name));
+    var ids = customers.find(and(ACTIVE, PERSON, eq("companyId", companyId), match)).collation(NAME_COLLATION)
+        .projection(Projections.include("_id")).limit(2).map(row -> row.getString("_id")).into(new ArrayList<>());
+    return ids.equals(List.of(expectedId));
   }
 
   @Override

@@ -6,6 +6,12 @@ import tools.jackson.databind.JsonNode;
 
 /** 领域使用的模型契约；配置、授权及供应商传输由网关拥有。 */
 public interface ModelExecution {
+  enum Block { NO_DEFAULT, NOT_AUTHORIZED, DAILY_QUOTA }
+  final class Blocked extends IllegalStateException {
+    private final Block reason;
+    public Blocked(Block reason,String message) { super(message); this.reason=reason; }
+    public Block reason() { return reason; }
+  }
   record DefaultModel(String id, String name) {}
   record DesktopModel(String routeId, long version, String model, String endpoint, String apiKey, JsonNode options) {
     @Override public String toString() { return "DesktopModel[routeId=" + routeId + ", model=" + model + "]"; }

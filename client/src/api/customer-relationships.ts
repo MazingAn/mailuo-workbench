@@ -1,4 +1,5 @@
 import {command} from './workstation'
+import type { WorkTask } from './contract-follow-up'
 export interface CustomerRelationNode {type:'PERSON'|'CUSTOMER'|'CONTRACT';id:string;name:string;availableForCustomer?:boolean;contract?:{canViewDraft:boolean;canFinance:boolean;canTechnical:boolean;canMaintainFulfillment:boolean;number:string}}
 export interface CustomerGraph {version:number;nodes:CustomerRelationNode[];edges:{type:'OWNER'|'COLLABORATOR'|'CONTRACT';fromType:string;fromId:string;toType:string;toId:string}[]}
 export interface CustomerInterview {id:string;customerId:string;subject:string;outcome:string|null;nextStep:string|null;recordedBy:string;recordedByName:string;recordedAt:string}
@@ -9,5 +10,7 @@ export const customerRelationshipApi={
   assignees:(id:string,query='')=>request<{id:string;name:string}[]>('assignees',id,{query}),
   replace:(id:string,input:{version:number;ownerId:string|null;collaboratorIds:string[]})=>request<CustomerGraph>('replace',id,{input}),
   history:(id:string,page=0)=>request<{items:CustomerInterview[];hasMore:boolean}>('history',id,{page}),
+  interview:(id:string,itemId:string)=>request<CustomerInterview>('interview',id,{itemId}),
+  task:(itemId:string)=>request<WorkTask>('task','mine',{itemId}),
   record:(id:string,input:InterviewInput)=>request<CustomerInterview>('record',id,{input}),
 }

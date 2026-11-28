@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AdminPage from './primitives/AdminPage.vue'
 import AdminPageToolbar from './AdminPageToolbar.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Upload, ArrowRight, OfficeBuilding, Plus, Postcard, RefreshRight, Search, User } from '@element-plus/icons-vue'
 import { ElAlert, ElButton, ElIcon, ElInput, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn, vLoading } from 'element-plus'
@@ -25,6 +25,9 @@ const department = ref('')
 const page = ref(1)
 const pageSize = ref(20)
 const table = ref<TableInstance>()
+const tableFrame = ref<HTMLElement>()
+const compact = ref(false)
+let tableObserver: ResizeObserver | undefined
 const profileVisible = computed(() => viewer.value?.permissions.some(permission => ['directory.manage', 'directory.read'].includes(permission)))
 const organizations = computed(() => new Map(snapshot.value?.organizations.map(org => [org.id, org.displayName]) ?? []))
 const currentPositions = computed(() => snapshot.value ? currentPositionsByPerson(snapshot.value) : new Map<string, string[]>())
@@ -73,7 +76,15 @@ async function savedProfile(id: string) {
   await changed(created ? '员工档案已创建' : '员工档案已更新')
   if (snapshot.value?.people.some(employee => employee.id === id)) selectedId.value = id
 }
-onMounted(refresh)
+onMounted(() => {
+  if (tableFrame.value) {
+    compact.value = tableFrame.value.clientWidth < 680
+    tableObserver = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < 680 })
+    tableObserver.observe(tableFrame.value)
+  }
+  void refresh()
+})
+onBeforeUnmount(() => tableObserver?.disconnect())
 </script>
 
 <template>
@@ -101,27 +112,29 @@ onMounted(refresh)
         </template>
       </AdminPageToolbar>
       <ElAlert v-if="error" class="admin-load-error" type="error" :title="error" :closable="false" show-icon />
-      <div class="table-frame admin-table-frame">
-        <ElTable ref="table" v-loading="loading" class="admin-table employee-table" :data="pageRows" row-key="id" height="100%"
+      <div ref="tableFrame" class="table-frame admin-table-frame">
+        <ElTable ref="table" v-loading="loading" class="admin-table employee-table" :class="{ 'employee-table--compact': compact }" :data="pageRows" row-key="id" height="100%"
           empty-text="暂无匹配的员工" table-layout="fixed" tooltip-effect="light" :tooltip-options="adminTableTooltip">
-          <ElTableColumn prop="displayName" label="员工" min-width="130" show-overflow-tooltip>
+          <ElTableColumn prop="displayName" label="员工" :min-width="compact ? 90 : 130" :show-overflow-tooltip="!compact">
             <template #default="{ row }">
               <span class="employee-cell employee-identity">
-                <span class="employee-initial" aria-hidden="true">{{ employeeInitial(row.displayName) }}</span>
+                <span v-if="!compact" class="employee-initial" aria-hidden="true">{{ employeeInitial(row.displayName) }}</span>
                 <span class="employee-cell-label admin-name">{{ row.displayName }}</span>
               </span>
+              <small v-if="compact" class="employee-compact-detail">编号 {{ row.id }}</small>
             </template>
           </ElTableColumn>
-          <ElTableColumn prop="id" label="员工编号" width="82" show-overflow-tooltip>
+          <ElTableColumn v-if="!compact" prop="id" label="员工编号" width="82" show-overflow-tooltip>
             <template #default="{ row }"><span class="admin-code">{{ row.id }}</span></template>
           </ElTableColumn>
-          <ElTableColumn v-if="profileVisible" label="部门与岗位" min-width="160" show-overflow-tooltip>
+          <ElTableColumn v-if="profileVisible" label="部门与岗位" :min-width="compact ? 88 : 160" :show-overflow-tooltip="!compact">
             <template #default="{ row }">
               <div class="employee-department-position"><span>{{ orgName(row.profile?.homeOrganizationId) }}</span>
                 <small>{{ currentPositions.get(row.id)?.join('、') || '未分配岗位' }}</small></div>
+              <small v-if="compact && row.profile?.employmentStatus" class="employee-compact-detail">{{ employmentLabels[row.profile.employmentStatus as keyof typeof employmentLabels] }}</small>
             </template>
           </ElTableColumn>
-          <ElTableColumn label="登录账号" min-width="120" show-overflow-tooltip>
+          <ElTableColumn label="登录账号" :min-width="compact ? 104 : 120" :show-overflow-tooltip="!compact">
             <template #default="{ row }">
               <span v-if="row.username" class="employee-cell">
                 <span class="employee-cell-label">{{ row.username }}</span>
@@ -130,10 +143,10 @@ onMounted(refresh)
               <span v-else class="employee-cell employee-cell-muted"><ElIcon aria-hidden="true"><User /></ElIcon>未开户</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn v-if="profileVisible" label="状态" width="80">
+          <ElTableColumn v-if="profileVisible && !compact" label="状态" width="80">
             <template #default="{ row }"><span v-if="row.profile?.employmentStatus" class="mw-employee-status" :class="{ 'is-left': row.profile.employmentStatus === 'LEFT' }">{{ employmentLabels[row.profile.employmentStatus as keyof typeof employmentLabels] ?? '—' }}</span><span v-else>—</span></template>
           </ElTableColumn>
-          <ElTableColumn label="操作" width="94" align="right" fixed="right">
+          <ElTableColumn label="操作" :width="compact ? 64 : 94" align="right" :fixed="compact ? false : 'right'">
             <template #default="{ row }">
               <ElButton class="admin-row-action" link type="primary" :icon="ArrowRight" :aria-label="`查看员工 ${row.displayName} 的详情`"
                 @click="selectedId = row.id">详情</ElButton>

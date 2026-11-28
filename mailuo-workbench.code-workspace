@@ -161,7 +161,7 @@
           "update-progress.cmd"
         ],
         "options": {
-          "cwd": "${workspaceFolder:Mailuo Backend}/工作进度监控台"
+          "cwd": "${workspaceFolder:Mailuo Backend}/progress"
         },
         "problemMatcher": [],
         "presentation": {

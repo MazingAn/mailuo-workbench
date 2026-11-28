@@ -28,7 +28,7 @@
 .mw-shell :is(h1,h2,h3,p,ol,ul) { margin:0; }
 .mw-shell button:where(:not(.el-button)) { display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;
   color:inherit;background:none;border:0;border-radius:6px;cursor:pointer;text-align:left; }
-.mw-shell button:hover:not(:disabled) { background:var(--mw-hover); }
+.mw-shell button:where(:not(.el-button)):hover:not(:disabled) { background:var(--mw-hover); }
 .mw-shell button:disabled { opacity:.4;cursor:default; }
 .mw-shell button:focus-visible { outline:2px solid var(--mw-green);outline-offset:2px; }
 .mw-shell :is(input,textarea,select):where(:not(.el-input__inner,.el-select__input,.el-textarea__inner,.el-checkbox__original,.el-radio__original)) { font:inherit;color:var(--mw-ink);background:var(--mw-surface); }

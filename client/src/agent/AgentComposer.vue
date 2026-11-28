@@ -19,7 +19,7 @@ const references=defineModel<ResourceRef[]>('references',{default:()=>[]})
 const shareProject=defineModel<string>('shareProject',{default:''})
 const projectRefs=computed(()=>references.value.filter(reference=>reference.kind==='PROJECT'))
 watch(projectRefs, projects => { if (shareProject.value && !projects.some(project => project.id === shareProject.value)) shareProject.value = '' })
-const props = withDefaults(defineProps<{ disabled?: boolean; busy?: boolean; placeholder: string; maxLength: number; label?: string; contextKey?: string; speechContext?:string }>(), { label: '合同消息' })
+const props = withDefaults(defineProps<{ disabled?: boolean; busy?: boolean; placeholder: string; maxLength: number; label?: string; contextKey?: string; speechContext?:string; allowResourcePicker?: boolean }>(), { label: '合同消息', allowResourcePicker: true })
 const emit = defineEmits<{ send: [message: string, references: ResourceRef[], shareProjectId: string] }>()
 const form = ref<HTMLFormElement>()
 const speech = ref<InstanceType<typeof SpeechInput>>()
@@ -84,7 +84,7 @@ function keyDown(event: Event) {
     <div class="agent-composer-tools">
       <input ref="picker" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,.log" hidden @change="fileSelected" />
       <ElButton text circle :icon="Plus" aria-label="添加对话附件" title="添加对话参考文件" :disabled="disabled || busy || readingFile || speechBusy" @click="picker?.click()" />
-      <ResourcePicker v-model="references" :disabled="disabled || busy || readingFile || speechBusy" />
+      <ResourcePicker v-if="allowResourcePicker" v-model="references" :disabled="disabled || busy || readingFile || speechBusy" />
       <ElDropdown trigger="click" popper-class="admin-theme" @command="outputRoute" @visible-change="speechSettings">
         <ElButton text circle :icon="Volume2" aria-label="朗读方式" :title="speechOutputRoute === 'server' ? '朗读默认使用服务器' : '朗读使用本机显卡'" />
         <template #dropdown><ElDropdownMenu><ElDropdownItem disabled>统一音色：{{ companySpeechVoice?.label || '正在读取公司配置…' }}</ElDropdownItem><ElDropdownItem command="auto" divided>{{replyAutoRead?'✓ ':''}}随回复朗读</ElDropdownItem><ElDropdownItem command="server" divided>{{ speechOutputRoute === 'server' ? '✓ ' : '' }}服务器朗读（默认）</ElDropdownItem><ElDropdownItem command="local" :disabled="!localSpeechGpu">{{ speechOutputRoute === 'local' ? '✓ ' : '' }}本机显卡朗读{{ localSpeechGpu ? '' : '（未检测到显卡）' }}</ElDropdownItem></ElDropdownMenu></template>

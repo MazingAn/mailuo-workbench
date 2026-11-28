@@ -53,6 +53,12 @@ public final class MarketFollowUpController {
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
     return writer.call(() -> customerHistory.read(actor(request), customerId, page, size));
   }
+  @GetMapping("/customers/{customerId}/follow-ups/{id}")
+  public mailuo.workbench.business.workforce.api.MarketFollowUp.CustomerItem detail(HttpServletRequest request,
+      @PathVariable String customerId, @PathVariable String id) {
+    return writer.call(() -> customerHistory.detail(actor(request), customerId, id));
+  }
+
   @PostMapping("/customers/{customerId}/follow-ups")
   public mailuo.workbench.business.workforce.api.MarketFollowUp.CustomerItem interview(HttpServletRequest request,
       @PathVariable String customerId,@RequestBody Interview form){

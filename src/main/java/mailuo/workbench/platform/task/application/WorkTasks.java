@@ -1,5 +1,7 @@
 package mailuo.workbench.platform.task.application;
 
+import static mailuo.workbench.platform.task.domain.WorkTask.REMINDER_CREATOR;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,7 +54,8 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
       if (!reader.employeeId().equals(employee)
           && !canRead(reader, task.organizationId(), task.ownerId()))
         continue;
-      if (task.status() == WorkTask.Status.IN_PROGRESS && task.ownerId().equals(employee))
+      if (task.status() == WorkTask.Status.IN_PROGRESS && task.filing() == WorkTask.Filing.INBOX
+          && task.ownerId().equals(employee))
         active.add(task);
       else past.add(task);
     }
@@ -68,7 +71,20 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
 
   public WorkTask create(
       Actor actor, String id, String title, String sopId, String ownerId, String organizationId) {
-    return creation(actor, id, title, sopId, ownerId, organizationId, false);
+    return create(actor, id, title, sopId, ownerId, organizationId, null);
+  }
+
+  public WorkTask create(Actor actor, String id, String title, String sopId, String ownerId,
+      String organizationId, Instant dueAt) {
+    var requested = prepareCreation(actor, id, title, sopId, ownerId, organizationId, dueAt);
+    return creationResult(actor, requested, store.create(requested));
+  }
+
+  public WorkTask read(Actor actor, String id) {
+    var result = store.find(id).orElseThrow(Missing::new);
+    if (!actor.employeeId().equals(result.ownerId()) && !canRead(actor, result.organizationId(), result.ownerId()))
+      throw new Forbidden();
+    return result;
   }
 
   /** Internal integration for checked business assignments. No HTTP endpoint exposes system authorship. */
@@ -79,11 +95,19 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
     organization(organizationId);
     if (!worksIn(ownerId, organizationId)) throw new Forbidden();
     store.create(WorkTask.create(text(id, "任务编号", 256), text(title, "任务名称", 500),
-        null, "system:work-reminder", ownerId, organizationId, now()));
+        null, REMINDER_CREATOR, ownerId, organizationId, now()));
   }
 
   public boolean reminderOpen(String id) {
-    return store.find(id).filter(task -> task.status() == WorkTask.Status.IN_PROGRESS).isPresent();
+    return store.find(id).filter(task -> task.status() == WorkTask.Status.IN_PROGRESS
+        && task.filing() == WorkTask.Filing.INBOX).isPresent();
+  }
+
+  @Override public boolean reminderDismissed(String id) {
+    return store.find(id).filter(task -> REMINDER_CREATOR.equals(task.creatorId()))
+        .filter(task -> task.filing() != WorkTask.Filing.INBOX || task.status() == WorkTask.Status.EXPIRED
+            || task.history().stream().anyMatch(event -> event.type() == WorkTask.Change.COMPLETED
+                && !REMINDER_CREATOR.equals(event.actorId()))).isPresent();
   }
 
   public boolean ownsTask(String id, String employee) {
@@ -91,23 +115,28 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
   }
 
   public void resolveBusinessReminder(String id) {
-    var pending = store.find(id).filter(task -> task.creatorId().equals("system:work-reminder")
-        && task.status() == WorkTask.Status.IN_PROGRESS);
-    if (pending.isEmpty()) return;
-    var task = pending.get();
-    try { store.saveChange(task.complete("system:work-reminder", now()), task.version()); }
-    catch (IllegalStateException changed) {
-      if (reminderOpen(id)) throw changed;
+    var current = store.find(id);
+    while (current.isPresent()) {
+      var task = current.get();
+      if (!REMINDER_CREATOR.equals(task.creatorId()) || task.status() != WorkTask.Status.IN_PROGRESS) return;
+      try {
+        store.saveChange(task.complete(REMINDER_CREATOR, now()), task.version());
+        return;
+      } catch (IllegalStateException conflict) {
+        current = store.find(id);
+        if (current.isPresent() && current.get().version() == task.version()) throw conflict;
+      }
     }
   }
 
   public WorkTask readCreation(
       Actor actor, String id, String title, String sopId, String ownerId, String organizationId) {
-    return creation(actor, id, title, sopId, ownerId, organizationId, true);
+    var requested = prepareCreation(actor, id, title, sopId, ownerId, organizationId, null);
+    return creationResult(actor, requested, read(actor, requested.id()));
   }
 
-  private WorkTask creation(Actor actor, String id, String title, String sopId, String ownerId,
-      String organizationId, boolean readCommitted) {
+  public WorkTask prepareCreation(Actor actor, String id, String title, String sopId, String ownerId,
+      String organizationId, Instant dueAt) {
     var owner = text(ownerId, "负责人", 256);
     var org = text(organizationId, "主责部门", 256);
     if (!actor.employeeId().equals(owner)) {
@@ -122,15 +151,17 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
         && !worksIn(owner, org))
       requireManage(actor, org, null);
     var sop = sopId == null || sopId.isBlank() ? null : text(sopId, "SOP 编号", 256);
-    var requested = WorkTask.create(
+    return WorkTask.create(
             text(id, "任务编号", 256),
             text(title, "任务名称", 500),
             sop,
             actor.employeeId(),
             owner,
             org,
-            now());
-    var result = readCommitted ? store.find(requested.id()).orElseThrow(Missing::new) : store.create(requested);
+            now(), dueAt);
+  }
+
+  private WorkTask creationResult(Actor actor, WorkTask requested, WorkTask result) {
     if (!result.sameCreation(requested)) throw new IllegalStateException("任务编号已被另一次创建使用");
     if (!actor.employeeId().equals(result.ownerId())
         && !canRead(actor, result.organizationId(), result.ownerId())) throw new Forbidden();
@@ -180,16 +211,51 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
 
   public WorkTask complete(Actor actor, String id, Long version) {
     var current = editable(actor, id, version);
+    if (actor.employeeId().equals(current.ownerId())) current.requireInbox();
     return save(current, current.complete(actor.employeeId(), now()));
+  }
+
+  public WorkTask expire(Actor actor, String id, Long version) {
+    var current = personal(actor, id, version);
+    return save(current, current.expire(actor.employeeId(), now()));
+  }
+
+  public WorkTask archive(Actor actor, String id, Long version) {
+    var current = personal(actor, id, version);
+    return save(current, current.archive(actor.employeeId(), now()));
+  }
+
+  public WorkTask delete(Actor actor, String id, Long version) {
+    var current = personal(actor, id, version);
+    return save(current, current.delete(actor.employeeId(), now()));
+  }
+
+  public WorkTask restore(Actor actor, String id, Long version) {
+    var current = personal(actor, id, version);
+    return save(current, current.restore(actor.employeeId(), now()));
+  }
+
+  public WorkTask reopen(Actor actor, String id, Long version) {
+    var current = personal(actor, id, version);
+    return save(current, current.reopen(actor.employeeId(), now()));
   }
 
   private WorkTask editable(Actor actor, String id, Long version) {
     var task = store.find(text(id, "任务编号", 256)).orElseThrow(Missing::new);
     if (!actor.employeeId().equals(task.ownerId()))
       requireManage(actor, task.organizationId(), task.ownerId());
+    return checkVersion(task, version);
+  }
+
+  private WorkTask personal(Actor actor, String id, Long version) {
+    var task = store.find(text(id, "任务编号", 256)).orElseThrow(Missing::new);
+    if (!actor.employeeId().equals(task.ownerId())) throw new Forbidden();
+    return checkVersion(task, version);
+  }
+
+  private static WorkTask checkVersion(WorkTask task, Long version) {
     if (version == null || version < 1) throw new IllegalArgumentException("请提供有效的任务版本");
     if (version != task.version()) throw new IllegalStateException("任务已改变，请刷新后重试");
-    if (task.status() == WorkTask.Status.COMPLETED) throw new IllegalStateException("该任务已完成");
     return task;
   }
 

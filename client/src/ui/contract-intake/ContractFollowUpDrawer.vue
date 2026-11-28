@@ -6,11 +6,11 @@ import { ArrowRight, Calendar, Check, EditPen, RefreshRight } from '@element-plu
 import { ElAlert, ElButton, ElDatePicker, ElForm, ElFormItem, ElIcon, ElInput, ElTag } from 'element-plus'
 import type { FollowUpNode, FollowUpPlan } from '../../api/contract-follow-up'
 import { errorMessage } from '../../api/workstation'
-import { loadFollowUp, loadTaskFollowUp, updateFollowUpDate } from '../../application/contract-follow-up'
-import { dependsOnAcceptance, isAcceptanceNode, manualActualEvidencePrefix } from '../../application/contract-intake'
-import ContractActualDialog from './ContractActualDialog.vue'
+import { isRecordedAcceptance, loadFollowUp, loadTaskFollowUp, updateFollowUpDate } from '../../application/contract-follow-up'
+import ContractChatActualForm from './ContractChatActualForm.vue'
+import ContractActualReceipt from './ContractActualReceipt.vue'
 import ContractFulfillmentDialog from './ContractFulfillmentDialog.vue'
-import ContractVerificationList from './ContractVerificationList.vue'
+import ContractFollowUpPriorities from './ContractFollowUpPriorities.vue'
 
 const props = defineProps<{ contractId?: string; taskId?: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -18,7 +18,9 @@ const plan = ref<FollowUpPlan>()
 const error = ref('')
 const busy = ref(false)
 const editingPlan = ref<FollowUpNode>()
-const editingActual = ref<FollowUpNode>()
+const editingActual = ref<string>()
+const receiptNodeId = ref<string>()
+const savingForm = computed(() => busy.value && !!(editingActual.value || editingPlan.value))
 const editingStatus = ref(false)
 const router=useRouter(),route=useRoute(),navigating=ref(false)
 async function openConversation(){
@@ -31,7 +33,7 @@ async function openConversation(){
 const date = ref<string | null>(null)
 const evidence = ref('')
 const labels: Record<FollowUpNode['state'], string> = {
-  UPCOMING: '待到期', DUE: '今日到期', OVERDUE: '已超期', DATE_NEEDED: '待核对',
+  UPCOMING: '计划未到期', DUE: '计划今日到期', OVERDUE: '计划已到期 · 待核实', DATE_NEEDED: '待核对',
   RECORDED: '已记录', LATE: '实际晚于计划', EVIDENCE_NEEDED: '待补凭证',
   CLOSED: '已确认', STOPPED: '已停止跟进',
 }
@@ -42,29 +44,6 @@ const sorted = computed(() => {
   const order: FollowUpNode['state'][] = ['DATE_NEEDED', 'OVERDUE', 'DUE', 'EVIDENCE_NEEDED', 'LATE', 'UPCOMING', 'RECORDED', 'CLOSED', 'STOPPED']
   return [...(plan.value?.nodes ?? [])].sort((a, b) =>
     Number(b.taskId === props.taskId) - Number(a.taskId === props.taskId) || order.indexOf(a.state) - order.indexOf(b.state))
-})
-const pending = computed(() => {
-  const eligible = (plan.value?.nodes ?? []).filter(node => node.canEditActual && node.state !== 'STOPPED'
-    && (node.kind === 'DELIVERY' || node.kind === 'PAYMENT')
-    && (!node.actualOn || !node.actualSource?.trim() || node.actualSource === '经办人确认'))
-  const reference = plan.value?.referenceOn
-  const due = eligible.filter(node => {
-    const deadline = node.expectedOn || node.plannedOn
-    return node.state !== 'EVIDENCE_NEEDED' && (reference && deadline
-      ? deadline <= reference : node.state === 'DUE' || node.state === 'OVERDUE')
-  }).sort((left, right) => (left.expectedOn || left.plannedOn || '').localeCompare(right.expectedOn || right.plannedOn || ''))
-  const evidenceNeeded = eligible.filter(node => node.state === 'EVIDENCE_NEEDED')
-  const depends = eligible.some(node => !node.plannedOn && !node.actualOn && dependsOnAcceptance(node.dueRule))
-  const acceptance = depends ? eligible.filter(node => !node.actualOn && !node.plannedOn && node.state === 'DATE_NEEDED'
-    && node.kind === 'DELIVERY' && isAcceptanceNode(node.label)) : []
-  return [
-    { label: '到期待核实', rows: due.map(node => ({ id: node.id, label: node.label,
-      detail: node.expectedOn ? `预计 ${node.expectedOn}` : `截止 ${node.plannedOn}` })) },
-    { label: '影响后续日期', rows: acceptance.map(node => ({ id: node.id, label: node.label,
-      detail: '补录实际验收日后可计算相关款项和质保期限' })) },
-    { label: '待补履约凭证', rows: evidenceNeeded.map(node => ({ id: node.id, label: node.label,
-      detail: node.plannedOn ? `约定 ${node.plannedOn}` : '补录实际日期和依据' })) },
-  ].filter(group => group.rows.length)
 })
 function tag(state: FollowUpNode['state']) {
   if (state === 'OVERDUE' || state === 'LATE') return 'danger'
@@ -83,6 +62,9 @@ function canPlan(node: FollowUpNode) {
 async function load() {
   busy.value = true
   error.value = ''
+  receiptNodeId.value = undefined
+  editingPlan.value = undefined
+  plan.value = undefined
   try {
     plan.value = props.taskId ? await loadTaskFollowUp(props.taskId) : await loadFollowUp(props.contractId ?? '')
   } catch (failure) { error.value = errorMessage(failure) }
@@ -91,6 +73,7 @@ async function load() {
 onMounted(load)
 
 function editPlan(node: FollowUpNode) {
+  receiptNodeId.value = undefined
   editingPlan.value = node
   editingActual.value = undefined
   date.value = node.plannedOn
@@ -101,20 +84,16 @@ function editActual(id: string) {
   const node = plan.value?.nodes.find(item => item.id === id)
   if (!node?.canEditActual || node.state === 'STOPPED' || busy.value) return
   editingPlan.value = undefined
-  editingActual.value = node
+  editingActual.value = id
+  receiptNodeId.value = undefined
   error.value = ''
 }
-function initialActualEvidence(node: FollowUpNode) {
-  const text = node.actualSource
-  if (!text || text === '经办人确认') return ''
-  return text.startsWith(manualActualEvidencePrefix) ? text.slice(manualActualEvidencePrefix.length) : text
-}
-async function saveDate(node: FollowUpNode, planned: boolean, dateValue: string, proof: string) {
-  if (!plan.value || busy.value) return
+async function savePlan() {
+  if (!plan.value || !editingPlan.value || !date.value || !evidence.value.trim() || busy.value) return
   busy.value = true
   error.value = ''
   try {
-    plan.value = await updateFollowUpDate(plan.value.contractId, node.id, planned, dateValue, proof)
+    plan.value = await updateFollowUpDate(plan.value.contractId, editingPlan.value.id, true, date.value, evidence.value.trim())
     editingPlan.value = undefined
     editingActual.value = undefined
     emit('changed')
@@ -122,19 +101,17 @@ async function saveDate(node: FollowUpNode, planned: boolean, dateValue: string,
   finally { busy.value = false }
 }
 
-function savePlan() {
-  if (editingPlan.value && date.value && evidence.value.trim())
-    void saveDate(editingPlan.value, true, date.value, evidence.value.trim())
-}
-
-function saveActual(actualOn: string, basis: string) {
-  if (editingActual.value) void saveDate(editingActual.value, false, actualOn, basis)
+function actualSaved(updated: FollowUpPlan, nodeId: string) {
+  plan.value = updated
+  receiptNodeId.value = nodeId
+  emit('changed')
 }
 </script>
 
 <template>
   <AdminDrawer :model-value="true" class="admin-theme admin-dialog" modal-class="admin-dialog-overlay" title="合同履约跟进"
-    size="min(660px, 95vw)" append-to-body @update:model-value="!$event && emit('close')">
+    size="min(660px, 95vw)" append-to-body :show-close="!savingForm" :close-on-click-modal="!savingForm"
+    :close-on-press-escape="!savingForm" @update:model-value="!$event && !savingForm && emit('close')">
     <section class="follow-up" aria-label="合同履约节点">
       <header v-if="plan" class="follow-up-heading">
         <div><h3>{{ plan.title }}</h3><small>{{ plan.number }}</small></div>
@@ -144,9 +121,11 @@ function saveActual(actualOn: string, basis: string) {
         </div>
       </header>
       <ElAlert v-if="error && !editingPlan && !editingActual" type="error" :title="error" :closable="false" show-icon />
+      <ElButton v-if="error && !plan && !busy" @click="load">重新读取</ElButton>
       <p v-if="busy && !plan" role="status">正在读取履约节点…</p>
       <p v-else-if="plan && !sorted.length" class="follow-up-muted">这份合同暂未登记履约节点。</p>
-      <ContractVerificationList :groups="pending" :disabled="busy" @edit="editActual" />
+      <ContractActualReceipt v-if="plan && receiptNodeId" :plan="plan" :node-id="receiptNodeId" @dismiss="receiptNodeId = undefined" />
+      <ContractFollowUpPriorities v-if="plan" :plan="plan" :disabled="busy" :show-archive="!isRecordedAcceptance(plan, receiptNodeId)" @edit="editActual" />
       <article v-for="node in sorted" :key="node.id" class="follow-up-node" :class="{ 'follow-up-current': taskId && node.taskId === taskId }">
         <div class="follow-up-heading">
           <div><small>{{ kinds[node.kind] }}</small><h4>{{ node.label }}</h4></div>
@@ -208,9 +187,8 @@ function saveActual(actualOn: string, basis: string) {
       </article>
     </section>
   </AdminDrawer>
-  <ContractActualDialog v-if="editingActual" :label="editingActual.label" :initial-date="editingActual.actualOn"
-    :initial-evidence="initialActualEvidence(editingActual)" :limit="500" :busy="busy" :error="error"
-    @close="editingActual = undefined" @save="saveActual" />
+  <ContractChatActualForm v-if="editingActual && plan" :contract-id="plan.contractId" :node-id="editingActual"
+    @close="editingActual = undefined" @changed="actualSaved" @busy="busy = $event" />
   <ContractFulfillmentDialog v-if="editingStatus && plan"
     :contract="{ id: plan.contractId, number: plan.number, title: plan.title }"
     @close="editingStatus = false" @saved="editingStatus = false; load(); emit('changed')" />

@@ -187,10 +187,10 @@ onMounted(refreshCatalog)
 </script>
 
 <template>
-  <AdminPage aria-labelledby="access-title">
+  <AdminPage class="access-page" aria-labelledby="access-title">
       <AdminPageToolbar title-id="access-title" title="权限配置" :icon="Lock">
-        <template #filters>
-          <div v-if="section === 'roles' || section === 'grants'" class="admin-filters" role="search" :aria-label="section === 'roles' ? '查找角色' : '查找授权员工'">
+        <template v-if="section === 'roles' || section === 'grants'" #filters>
+          <div class="admin-filters" role="search" :aria-label="section === 'roles' ? '查找角色' : '查找授权员工'">
             <ElInput v-if="section === 'roles'" v-model="query" class="admin-search" :prefix-icon="Search" clearable placeholder="搜索角色名称或编码" aria-label="搜索角色" />
             <ElSelectV2 v-else v-model="personSelection" class="admin-search" :options="employeeOptions" :loading="directoryLoading"
               :disabled="!!revokingId" popper-class="admin-theme admin-select-menu" filterable clearable allow-create default-first-option

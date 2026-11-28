@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 import mailuo.workbench.business.projects.api.ProjectFile.*;
 import mailuo.workbench.business.projects.application.ProjectTemplates;
+import mailuo.workbench.business.projects.domain.ProjectPhaseGuidance;
 import mailuo.workbench.business.projects.domain.ProjectRules;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,18 +20,75 @@ class ProjectTemplateTests {
   }
   @Test void tenTemplatesHaveUsableGuidanceAndIndependentKnowledgeLayouts() throws Exception {
     var templates = catalog().list();
+    var goals = new HashSet<String>();
+    var examples = new HashSet<String>();
     assertEquals(10, templates.size());
     assertEquals(10, templates.stream().map(Template::id).distinct().count());
     for (var template : templates) {
       assertFalse(template.phases().isEmpty());
       assertTrue(template.knowledgeSections().size() >= 6);
       assertTrue(template.fields().stream().allMatch(f -> f.guidance() != null && !f.guidance().isBlank()));
-      var phaseGuidance=java.util.stream.IntStream.range(0,template.phases().size()).mapToObj(index->mailuo.workbench.business.projects.domain.ProjectPhaseGuidance.forPhase(template,index)).toList();
-      assertEquals(template.phases().size(),new HashSet<>(phaseGuidance).size());
-      assertTrue(phaseGuidance.stream().allMatch(text->text.contains("项目知识库")));
+      var unknownVersion = new Template(template.id(), 99, template.name(), template.description(),
+          template.fields(), template.phases(), template.knowledgeSections());
+      for (int index = 0; index < template.phases().size(); index++) {
+        var guide = ProjectPhaseGuidance.details(template, index);
+        String phase = template.name() + " / " + template.phases().get(index);
+        assertTrue(goals.add(guide.goal()), phase);
+        assertTrue(examples.add(guide.example()), phase);
+        assertTrue(guide.actions().size() >= 2 && guide.actions().stream().noneMatch(String::isBlank), phase);
+        assertNotEquals(ProjectPhaseGuidance.details(unknownVersion, index), guide, phase);
+        assertTrue(List.of(guide.goal(), guide.contact(), guide.evidence(), guide.example(), guide.completion())
+            .stream().noneMatch(String::isBlank), phase);
+        var summary = ProjectPhaseGuidance.forPhase(template, index);
+        assertTrue(summary.contains("项目知识库") && summary.length() <= 2000, phase);
+      }
     }
     assertNotEquals(catalog().require("software-development", 1).knowledgeSections(),
         catalog().require("construction", 1).knowledgeSections());
+  }
+  @Test void fixedSnapshotsMatchPhaseNameAndNeverBorrowAnotherVersionsInstructions() throws Exception {
+    var software = catalog().require("software-development", 1);
+    var reordered = new Template(software.id(), 1, software.name(), null, software.fields(),
+        List.of("测试验收", "定制阶段"), software.knowledgeSections());
+    assertEquals(ProjectPhaseGuidance.details(software, 3), ProjectPhaseGuidance.details(reordered, 0));
+    assertTrue(ProjectPhaseGuidance.details(reordered, 1).goal().contains("定制阶段"));
+
+    var newVersion = new Template(software.id(), 2, software.name(), null, software.fields(),
+        software.phases(), software.knowledgeSections());
+    assertNotEquals(ProjectPhaseGuidance.details(software, 0), ProjectPhaseGuidance.details(newVersion, 0));
+    assertTrue(ProjectPhaseGuidance.details(newVersion, 0).goal().contains("需求调研"));
+  }
+  @Test void everyStandardStagePointsToExistingEvidenceSectionsForItsOwnTemplate() throws Exception {
+    var templates = catalog();
+    for (var template : templates.list()) {
+      var available = template.knowledgeSections().stream().map(Section::code).toList();
+      for (int index = 0; index < template.phases().size(); index++) {
+        var sections = ProjectPhaseGuidance.sourceSections(template, index);
+        var phase = template.name() + " / " + template.phases().get(index);
+        assertTrue(sections.size() >= 2 && sections.size() <= 3, phase);
+        assertTrue(available.containsAll(sections), phase);
+        assertEquals(sections.size(), new HashSet<>(sections).size(), phase);
+        assertFalse(sections.contains("contracts"), phase);
+      }
+    }
+    assertEquals(List.of("siteRecords", "design", "overview"),
+        ProjectPhaseGuidance.sourceSections(templates.require("construction", 1), 0));
+    assertEquals(List.of("research", "communications", "overview"),
+        ProjectPhaseGuidance.sourceSections(templates.require("professional-service", 1), 0));
+  }
+
+  @Test void missingSnapshotSectionsAndNonstandardStagesYieldOnlyKnownEvidenceLocations() throws Exception {
+    var original = catalog().require("construction", 1);
+    var partial = new Template(original.id(), 1, original.name(), null, original.fields(),
+        List.of("移交", "前期准备", "自定义核对"), List.of(new Section("design", "图纸存档", null)));
+    assertEquals(List.of("design"), ProjectPhaseGuidance.sourceSections(partial, 0));
+    assertEquals(List.of("design"), ProjectPhaseGuidance.sourceSections(partial, 1));
+    assertTrue(ProjectPhaseGuidance.sourceSections(partial, 2).isEmpty());
+    assertTrue(ProjectPhaseGuidance.sourceSections(partial, -1).isEmpty());
+    assertTrue(ProjectPhaseGuidance.sourceSections(partial, 3).isEmpty());
+    var otherVersion = new Template(original.id(), 2, original.name(), null, original.fields(),
+        original.phases(), original.knowledgeSections());
+    assertTrue(ProjectPhaseGuidance.sourceSections(otherVersion, 0).isEmpty());
   }
   @Test void draftsKeepMissingFieldsAndOperatorsCanChangeRequirementsAndAddFields() throws Exception {
     var template = catalog().require("general", 1);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { ElAlert, ElButton } from 'element-plus'
 import MessageMarkdown from '../../agent/MessageMarkdown.vue'
 import UserMessage from '../../agent/UserMessage.vue'
@@ -12,16 +12,18 @@ import { useProjectSharing } from '../use-project-sharing'
 import type { ConversationKind } from '../../api/conversation-organization'
 import type { FollowUpActualAction, FollowUpMessage, FollowUpPlan } from '../../api/contract-follow-up'
 import { errorMessage } from '../../api/workstation'
-import { askFollowUp, loadFollowUpChat } from '../../application/contract-follow-up'
+import { askFollowUp, isRecordedAcceptance, loadFollowUp, loadFollowUpChat } from '../../application/contract-follow-up'
 import { readConversationOrganization, saveConversationOrganization, startConversation, recordConversationActivity } from '../../application/conversation-organization'
 import ConversationOrganizer from '../history/ConversationOrganizer.vue'
 import { confirmAction } from '../primitives/confirm-action'
 import {useReplyStream} from '../../application/reply-stream'
 import ReplyProgress from '../../agent/ReplyProgress.vue'
 import ContractChatActualForm from './ContractChatActualForm.vue'
+import ContractFollowUpPriorities from './ContractFollowUpPriorities.vue'
+import ContractActualReceipt from './ContractActualReceipt.vue'
 
-const props = withDefaults(defineProps<{ contractId: string; composerTarget?: HTMLElement; scrollTarget?:HTMLElement; historyKind?: ConversationKind; speechContext?:string }>(), { historyKind: 'CONTRACT_FOLLOW_UP' })
-const emit = defineEmits<{ busy: [active: boolean]; changed: [plan: FollowUpPlan] }>()
+const props = withDefaults(defineProps<{ contractId: string; plan?: FollowUpPlan; composerTarget?: HTMLElement; scrollTarget?:HTMLElement; historyKind?: ConversationKind; speechContext?:string }>(), { historyKind: 'CONTRACT_FOLLOW_UP' })
+const emit = defineEmits<{ busy: [active: boolean]; changed: [plan: FollowUpPlan]; actualSaved: [plan: FollowUpPlan, nodeId: string] }>()
 const messages = ref<FollowUpMessage[]>([])
 const history = ref<HTMLElement>()
 const question = ref('')
@@ -32,7 +34,11 @@ const deleted = ref(false), organizing = ref(false)
 const references=ref<ResourceRef[]>([]),shareProject=ref(''),sharing=useProjectSharing()
 const reply=reactive(useReplyStream())
 const editingActual = ref(false), actualProposal = ref<FollowUpActualAction>()
-const savedNotice = ref('')
+const targetNode = ref<string>()
+const localPlan = shallowRef<FollowUpPlan>()
+const plan = computed(() => props.plan ?? localPlan.value)
+const receipt = shallowRef<{ plan: FollowUpPlan; nodeId: string }>()
+watch(() => props.plan, updated => { if (updated !== receipt.value?.plan) receipt.value = undefined })
 const savingActual = ref(false)
 
 function formBusy(value: boolean) {
@@ -40,14 +46,18 @@ function formBusy(value: boolean) {
   emit('busy', value || !!pending.value)
 }
 
-function openActualForm(proposal?: FollowUpActualAction) {
+function openActualForm(proposal?: FollowUpActualAction, nodeId?: string) {
   actualProposal.value = proposal
+  targetNode.value = nodeId
   editingActual.value = true
-  savedNotice.value = ''
+  receipt.value = undefined
 }
-function actualSaved(plan: FollowUpPlan) {
-  savedNotice.value = '履约记录已保存，相关预计期限已重新计算。'
+function actualSaved(plan: FollowUpPlan, nodeId: string) {
+  receipt.value = { plan, nodeId }
+  localPlan.value = plan
   emit('changed', plan)
+  emit('actualSaved', plan, nodeId)
+  void scroll(true)
 }
 
 let followLatest=true,detachScroll=()=>{}
@@ -76,6 +86,7 @@ async function load() {
       messages.value = await loadFollowUpChat(props.contractId)
       references.value=(messages.value.at(-1)?.references||[]).slice(0,8)
       if (messages.value.length && !entry.conversationStarted) await startConversation(props.historyKind, props.contractId)
+      if (!props.plan) localPlan.value = await loadFollowUp(props.contractId)
     }
   }
   catch (failure) { error.value = errorMessage(failure) }
@@ -92,7 +103,7 @@ async function changeDeleted(value: boolean) {
     const entry = await readConversationOrganization(props.historyKind, props.contractId)
     await saveConversationOrganization(props.historyKind, props.contractId,
       { version: entry.version, category: entry.category, projectId: entry.projectId, state: value ? 'DELETED' : 'ACTIVE' })
-    messages.value = []; await load()
+    messages.value = []; receipt.value = undefined; localPlan.value = undefined; await load()
   } catch (failure) { error.value = errorMessage(failure) }
   finally { loading.value = false }
 }
@@ -130,7 +141,7 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
   <section class="follow-up-chat" :class="{ 'follow-up-chat-inline': !!composerTarget }" aria-label="合同跟进对话">
     <div class="admin-section-toolbar">
       <ElButton v-if="!deleted && historyKind !== 'CONTRACT_DRAFT'" text :disabled="loading || !!pending" @click="organizing = true">整理对话</ElButton>
-      <ElButton v-if="!deleted" text :disabled="loading || !!pending" @click="openActualForm()">修改履约记录</ElButton>
+      <ElButton v-if="!deleted && plan?.nodes.some(n => n.canEditActual && n.state !== 'STOPPED' && (n.kind === 'DELIVERY' || n.kind === 'PAYMENT'))" text :disabled="loading || !!pending" @click="openActualForm()">修改履约记录</ElButton>
       <ElButton v-if="!deleted && historyKind !== 'CONTRACT_DRAFT'" text type="danger" :disabled="loading || !!pending" @click="changeDeleted(true)">删除对话</ElButton>
     </div>
     <template v-if="deleted"><ElAlert title="这段跟进对话已删除" type="info" :closable="false" /><ElButton :disabled="loading" @click="changeDeleted(false)">恢复跟进对话</ElButton></template>
@@ -143,26 +154,28 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
           <ElButton v-for="action in message.actions" :key="action.nodeId" :disabled="!!pending" @click="openActualForm(action)">核对并修改 · {{ action.label }}</ElButton>
         </div>
         <ReferenceSources :references="message.references" />
-        <SpeechPlayback v-if="index<messages.length-1 || pending || !reply.audioState || reply.audioState==='stopped' || reply.audioError" :context-key="contractId" :text="message.answer" :disabled="!!pending" />
+        <SpeechPlayback v-if="index<messages.length-1 || reply.active || !reply.audioState || reply.audioState==='stopped' || reply.audioError" :context-key="contractId" :text="message.answer" :disabled="!!pending" />
         </AgentMessage>
       </div>
-      <div v-if="pending" class="follow-up-chat-turn">
+      <div v-if="pending && reply.active" class="follow-up-chat-turn">
         <AgentMessage role="user" label="你"><span class="follow-up-user-label">你</span><UserMessage class="contract-message-text" :text="pending" /></AgentMessage>
         <AgentMessage role="assistant" label="脉络助手">
         <ReplyProgress :text="reply.text" :status="reply.status" :active="reply.active" :audio-state="reply.audioState" :audio-error="reply.audioError" :paused="reply.paused" @toggle-audio="reply.toggleAudio" @stop-audio="reply.stopAudio" @replay-audio="reply.replayAudio" />
         </AgentMessage>
       </div>
     </div>
-    <ReplyProgress v-if="!pending && reply.audioState" :text="error?reply.text:''" :status="reply.status" :active="false" :audio-state="reply.audioState" :audio-error="reply.audioError" :paused="reply.paused" @toggle-audio="reply.toggleAudio" @stop-audio="reply.stopAudio" @replay-audio="reply.replayAudio" />
+    <ReplyProgress v-if="!reply.active && reply.audioState" :text="error && reply.phase !== 'complete' ? reply.text : ''" :status="reply.status" :active="false" :audio-state="reply.audioState" :audio-error="reply.audioError" :paused="reply.paused" @toggle-audio="reply.toggleAudio" @stop-audio="reply.stopAudio" @replay-audio="reply.replayAudio" />
     <ElAlert v-if="error" type="error" :title="error" :closable="false" show-icon />
-    <ElAlert v-if="savedNotice" :title="savedNotice" type="success" show-icon @close="savedNotice = ''" />
+    <ContractFollowUpPriorities v-if="plan && !deleted" :plan="plan" :disabled="loading || !!pending" :show-archive="!isRecordedAcceptance(receipt?.plan, receipt?.nodeId)"
+      @edit="id => openActualForm(undefined, id)" />
+    <ContractActualReceipt v-if="receipt && !deleted" :plan="receipt.plan" :node-id="receipt.nodeId" @dismiss="receipt = undefined" />
     <p v-if="sharing.warning.value" role="alert">{{sharing.warning.value}}<ElButton link :loading="sharing.sharing.value" @click="sharing.retry">重试项目共享</ElButton></p>
     <Teleport :to="composerTarget ?? 'body'" :disabled="!composerTarget">
       <AgentComposer v-if="!deleted" v-model="question" v-model:references="references" v-model:share-project="shareProject" :context-key="contractId" :max-length="16000" label="合同消息"
         :speech-context="['合同履约对话',...messages.slice(-2).map(message=>message.question),speechContext].filter(Boolean).join('\n').slice(-2800)" placeholder="询问合同内容或履约情况…" :disabled="loading || !!pending" :busy="!!pending" @send="ask" />
     </Teleport>
     <ConversationOrganizer v-if="organizing" :kind="historyKind" :subject-id="contractId" title="合同履约跟进对话" @close="organizing = false" @saved="organizing = false" />
-    <ContractChatActualForm v-if="editingActual" :contract-id="contractId" :proposal="actualProposal" @close="editingActual = false" @changed="actualSaved" @busy="formBusy" />
+    <ContractChatActualForm v-if="editingActual" :contract-id="contractId" :node-id="targetNode" :proposal="actualProposal" @close="editingActual = false" @changed="actualSaved" @busy="formBusy" />
   </section>
 </template>
 

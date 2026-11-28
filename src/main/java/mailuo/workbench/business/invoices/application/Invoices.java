@@ -17,13 +17,27 @@ public final class Invoices {
   private void manage(Actor actor,Entry row){access.require(actor,MANAGE,row.organizationId(),row.ownerId());}
   public View view(Actor actor,String id){return view(actor,readable(actor,id).invoice());}
   public List<Source> previewLinks(Actor actor,Links links){if(context(actor).organizations().isEmpty())throw new AccessDenied();return links(actor,Objects.requireNonNullElse(links,new Links(null,null,null)),true);}
-  private List<Source> links(Actor actor,Links links,boolean strict){var result=new ArrayList<Source>();String[][] refs={{"CUSTOMER",links.customerId()},{"CONTRACT",links.contractId()},{"PROJECT",links.projectId()}};for(var ref:refs)if(ref[1]!=null)try{result.add(sources.resolve(actor,ref[0],ref[1]));}catch(InvoiceSources.Unavailable missing){if(strict)throw new IllegalArgumentException("关联的客户、合同或项目当前不可访问");result.add(new Source(ref[0],ref[1],"当前不可读取",0,null,List.of(),false));}return result;}
+  private List<Source> links(Actor actor,Links links,boolean strict){return links(actor,links,strict,false);}
+  private List<Source> links(Actor actor,Links links,boolean strict,boolean readOnly){
+    var result=new ArrayList<Source>();
+    String[][] refs={{"CUSTOMER",links.customerId()},{"CONTRACT",links.contractId()},{"PROJECT",links.projectId()}};
+    for(var ref:refs) if(ref[1]!=null) try {
+      result.add(readOnly?sources.forConversation(actor,ref[0],ref[1]):sources.resolve(actor,ref[0],ref[1]));
+    } catch(InvoiceSources.Unavailable missing) {
+      if(strict)throw new IllegalArgumentException("关联的客户、合同或项目当前不可访问");
+      result.add(new Source(ref[0],ref[1],"当前不可读取",0,null,List.of(),false));
+    }
+    return result;
+  }
   private List<String> issues(Data data,List<Source> refs){var result=new ArrayList<>(data.missing());var customer=refs.stream().filter(r->r.kind().equals("CUSTOMER")&&r.available()).findFirst().orElse(null);var contract=refs.stream().filter(r->r.kind().equals("CONTRACT")&&r.available()).findFirst().orElse(null);var project=refs.stream().filter(r->r.kind().equals("PROJECT")&&r.available()).findFirst().orElse(null);
     for(var source:refs)if(!source.available())result.add(source.kind()+"关联当前不可读取");
     for(var source:List.of(Optional.ofNullable(contract),Optional.ofNullable(project)))if(source.isPresent()&&source.get().customerId()!=null&&customer!=null&&!source.get().customerId().equals(customer.id())&&!source.get().customerId().equals(customer.customerId()))result.add("所选客户与"+source.get().title()+"的客户不一致");
     if(contract!=null&&project!=null&&!project.contractIds().contains(contract.id()))result.add("项目尚未人工确认关联此合同");return List.copyOf(result);
   }
-  private View view(Actor actor,Entry row){var refs=links(actor,row.data().links(),false);return new View(row,refs,issues(row.data(),refs),access.permits(actor,MANAGE,row.organizationId(),row.ownerId())&&row.status()==Status.DRAFT,access.permits(actor,CONFIRM,row.organizationId(),row.ownerId()));}
+  public View forConversation(Actor actor,String id){return view(actor,readable(actor,id).invoice(),true);}
+  public Entry primary(Actor actor,String id){return readable(actor,id).invoice();}
+  private View view(Actor actor,Entry row){return view(actor,row,false);}
+  private View view(Actor actor,Entry row,boolean readOnly){var refs=links(actor,row.data().links(),false,readOnly);return new View(row,refs,issues(row.data(),refs),access.permits(actor,MANAGE,row.organizationId(),row.ownerId())&&row.status()==Status.DRAFT,access.permits(actor,CONFIRM,row.organizationId(),row.ownerId()));}
   public View save(Actor actor,String id,Save input) {
     if(id==null||!id.equals(InvoiceFile.id(id))||input==null||input.data()==null||input.version()<0)
       throw new IllegalArgumentException("发票表单无效");

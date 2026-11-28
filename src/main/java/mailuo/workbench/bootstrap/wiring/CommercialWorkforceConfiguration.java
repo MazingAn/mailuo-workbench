@@ -2,6 +2,12 @@ package mailuo.workbench.bootstrap.wiring;
 
 import com.mongodb.client.MongoDatabase;
 import java.time.Clock;
+import mailuo.workbench.bootstrap.ops.CustomerInterviewActions;
+import mailuo.workbench.business.crm.application.CrmCustomers;
+import mailuo.workbench.business.workforce.adapter.out.mongo.MongoInterviewActions;
+import mailuo.workbench.business.workforce.port.out.InterviewActionStore;
+import mailuo.workbench.platform.task.application.WorkTasks;
+import tools.jackson.databind.json.JsonMapper;
 import mailuo.workbench.business.crm.api.CrmPositionAccess;
 import mailuo.workbench.business.crm.api.CustomerDirectory;
 import mailuo.workbench.business.workforce.adapter.out.mongo.MongoCommercialStaff;
@@ -24,6 +30,13 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 public class CommercialWorkforceConfiguration {
+  @Bean InterviewActionStore interviewActionStore(MongoDatabase db) { return new MongoInterviewActions(db); }
+
+  @Bean CustomerInterviewActions interviewActions(CrmCustomers customers, CrmPositionAccess access,
+      CustomerFollowUpHistory history, WorkTasks tasks, DirectoryQuery directory, InterviewActionStore actions, JsonMapper json) {
+    return new CustomerInterviewActions(customers, access, history, tasks, directory, actions, json);
+  }
+
   @Bean MongoFollowUps followUpStore(MongoDatabase db) {
     return new MongoFollowUps(db);
   }

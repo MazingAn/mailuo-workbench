@@ -61,13 +61,26 @@ public final class Projects implements ProjectReferences {
   public View view(Actor actor, String id) {
     var project = requireReadable(actor, id);
     // Confirmed IDs are filtered again. Project access never discloses a revoked contract reference.
-    var visible = project.contracts().stream().filter(link -> {
-      try { contracts.requireReadable(actor, link.contractId()); return true; }
-      catch (Missing | AccessDenied unavailable) { return false; }
-    }).toList();
+    var visible = new ArrayList<ContractLink>();
+    var summaries = new ArrayList<ContractSummary>();
+    for (var link : project.contracts()) {
+      try {
+        summaries.add(contracts.readableSummary(actor, link.contractId()));
+        visible.add(link);
+      } catch (Missing | AccessDenied unavailable) { /* Contract invisible to this project reader. */ }
+    }
     var safe = new Project(project.id(), project.version(), project.information(), project.template(),
         visible, project.createdBy(), project.createdAt(), project.updatedAt());
-    return new View(safe, ProjectRules.validate(project.information(), project.template()));
+    var ownerId = project.information().ownerId();
+    var ownerName = directory.findPerson(ownerId).map(person -> person.displayName()).orElse(ownerId);
+    return new View(safe, ProjectRules.validate(project.information(), project.template()), List.copyOf(summaries), ownerName);
+  }
+
+  public Project forConversation(Actor actor, String id) {
+    var project = requireReadable(actor, id);
+    var links = project.contracts().stream().filter(link -> contracts.readableForConversation(actor, link.contractId())).toList();
+    return new Project(project.id(), project.version(), project.information(), project.template(), links,
+        project.createdBy(), project.createdAt(), project.updatedAt());
   }
 
   public Page list(Actor actor, String organizationId, int offset, int limit) {
@@ -75,22 +88,79 @@ public final class Projects implements ProjectReferences {
     var scanned = store.page(organizationId, offset, limit);
     var readable = scanned.stream()
         .filter(p -> access.permits(actor, "projects.read", p.information().organizationId(), p.information().ownerId()));
-    var items = readable.map(p -> new Summary(p.id(), p.version(), p.information().name(),
-        p.information().organizationId(), p.information().ownerId(), p.template().id(),
-        p.information().status(), p.updatedAt())).toList();
+    var items = readable.map(Projects::summary).toList();
     return new Page(items, offset + scanned.size(), scanned.size() == limit);
+  }
+
+  public List<Summary> exactNames(Actor actor, List<String> names, int limit) {
+    if (names.isEmpty() || names.size() > 512 || limit < 1 || limit > 51) throw new IllegalArgumentException("项目名称查询无效");
+    var result = new ArrayList<Summary>();
+    String cursor = "";
+    while (result.size() < limit) {
+      var page = store.namedAfter(names, cursor, 50);
+      for (var project : page) {
+        cursor = project.id();
+        if (access.permits(actor, "projects.read", project.information().organizationId(), project.information().ownerId()))
+          result.add(summary(project));
+        if (result.size() == limit) break;
+      }
+      if (page.size() < 50) break;
+    }
+    return List.copyOf(result);
+  }
+
+  boolean hasReadableProject(Actor actor) {
+    for (int offset = 0; ; offset += 100) {
+      var page = store.page(null, offset, 100);
+      if (page.stream().anyMatch(p -> access.permits(actor, "projects.read", p.information().organizationId(), p.information().ownerId())))
+        return true;
+      if (page.size() < 100) return false;
+    }
   }
 
   /** Bounded reverse references; the caller receives only projects they can currently read. */
   public List<String> relatedIds(Actor actor, String customerId, String contractId, int limit) {
     if (limit < 1 || limit > 5 || customerId == null && contractId == null)
       throw new IllegalArgumentException("关联项目查询无效");
-    var result = new ArrayList<String>();
+    return readableRelated(actor, customerId, contractId, limit).stream().map(Project::id).toList();
+  }
+
+  public List<Summary> confirmedForContract(Actor actor, String contractId) {
+    return confirmedProjects(actor, contractId).stream().map(Projects::summary).toList();
+  }
+
+  List<Project> confirmedProjects(Actor actor, String contractId) {
+    contracts.requireReadable(actor, contractId);
+    return readableRelated(actor, null, contractId, Integer.MAX_VALUE);
+  }
+
+  List<Project> confirmedProjectsForConversation(Actor actor, String contractId) {
+    if (!contracts.readableForConversation(actor, contractId)) throw new Missing();
+    return readableRelated(actor, null, contractId, Integer.MAX_VALUE).stream()
+        .filter(project -> project.contracts().stream().anyMatch(link -> contractId.equals(link.contractId())
+            && link.confirmedAt() != null && link.confirmedBy() != null && !link.confirmedBy().isBlank()))
+        .toList();
+  }
+
+  public Optional<ProjectContracts.Contract> confirmedContract(Actor actor, String projectId, String contractId) {
+    var contract = contracts.requireReadable(actor, contractId);
+    var project = requireReadable(actor, projectId);
+    return project.contracts().stream().filter(link -> link.contractId().equals(contractId))
+        .findFirst().map(link -> contract);
+  }
+
+  private static Summary summary(Project p) {
+    return new Summary(p.id(), p.version(), p.information().name(), p.information().organizationId(),
+        p.information().ownerId(), p.template().id(), p.information().status(), p.updatedAt());
+  }
+
+  private List<Project> readableRelated(Actor actor, String customerId, String contractId, int limit) {
+    var result = new ArrayList<Project>();
     for (int offset = 0; result.size() < limit; offset += 100) {
       var page = store.related(customerId, contractId, offset, 100);
       for (var project : page) {
         if (access.permits(actor, "projects.read", project.information().organizationId(), project.information().ownerId()))
-          result.add(project.id());
+          result.add(project);
         if (result.size() == limit) break;
       }
       if (page.size() < 100) break;
@@ -114,6 +184,18 @@ public final class Projects implements ProjectReferences {
       if (!old.template().id().equals(input.templateId()) || old.template().version() != input.templateVersion())
         throw new IllegalArgumentException("已有项目固定使用建档时的模板版本");
     }
+    var project = prepareSave(actor, id, input, existing, existing.map(Project::contracts).orElse(List.of()));
+    boolean saved = existing.isEmpty() ? store.insert(project) : store.replace(project, input.version());
+    if (!saved) {
+      var concurrent = requireReadable(actor, id);
+      if (input.version() == 0 && concurrent.version() == 1 && concurrent.createdBy().equals(actor.employeeId())
+          && concurrent.information().equals(input)) return view(actor, id);
+      throw new IllegalStateException("项目已有更新，请重新读取");
+    }
+    return view(actor, id);
+  }
+
+  Project prepareSave(Actor actor, String id, Input input, Optional<Project> existing, List<ContractLink> links) {
     access.require(actor, "projects.manage", input.organizationId(), input.ownerId());
     access.require(actor, "projects.read", input.organizationId(), input.ownerId());
     directory.findOrganization(input.organizationId()).orElseThrow(() -> new IllegalArgumentException("项目归属部门不存在"));
@@ -127,16 +209,8 @@ public final class Projects implements ProjectReferences {
     ProjectRules.validate(input, template);
     var now = clock.instant();
     if (existing.isEmpty() && input.version() != 0) throw new IllegalStateException("项目尚未创建");
-    var project = new Project(id, input.version() + 1, input, template, existing.map(Project::contracts).orElse(List.of()),
+    return new Project(id, input.version() + 1, input, template, links,
         existing.map(Project::createdBy).orElse(actor.employeeId()), existing.map(Project::createdAt).orElse(now), now);
-    boolean saved = existing.isEmpty() ? store.insert(project) : store.replace(project, input.version());
-    if (!saved) {
-      var concurrent = requireReadable(actor, id);
-      if (input.version() == 0 && concurrent.version() == 1 && concurrent.createdBy().equals(actor.employeeId())
-          && concurrent.information().equals(input)) return view(actor, id);
-      throw new IllegalStateException("项目已有更新，请重新读取");
-    }
-    return view(actor, id);
   }
 
   public CandidatePage candidates(Actor actor, String id, int offset) {
@@ -145,35 +219,52 @@ public final class Projects implements ProjectReferences {
     var result = new ArrayList<Candidate>();
     var scanned = contracts.page(actor, offset, 50);
     for (var contract : scanned) {
-      var reasons = new ArrayList<String>();
-      int score = 0;
-      if (contract.customerId().equals(project.information().customerId())) { score += 50; reasons.add("客户编号一致"); }
-      var reference = project.information().values().get("contractNumber");
-      if (reference != null && reference.strip().equalsIgnoreCase(contract.number())) { score += 80; reasons.add("录入的合同编号一致"); }
-      String name = normalize(project.information().name()), title = normalize(contract.title());
-      if (name.length() >= 4 && title.length() >= 4 && (name.contains(title) || title.contains(name))) {
-        score += 20; reasons.add("项目名称与合同标题相近");
-      }
-      if (score > 0) result.add(new Candidate(contract.id(), contract.number(), contract.title(), contract.customerId(),
-          contract.revision(), score, List.copyOf(reasons)));
+      var candidate = match(project, contract);
+      if (candidate.score() > 0) result.add(candidate);
     }
     result.sort(Comparator.comparingInt(Candidate::score).reversed().thenComparing(Candidate::contractId));
     return new CandidatePage(List.copyOf(result), offset + scanned.size(), scanned.size() == 50);
   }
 
+  static Candidate match(Project project, ProjectContracts.Contract contract) {
+    var reasons = new ArrayList<String>();
+    int score = 0;
+    if (contract.customerId() != null && contract.customerId().equals(project.information().customerId())) {
+      score += 50; reasons.add("客户编号一致");
+    }
+    var reference = project.information().values().get("contractNumber");
+    if (reference != null && reference.strip().equalsIgnoreCase(contract.number())) { score += 80; reasons.add("录入的合同编号一致"); }
+    String name = normalize(project.information().name()), title = normalize(contract.title());
+    if (name.length() >= 4 && title.length() >= 4 && (name.contains(title) || title.contains(name))) {
+      score += 20; reasons.add("项目名称与合同标题相近");
+    }
+    return new Candidate(contract.id(), contract.number(), contract.title(), contract.customerId(),
+        contract.revision(), score, List.copyOf(reasons));
+  }
+
   public View confirmContract(Actor actor, String id, String contractId, Confirm input) {
-    var project = requireReadable(actor, id); manage(actor, project);
+    var project = requireReadable(actor, id);
+    manage(actor, project);
     if (!input.confirmed()) throw new IllegalArgumentException("请人工确认项目与合同的对应关系");
     var contract = contracts.requireReadable(actor, contractId);
+    var link = confirmedLink(actor, contract, input);
+    var updated = withLink(project, link, input.version());
+    if (!store.replace(updated, input.version())) throw new IllegalStateException("项目已有更新，请重新读取");
+    return view(actor, id);
+  }
+
+  ContractLink confirmedLink(Actor actor, ProjectContracts.Contract contract, Confirm input) {
     if (contract.revision() != input.contractRevision()) throw new IllegalStateException("合同版本已变化，请重新核对");
-    var link = new ContractLink(contractId, contract.revision(), ProjectRules.text(input.role(), 80),
+    return new ContractLink(contract.id(), contract.revision(), ProjectRules.text(input.role(), 80),
         input.note() == null ? null : ProjectRules.text(input.note(), 1000), actor.employeeId(), clock.instant());
+  }
+
+  Project withLink(Project project, ContractLink link, long expected) {
     var links = new ArrayList<>(project.contracts());
-    links.removeIf(item -> item.contractId().equals(contractId));
+    links.removeIf(item -> item.contractId().equals(link.contractId()));
     if (links.size() >= 100) throw new IllegalArgumentException("项目关联合同最多 100 份");
     links.add(link);
-    replaceLinks(project, input.version(), links);
-    return view(actor, id);
+    return withLinks(project, expected, links);
   }
 
   public View unlinkContract(Actor actor, String id, String contractId, long version) {
@@ -183,12 +274,23 @@ public final class Projects implements ProjectReferences {
   }
 
   private void replaceLinks(Project project, long expected, List<ContractLink> links) {
-    if (project.version() != expected) throw new IllegalStateException("项目已有更新，请重新读取");
-    if (!store.replace(new Project(project.id(), expected + 1, project.information(), project.template(),
-        links, project.createdBy(), project.createdAt(), clock.instant()), expected))
+    if (!store.replace(withLinks(project, expected, links), expected))
       throw new IllegalStateException("项目已有更新，请重新读取");
   }
-  private void manage(Actor actor, Project project) {
+  Project withLinks(Project project, long expected, List<ContractLink> links) {
+    if (project.version() != expected) throw new IllegalStateException("项目已有更新，请重新读取");
+    return new Project(project.id(), expected + 1, project.information(), project.template(),
+        links, project.createdBy(), project.createdAt(), clock.instant());
+  }
+  boolean canManage(Actor actor, Project project) {
+    var info = project.information();
+    return access.permits(actor, "projects.manage", info.organizationId(), info.ownerId());
+  }
+  boolean canRead(Actor actor, Project project) {
+    var info = project.information();
+    return access.permits(actor, "projects.read", info.organizationId(), info.ownerId());
+  }
+  void manage(Actor actor, Project project) {
     access.require(actor, "projects.manage", project.information().organizationId(), project.information().ownerId());
   }
   private static String normalize(String value) { return value.toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{P}]", ""); }

@@ -7,7 +7,7 @@ import { errorMessage } from '../api/workstation'
 import { conversationKey, loadConversationHistory, organizationRevision, recentConversationRevision, recoverLocalConversations } from '../application/conversation-organization'
 import { viewer } from '../application/session'
 import AgentConversationList from '../agent/AgentConversationList.vue'
-import { readConversationOrganization, saveConversationOrganization } from '../application/conversation-organization'
+import { saveConversationOrganization } from '../application/conversation-organization'
 import ConversationOrganizer from './history/ConversationOrganizer.vue'
 import { confirmAction } from './primitives/confirm-action'
 
@@ -64,7 +64,7 @@ async function action(key: string, command: string) {
   }
   actionBusy.value = true; error.value = ''
   try {
-    const entry = await readConversationOrganization(item.subject.kind,item.subject.id)
+    const entry = item.organization
     await saveConversationOrganization(item.subject.kind,item.subject.id,{version:entry.version,category:entry.category,projectId:entry.projectId,state:command === 'archive'?'ARCHIVED':'DELETED'})
     await load()
   } catch (failure) { error.value=errorMessage(failure) }

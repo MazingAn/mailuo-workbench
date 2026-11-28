@@ -9,6 +9,7 @@ import AdminDialog from '../primitives/AdminDialog.vue'
 import {confirmAction} from '../primitives/confirm-action'
 import ContractDetailsDrawer from '../contract-intake/ContractDetailsDrawer.vue'
 import InvoiceLinksPanel from '../invoices/InvoiceLinksPanel.vue'
+import CustomerInterviewRecord from './CustomerInterviewRecord.vue'
 
 const props=defineProps<{customerId:string;canMaintain:boolean}>(),router=useRouter()
 const graph=shallowRef<CustomerGraph>(),history=shallowRef<{items:CustomerInterview[];hasMore:boolean}>()
@@ -21,7 +22,6 @@ const contracts=computed(()=>graph.value?.nodes.filter(node=>node.type==='CONTRA
 const busy=computed(()=>saving.value)
 const serialized=()=>mode.value==='relationships'?JSON.stringify([owner.value,collaborators.value]):JSON.stringify(interview.value)
 const hasChanges=computed(()=>dialog.value&&serialized()!==original.value)
-const recordedTime=(at:string)=>new Date(at).toLocaleString('zh-CN',{hour12:false})
 let sequence=0
 function role(id:string){return graph.value?.edges.find(e=>e.fromId===id&&e.type!=='CONTRACT')?.type==='OWNER'?'负责人':'协作员工'}
 async function load(target=0){
@@ -68,7 +68,8 @@ defineExpose({hasChanges,busy,cancel})
     <section v-if="contracts.length" class="relation-contracts" aria-label="客户关联合同"><h3>关联合同</h3><article v-for="contract in contracts" :key="contract.id"><div><strong>{{contract.name}}</strong><small>{{contract.contract?.number}}</small></div><ElButton v-if="contract.contract&&(contract.contract.canViewDraft||contract.contract.canFinance||contract.contract.canTechnical)" @click="details=contract.id">合同详情</ElButton><ElButton v-if="contract.contract&&(contract.contract.canMaintainFulfillment||contract.contract.canFinance)" @click="router.push({name:'contract-follow-up-chat',params:{contractId:contract.id}})">进入对话</ElButton></article></section>
     <header class="relation-toolbar"><h2 class="admin-section-heading">访谈与跟进</h2><ElButton v-if="canMaintain" type="primary" :disabled="loading" @click="openInterview">记录访谈</ElButton></header>
     <p v-if="!canMaintain" class="relation-muted">访谈记录由客户维护岗位查阅与登记。</p><p v-else-if="!loading&&!history?.items.length" class="relation-muted">暂无访谈记录。登记沟通结果与下一步后，可在这里持续回看。</p>
-    <article v-for="record in history?.items||[]" :key="record.id" class="interview-card"><header><strong>{{record.subject}}</strong><time>{{recordedTime(record.recordedAt)}}</time></header><dl><template v-if="record.outcome"><dt>沟通结果</dt><dd>{{record.outcome}}</dd></template><template v-if="record.nextStep"><dt>下一步</dt><dd>{{record.nextStep}}</dd></template></dl><small>登记人 · {{record.recordedByName}}</small></article>
+    <CustomerInterviewRecord v-for="record in history?.items||[]" :key="record.id" :record="record" can-open
+      @open="router.push({name:'crm-interview-detail',params:{personId:record.customerId,interviewId:record.id}})" />
     <footer v-if="page>0||history?.hasMore" class="relation-toolbar"><span>第 {{page+1}} 页</span><div><ElButton :disabled="loading||page===0" @click="load(page-1)">上一页</ElButton><ElButton :disabled="loading||!history?.hasMore" @click="load(page+1)">下一页</ElButton></div></footer>
     <AdminDialog v-model="dialog" :title="mode==='relationships'?'维护客户关系':'记录客户访谈'" width="min(640px,94vw)" :before-close="closeEditor" :close-on-click-modal="false">
       <ElAlert v-if="formError" :title="formError" type="error" :closable="false" show-icon />
@@ -83,5 +84,5 @@ defineExpose({hasChanges,busy,cancel})
   </section>
 </template>
 <style scoped>
-.customer-relationships{display:grid;gap:16px;min-width:0}.relation-toolbar,.relation-toolbar>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.relation-people{display:flex;gap:12px;flex-wrap:wrap}.relation-people article{display:grid;gap:6px;padding:14px 18px;border:1px solid var(--line);border-radius:10px;min-width:150px}.relation-people span,.relation-muted,.interview-card small,.interview-card time{color:var(--muted);font-size:12px}.relation-contracts{display:grid;gap:10px}.relation-contracts h3{font-size:14px}.relation-contracts article{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.relation-contracts article>div{flex:1;min-width:180px;overflow-wrap:anywhere}.relation-contracts small{display:block;color:var(--muted);margin-top:5px}.interview-card{border:1px solid var(--line);border-radius:10px;padding:18px;overflow-wrap:anywhere}.interview-card header{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.interview-card dl{margin:16px 0;display:grid;gap:8px}.interview-card dt{font-size:12px;color:var(--muted)}.interview-card dd{margin:0;white-space:pre-wrap;line-height:1.6}.customer-relationships :deep(.el-select){width:100%}
+.customer-relationships{display:grid;gap:16px;min-width:0}.relation-toolbar,.relation-toolbar>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.relation-people{display:flex;gap:12px;flex-wrap:wrap}.relation-people article{display:grid;gap:6px;padding:14px 18px;border:1px solid var(--line);border-radius:10px;min-width:150px}.relation-people span,.relation-muted{color:var(--muted);font-size:12px}.relation-contracts{display:grid;gap:10px}.relation-contracts h3{font-size:14px}.relation-contracts article{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.relation-contracts article>div{flex:1;min-width:180px;overflow-wrap:anywhere}.relation-contracts small{display:block;color:var(--muted);margin-top:5px}.customer-relationships :deep(.el-select){width:100%}
 </style>

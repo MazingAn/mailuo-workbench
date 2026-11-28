@@ -42,12 +42,21 @@ public final class CustomerRelationships {
     return graph(actor, id, customer.name(), customer.organizationId(), true);
   }
 
+  public CustomerGraph readForConversation(Actor actor, String id, boolean includeContracts) {
+    var customer = customers.requireReadable(actor, id);
+    return graph(actor, id, customer.name(), customer.organizationId(), true, includeContracts ? contracts.forConversation(actor, id) : List.of());
+  }
+
   public CustomerGraph readAssigned(Actor actor, String id) {
     var customer = market.requireAssigned(actor, id);
     return graph(actor, id, customer.name(), customer.organizationId(), false);
   }
 
   private CustomerGraph graph(Actor actor, String id, String name, String organizationId, boolean crmReader) {
+    return graph(actor, id, name, organizationId, crmReader, contracts.forCustomer(actor, id, crmReader));
+  }
+
+  private CustomerGraph graph(Actor actor, String id, String name, String organizationId, boolean crmReader, List<CustomerContracts.Node> contractNodes) {
     var people = links.get(id);
     var staff = assignees.status(organizationId,
         people.edges().stream().map(PersonEdge::personId).toList());
@@ -61,7 +70,7 @@ public final class CustomerRelationships {
           crmReader ? person != null && person.available() : null));
       edges.add(new Edge(edge.type(), PERSON, personId, CUSTOMER, id));
     }
-    for (var contract : contracts.forCustomer(actor, id, crmReader)) {
+    for (var contract : contractNodes) {
       nodes.add(new Node(NodeType.CONTRACT, contract.id(), contract.title(), null, contract.contract()));
       edges.add(new Edge(CONTRACT, CUSTOMER, id, NodeType.CONTRACT, contract.id()));
     }

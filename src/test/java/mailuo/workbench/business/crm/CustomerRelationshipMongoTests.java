@@ -77,6 +77,9 @@ class CustomerRelationshipMongoTests {
         store.insert(new CustomerCard("outside-contract-scope", "样本设备公同", "other", null, null, null, null, null, true, 0));
         var customers = new CrmCustomers(store, null, id -> true, access, id -> false, clock);
         var names = List.of("样本设备公同");
+        assertEquals(List.of("disabled"), customers.exactNames(reader,names,8).stream().map(CustomerCard::id).toList());
+        assertEquals(List.of("correct"), customers.exactNames(reader,List.of("CORRECT"),8).stream().map(CustomerCard::id).toList());
+        assertTrue(customers.exactNames(outsider,names,8).isEmpty());
         assertEquals("correct", customers.suggestCompany(manager, names, Set.of("sales")).orElseThrow().id());
         assertEquals("correct", customers.suggestCompany(reader, names, Set.of("sales", "other")).orElseThrow().id());
         assertTrue(customers.suggestCompany(outsider, names, Set.of("sales", "other")).isEmpty());

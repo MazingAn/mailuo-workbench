@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import mailuo.workbench.ai.transcription.api.SpeechProcessing;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,6 +30,7 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
   private static final class Job {
     final String id; final CompletableFuture<Void> done = new CompletableFuture<>();
     volatile boolean cancelled, started;
+    Future<Map<String,Object>> response;
     boolean live, textComplete;
     String text;
     Job(String id) { this.id = id; }
@@ -45,7 +47,9 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
 
   public Map<String,Object> status() {
     var worker=process;
-    if(!closed&&worker!=null&&!worker.isAlive()&&state.equals("ready"))state="failed";
+    if(worker!=null&&!worker.isAlive()){
+      synchronized(wire){if(!closed&&process==worker&&state.equals("ready"))state="failed";}
+    }
     return Map.of("state",state,"configured",!command.isEmpty(),"queued",jobs.size(),"processId",worker==null||!worker.isAlive()?0:worker.pid(),"device",device,"lastFailure",diagnostics.lastFailure());
   }
   public void markWarming() { if (!command.isEmpty()) state="warming"; }
@@ -57,7 +61,7 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
       job=jobs.get(id);
       if(job==null){cancelled.put(id,System.nanoTime());while(cancelled.size()>256)cancelled.remove(cancelled.keySet().iterator().next());return false;}
       job.cancelled = true;
-      if (job.started && process != null && process.isAlive()) {
+      if (active == job && job.started && process != null && process.isAlive()) {
         try { write(Map.of("operation","cancel","requestId",id)); } catch (IOException ignored) {}
       }
     }
@@ -65,7 +69,13 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
     catch (InterruptedException failure) { Thread.currentThread().interrupt(); }
     catch (TimeoutException failure) {
       // 合作取消失效时回收卡住的进程，不能谎报已释放并让后续请求一直占用。
-      synchronized(wire){if(active==job)stop("cancel_timeout",failure);}
+      synchronized (wire) {
+        if (active == job) {
+          // 强制回收后，作业不再等待旧进程管道或下游回调结束。
+          stop("cancel_timeout",failure);
+          if (job.response != null) job.response.cancel(true);
+        }
+      }
       try{job.done.get(2,TimeUnit.SECONDS);}catch(Exception unfinished){throw new SpeechProcessing.Unavailable("语音任务停止尚未确认，请稍后重试",unfinished);}
     }
     catch (ExecutionException ignored) {}
@@ -82,7 +92,6 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
     if(!Set.of("synthesize-stream","synthesize-live").contains(request.operation()))throw new IllegalArgumentException("连续朗读操作无效");
     return execute(request, frames);
   }
-  @SuppressWarnings("unchecked")
   private Map<String,Object> execute(Request request, java.util.function.Consumer<Map<String,Object>> frames) {
     if (request.operation().equals("status")) return status();
     if (request.operation().equals("cancel")) return Map.of("cancelled",cancel(request.text()));
@@ -95,7 +104,7 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
       if(stopped!=null&&System.nanoTime()-stopped<TimeUnit.MINUTES.toNanos(2)){capacity.release();return Map.of("cancelled",true);}
       if (jobs.putIfAbsent(job.id,job) != null) { capacity.release(); throw new IllegalArgumentException("语音任务编号重复"); }
     }
-    boolean acquired=false; Future<Map<String,Object>> response=null;
+    boolean acquired=false;
     try {
       long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);
       while (!(acquired=lock.tryLock(100,TimeUnit.MILLISECONDS))) {
@@ -113,36 +122,18 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
           var started=process;
           diagnostics.event("started",started.pid(),request.operation(),job.id,null);
           started.onExit().thenAccept(exited->{
-            if(!closed&&process==exited){state="failed";diagnostics.event("unexpected_exit",exited.pid(),"exit_code="+exited.exitValue(),job.id,null);}
+            synchronized(wire){
+              if(!closed&&process==exited){state="failed";diagnostics.event("unexpected_exit",exited.pid(),"exit_code="+exited.exitValue(),job.id,null);}
+            }
           });
         }
         state=request.operation().startsWith("warmup")?"warming":"busy"; active=job;
-        write(new Request(request.operation(),request.audio(),request.text(),job.id,request.context(),request.voice())); job.started=true;
+        write(new Request(request.operation(),request.audio(),request.text(),job.id,request.context(),request.voice()));
+        var reader=input;
+        job.response=reads.submit(()->readResponse(job,reader,frames));
+        job.started=true;
       }
-      var reader=input;
-      response=reads.submit(()->{
-        RuntimeException deliveryFailure=null;
-        while(true){
-          var line=new StringBuilder();
-          int c;
-          while((c=reader.read())!=-1&&c!='\n') {
-            if(line.length()>=8_000_000)throw new IOException("语音结果超出协议大小");
-            line.append((char)c);
-          }
-          if(c==-1)throw new EOFException("语音进程提前结束");
-          Map<String,Object> frame=json.readValue(line.toString(),Map.class);
-          if(frames==null||!Boolean.FALSE.equals(frame.get("done"))){
-            if(deliveryFailure!=null)return Map.of("ok",true,"cancelled",true,"done",true);
-            return frame;
-          }
-          if(deliveryFailure==null)try{frames.accept(frame);}catch(RuntimeException failure){
-            // 仍读完取消确认，避免下一任务读到上一任务剩下的帧。
-            deliveryFailure=failure;
-            synchronized(wire){write(Map.of("operation","cancel","requestId",job.id));}
-          }
-        }
-      });
-      var result=new LinkedHashMap<>(response.get(frames==null?150:1200,TimeUnit.SECONDS));
+      var result=new LinkedHashMap<>(job.response.get(frames==null?150:1200,TimeUnit.SECONDS));
       if(!Boolean.TRUE.equals(result.get("ok")))throw new SpeechProcessing.Unavailable("语音处理失败，请检查语音引擎运行环境");
       if(result.get("device") instanceof String selectedDevice)device=selectedDevice;
       result.remove("ok");
@@ -155,10 +146,37 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
       if(failure instanceof SpeechProcessing.Unavailable expected)throw expected;
       throw new SpeechProcessing.Unavailable("离线语音引擎不可用或处理超时",failure);
     } finally {
-      if(response!=null&&!response.isDone())response.cancel(true);
+      if(job.response!=null&&!job.response.isDone())job.response.cancel(true);
       if(acquired){active=null;if(!closed&&!state.equals("failed"))state="ready";lock.unlock();}
-      jobs.remove(job.id,job);job.done.complete(null);capacity.release();
+      jobs.remove(job.id,job);capacity.release();job.done.complete(null);
     }
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String,Object> readResponse(Job job, BufferedReader reader, Consumer<Map<String,Object>> frames) throws IOException {
+    boolean deliveryFailed=false;
+    while(active==job){
+      var line=new StringBuilder();
+      int c;
+      while((c=reader.read())!=-1&&c!='\n') {
+        if(line.length()>=8_000_000)throw new IOException("语音结果超出协议大小");
+        line.append((char)c);
+      }
+      if(c==-1)throw new EOFException("语音进程提前结束");
+      Map<String,Object> frame=json.readValue(line.toString(),Map.class);
+      if(frames==null||!Boolean.FALSE.equals(frame.get("done"))){
+        if(deliveryFailed)return Map.of("ok",true,"cancelled",true,"done",true);
+        return frame;
+      }
+      if(!job.cancelled&&!deliveryFailed)try{frames.accept(frame);}catch(RuntimeException failure){
+        // 合作取消继续读至确认；旧回调不得向随后启动的引擎写命令。
+        deliveryFailed=true;
+        synchronized(wire){
+          if(active==job&&!job.cancelled&&process!=null)write(Map.of("operation","cancel","requestId",job.id));
+        }
+      }
+    }
+    throw new CancellationException();
   }
 
   private void write(Object value)throws IOException {
@@ -167,7 +185,7 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
   private Map<String,Object> updateText(Request request) {
     synchronized(wire) {
       var job=jobs.get(request.requestId());
-      if(job==null||!job.live||!job.started||job.cancelled||process==null||!process.isAlive())
+      if(job==null||active!=job||!job.live||!job.started||job.cancelled||process==null||!process.isAlive())
         throw new IllegalArgumentException("连续朗读任务未就绪或已结束");
       if(!request.text().startsWith(job.text)||(job.textComplete&&!request.text().equals(job.text)))
         throw new IllegalArgumentException("连续朗读正文只能在原文之后追加");

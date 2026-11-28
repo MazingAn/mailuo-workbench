@@ -9,6 +9,7 @@ import mailuo.workbench.business.contracts.api.ContractFollowUp.Planned;
 
 public interface ContractFollowUpStore {
   record TaskLink(String taskId, String period) {}
+  record TaskNode(String taskId, String contractId, String nodeId) {}
   List<State> activeAfter(String cursor, int limit);
   List<String> pendingRemovalAfter(String cursor, int limit);
   boolean isDeleted(String contractId);
@@ -18,6 +19,7 @@ public interface ContractFollowUpStore {
   Map<String, Planned> planned(String contractId);
   void recordPlan(String contractId, String nodeId, Planned planned, String employee, Instant at);
   Map<String, TaskLink> tasks(String contractId);
+  List<TaskNode> taskNodes(java.util.Set<String> taskIds);
   void linkTask(String contractId, String nodeId, TaskLink task);
   java.util.Optional<String> contractForTask(String taskId);
 }

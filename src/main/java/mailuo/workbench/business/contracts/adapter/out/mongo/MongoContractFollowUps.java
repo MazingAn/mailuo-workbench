@@ -92,5 +92,11 @@ public final class MongoContractFollowUps implements ContractFollowUpStore {
     return row == null ? java.util.Optional.empty() : java.util.Optional.of(row.getString("contractId"));
   }
 
+  @Override public List<TaskNode> taskNodes(java.util.Set<String> taskIds) {
+    return links.find(in("taskId", taskIds)).projection(new Document("contractId", 1).append("nodeId", 1).append("taskId", 1))
+        .map(row -> new TaskNode(row.getString("taskId"), row.getString("contractId"), row.getString("nodeId")))
+        .into(new java.util.ArrayList<>());
+  }
+
   private static String key(String contractId, String nodeId) { return contractId + ":" + nodeId; }
 }

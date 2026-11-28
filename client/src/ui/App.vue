@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import AdminDialog from './primitives/AdminDialog.vue'
-import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, ChevronRight, ChevronsUpDown, ContactRound, Files, ListTodo, LogOut,
-  MessagesSquare, Network, Orbit, PanelLeft, PanelsTopLeft, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, FolderKanban, History } from 'lucide-vue-next'
+  MessagesSquare, Network, Orbit, PanelLeft, PanelsTopLeft, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, FolderKanban, History, X } from 'lucide-vue-next'
 import { ElButton, ElConfigProvider, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import { interfaceLocale } from './locale'
 import { canManageAccess } from '../application/access'
@@ -28,9 +28,20 @@ const router = useRouter()
 const actions = ref<HTMLElement>()
 const originalVisible = ref(false)
 const originalOverlay = ref(false)
-const sidebarToggled = ref(false)
+const desktopCollapsed = ref(false), mobileNavigation = ref(false)
+const navToggle = ref<HTMLButtonElement>(), navClose = ref<HTMLButtonElement>()
 const newConversation = ref(0)
 const sidebarSize = useSidebarWidth()
+const smallWindow = computed(() => sidebarSize.viewport.value <= 650)
+const sidebarVisible = computed(() => smallWindow.value ? mobileNavigation.value : !desktopCollapsed.value)
+async function toggleNavigation() {
+  if (!smallWindow.value) { desktopCollapsed.value = !desktopCollapsed.value; return }
+  mobileNavigation.value = !mobileNavigation.value
+  await nextTick()
+  if (mobileNavigation.value) navClose.value?.focus()
+  else navToggle.value?.focus()
+}
+watch(smallWindow, () => { mobileNavigation.value = false })
 const accountInfo = ref(false)
 const refreshPermissions = () => { void refreshSession().catch(() => {}) }
 onMounted(() => window.addEventListener('focus',refreshPermissions))
@@ -43,10 +54,17 @@ const crmVisible = computed(() => Boolean(crmContext.value?.readableOrganization
   || crmContext.value?.canConfigure || crmContext.value?.canManageUnitNatures))
 const directoryVisible = computed(() => !!viewer.value && canBrowsePeople(viewer.value))
 const businessHome = computed(() => ({ name: directoryVisible.value ? 'people' : crmVisible.value ? 'crm-customers' : 'my-tasks' }))
-const chatModeTarget = computed(() => route.name === 'general-chat' ? route.fullPath : { name: 'general-chat' })
+const lastChat = ref(''), lastBusiness = ref('')
+watch(() => viewer.value?.employeeId, () => {lastChat.value='';lastBusiness.value=''}, {flush:'sync'})
+watch(() => route.fullPath, path => {
+  if(!viewer.value || !route.name || ['login','restricted'].includes(String(route.name)))return
+  if(conversationMode.value)lastChat.value=path
+  else if(!String(route.name).endsWith('-new'))lastBusiness.value=path
+}, {immediate:true})
+const chatModeTarget = computed(() => conversationMode.value ? route.fullPath : lastChat.value || {name:'general-chat'})
 const businessModeTarget = computed(() => route.name === 'contract-conversation'
   ? contractLocation('ledger', { ...route.query, draft: String(route.params.draftId ?? '') })
-  : businessHome.value)
+  : lastBusiness.value || businessHome.value)
 const contractListTarget = computed(() => ({ name: 'contract-intake', query: { view: 'ledger', scope: 'list' } }))
 const mode = computed(() => conversationMode.value && originalVisible.value ? 'review' : 'focus')
 const navigation = computed(() => {
@@ -56,6 +74,7 @@ const navigation = computed(() => {
     { label: '日常业务', items: [
       { name: 'projects', label: '项目管理', icon: FolderKanban, visible: canReadProjects(account), path: '/projects' },
       { name: 'my-tasks', label: '我的待办', icon: ListTodo, visible: true, path: '/tasks/' },
+      { name: 'workplace-directory', label: '工作通讯录', icon: ContactRound, visible: true, path: '/workplace-directory' },
       { name: 'crm-customers', label: '客户管理', icon: UsersRound, visible: crmVisible.value, path: '/crm/' },
       { name: 'contract-intake', label: '合同台账', icon: Files, visible: canAccessContracts.value, path: '/contracts/', query: { view: 'ledger' } },
       {name:'invoices',label:'发票与财务资料',icon:Files,visible:canReadInvoices(account),path:'/invoices'},
@@ -71,8 +90,9 @@ const navigation = computed(() => {
 watch(viewer, account => { if (!account) void router.replace({ name: 'login' }) })
 watch(()=>viewer.value?.employeeId,id=>{if(id)void warmSpeechLexicon().catch(()=>{})},{immediate:true})
 watch(viewer, account => { if (account) void refreshCrmContext().catch(() => undefined) }, { immediate: true })
-watch(() => route.fullPath, () => { if (sidebarSize.viewport.value <= 650) sidebarToggled.value = false })
+watch(() => route.fullPath, () => { mobileNavigation.value = false })
 async function createConversation() {
+  mobileNavigation.value = false
   if (route.name === 'general-chat') { newConversation.value++; return }
   await router.push({ name: 'general-chat' })
 }
@@ -90,8 +110,11 @@ function accountCommand(command: string) {
   <RouterView v-if="!viewer || route.name === 'login'" />
   <div v-else class="workspace mw-shell" :data-layout="mode"
     :style="{ '--mw-sidebar-width': sidebarSize.width.value + 'px' }"
-    :class="{ 'nav-collapsed': sidebarToggled, 'has-original': originalVisible && conversationMode, 'is-resizing-sidebar': sidebarSize.dragging.value }">
-    <aside id="workspace-navigation" class="mw-sidebar" aria-label="一级导航" :inert="originalOverlay">
+    :class="{ 'nav-collapsed': smallWindow ? mobileNavigation : desktopCollapsed, 'has-original': originalVisible && conversationMode, 'is-resizing-sidebar': sidebarSize.dragging.value }">
+    <button v-if="mobileNavigation" class="mw-nav-backdrop" type="button" tabindex="-1" aria-label="收起导航" @click="toggleNavigation" />
+    <aside id="workspace-navigation" class="mw-sidebar" aria-label="一级导航" :inert="originalOverlay"
+      @keydown.esc="mobileNavigation && toggleNavigation()">
+      <button v-if="mobileNavigation" ref="navClose" type="button" class="mw-close-navigation" aria-label="关闭侧栏" @click="toggleNavigation"><X aria-hidden="true" /></button>
       <RouterLink :to="businessHome" class="mw-brand" aria-label="脉络工作台">
         <span class="mw-emblem"><Orbit aria-hidden="true" /></span><strong>脉络</strong><span class="mw-edition">工作空间</span>
       </RouterLink>
@@ -105,7 +128,7 @@ function accountCommand(command: string) {
       <div v-show="conversationMode" class="mw-chat-nav">
         <RecentConversations v-if="conversationMode" @create="createConversation">
         <div class="mw-side-links">
-          <RouterLink :to="{ name: 'general-chat', query: { manage: '1' } }"><History aria-hidden="true" />会话管理<ArrowUpRight aria-hidden="true" /></RouterLink>
+          <RouterLink :to="{ name: 'general-chat', query: { manage: '1' } }" :aria-current="route.query.manage === '1' ? 'page' : 'false'" @click="mobileNavigation = false"><History aria-hidden="true" />会话管理<ArrowUpRight aria-hidden="true" /></RouterLink>
         </div>
         </RecentConversations>
       </div>
@@ -113,7 +136,8 @@ function accountCommand(command: string) {
         <template v-for="group in navigation" :key="group.label">
           <div class="mw-nav-caption">{{ group.label }}</div>
           <RouterLink v-for="item in group.items" :key="item.label" :to="item.name === 'contract-intake' ? contractListTarget : { name: item.name, query: item.query }"
-            :aria-label="item.label" :title="item.label" :class="{ 'is-current': route.path.startsWith(item.path) && (!item.query?.view || route.query.view === item.query.view) }">
+            :aria-label="item.label" :title="item.label" :class="{ 'is-current': route.path.startsWith(item.path) }"
+            :aria-current="route.path.startsWith(item.path) ? 'page' : 'false'">
             <component :is="item.icon" aria-hidden="true" /><span>{{ item.label }}</span>
           </RouterLink>
         </template>
@@ -136,10 +160,10 @@ function accountCommand(command: string) {
         @pointerup="sidebarSize.finish" @pointercancel="sidebarSize.finish" @lostpointercapture="sidebarSize.finish"
         @keydown="sidebarSize.keyboard" @dblclick="sidebarSize.reset" />
     </aside>
-    <div class="workspace-main mw-main">
+    <div class="workspace-main mw-main" :inert="mobileNavigation">
       <header class="mw-location" :inert="originalOverlay">
-        <button type="button" class="mw-icon-button" aria-label="展开或收起侧栏" aria-controls="workspace-navigation"
-          @click="sidebarToggled = !sidebarToggled"><PanelLeft aria-hidden="true" /></button>
+        <button ref="navToggle" type="button" class="mw-icon-button" aria-label="展开或收起侧栏" aria-controls="workspace-navigation"
+          :aria-expanded="sidebarVisible" @click="toggleNavigation"><PanelLeft aria-hidden="true" /></button>
         <div v-if="route.name === 'contract-intake'" class="mw-breadcrumb">
           <span>合同</span><ChevronRight aria-hidden="true" /><strong>{{ route.query.draft && route.query.scope !== 'list' ? '合同录入' : '合同台账' }}</strong>
         </div>

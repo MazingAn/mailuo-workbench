@@ -27,19 +27,25 @@ export async function refreshConversationOrganization() {
 }
 export const readConversationOrganization = (kind: ConversationKind, id: string) =>
   withSession(() => conversationOrganizationApi.read(kind, id))
+function remember(entry: OrganizationEntry) {
+  const updated = { ...entries.value }
+  if (entry.kind === 'CONTRACT_FOLLOW_UP') delete updated[conversationKey('CONTRACT_DRAFT', entry.subjectId)]
+  updated[conversationKey(entry.kind, entry.subjectId)] = entry
+  entries.value = updated
+}
 export async function startConversation(kind: ConversationKind, id: string) {
   const entry = await withSession(() => conversationOrganizationApi.start(kind, id))
-  entries.value = { ...entries.value, [conversationKey(kind, id)]: entry }
+  remember(entry)
   return entry
 }
 export const startContractConversation = (id: string) => startConversation('CONTRACT_DRAFT', id)
 export async function recordConversationActivity(kind: ConversationKind, id: string) {
   const entry = await withSession(() => conversationOrganizationApi.activity(kind, id))
-  entries.value = { ...entries.value, [conversationKey(kind, id)]: entry }
+  remember(entry)
 }
 export async function saveConversationOrganization(kind: ConversationKind, id: string, input: OrganizationChange) {
   const entry = await withSession(() => conversationOrganizationApi.save(kind, id, input))
-  entries.value = { ...entries.value, [conversationKey(kind, id)]: entry }
+  remember(entry)
   return entry
 }
 export const loadConversationHistory = (filter: HistoryFilter) => withSession(() => conversationOrganizationApi.history(filter))

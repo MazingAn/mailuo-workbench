@@ -9,7 +9,7 @@ import mailuo.workbench.platform.identity.adapter.in.http.BearerSessionToken;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/projects/{id}/knowledge-space")
+@RequestMapping("/api/v1/projects")
 public final class ProjectKnowledgeController {
   private final ProjectKnowledge knowledge;
   private final Identity identity;
@@ -18,8 +18,13 @@ public final class ProjectKnowledgeController {
     this.knowledge = knowledge; this.identity = identity; this.writer = writer;
   }
   private Actor actor(HttpServletRequest r) { return identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization"))); }
-  @GetMapping public Space open(HttpServletRequest r, @PathVariable String id) { return writer.call(() -> knowledge.open(actor(r), id)); }
-  @PutMapping public Space layout(HttpServletRequest r, @PathVariable String id, @RequestBody Layout input) {
+  @GetMapping("/contract-archive-targets") public java.util.List<ArchiveTarget> archiveTargets(HttpServletRequest r,
+      @RequestParam String contractId) { return knowledge.archiveTargets(actor(r), contractId); }
+  @GetMapping("/{id}/knowledge-space") public Opened open(HttpServletRequest r, @PathVariable String id,
+      @RequestParam(required = false) String archiveContract) {
+    return writer.call(() -> knowledge.openForViewer(actor(r), id, archiveContract));
+  }
+  @PutMapping("/{id}/knowledge-space") public Space layout(HttpServletRequest r, @PathVariable String id, @RequestBody Layout input) {
     return knowledge.layout(actor(r), id, input);
   }
 }

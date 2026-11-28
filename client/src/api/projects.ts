@@ -14,16 +14,49 @@ export interface ProjectInput {
 export interface ProjectSummary { id: string; version: number; name: string; organizationId: string; ownerId: string; templateId: string; status: ProjectStatus; updatedAt: string }
 export interface ContractLink { contractId: string; revision: number; role: string; note: string | null; confirmedBy: string; confirmedAt: string }
 export interface ProjectRecord { id: string; version: number; information: ProjectInput; template: ProjectTemplate; contracts: ContractLink[] }
-export interface ProjectView { project: ProjectRecord; missingRequired: string[] }
+export interface ProjectContractSummary {
+  id: string; number: string; title: string; revision: number
+  amount: string | null; currency: string | null; amountSource: string | null
+  signedOn: string | null; fulfillmentStatus: import('./contract-intake').FulfillmentStatus
+  subject: string | null; deliveryCycle: string | null; technicalExcerpt: string | null
+  technicalSource: string | null; filename: string | null; canViewDraft: boolean; canFollowUp: boolean
+}
+export interface ProjectView {
+  project: ProjectRecord; missingRequired: string[]; contractSummaries: ProjectContractSummary[]; ownerName: string
+}
 export interface Page<T> { items: T[]; nextOffset: number; hasMore: boolean }
 export interface ProjectContext { organizations: { id: string; name: string; canManage: boolean }[] }
 export interface PersonOption { id: string; name: string }
 export interface ContractCandidate { contractId: string; number: string; title: string; customerId: string; revision: number; score: number; reasons: string[] }
-export interface KnowledgeSpace { id: string; projectId: string; version: number; sections: KnowledgeSection[] }
+export interface ArchiveTarget { id: string; name: string }
+export interface LinkedProjectProgress {
+  projectId: string; name: string; projectStatus: ProjectStatus
+  state: 'NOT_STARTED' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED'
+  progress: number; currentStage: string | null
+}
+export interface KnowledgeSpace {
+  id: string; projectId: string; version: number; sections: KnowledgeSection[]; canUpload: boolean
+  sourceContract: { id: string; number: string; title: string } | null
+}
 export type ExecutionState = 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE' | 'SKIPPED'
 export interface ExecutionStep { id: string; title: string; guidance: string | null; state: ExecutionState; ownerId: string; plannedOn: string | null; completedOn: string | null; evidence: string | null; note: string | null }
-export interface ExecutionView { plan: { projectId: string; version: number; historical: boolean; steps: ExecutionStep[] }; state: string; progress: number; nextStepId: string | null; canManage: boolean }
+export interface StageGuide { goal: string; actions: string[]; contact: string; evidence: string; example: string; completion: string }
+export interface ExecutionView { plan: { projectId: string; version: number; historical: boolean; steps: ExecutionStep[] }; state: string; progress: number; nextStepId: string | null; canManage: boolean; phaseGuides: Record<string, StageGuide> }
+export interface StageNoteInput { requestId: string; version: number; note: string }
+export interface StageNoteReceipt { requestId: string; projectId: string; stepId: string; stageTitle: string; version: number }
+export interface StageCoachHistory { question: string; nextQuestion: string; contextKey: string }
+export interface StageCoachInput {
+  question: string
+  intent?: 'start' | 'record' | 'recordHistory'
+  history: StageCoachHistory[]
+  draft: Pick<ExecutionStep, 'title'|'state'|'plannedOn'|'completedOn'|'evidence'|'note'>
+}
+export interface StageCoachReply {
+  answer: string; nextQuestion: string; evidenceDraft: string | null; noteDraft: string | null
+  contextKey: string; sources: {id: string; title: string; quote?: string}[]
+}
 export interface ProjectMaterial { id:string;projectId:string;version:number;filename:string;title:string;section:string;summary:string|null;excerpt:string;tags:string[];extractionNote:string|null;uploadedBy:string;uploadedAt:string }
+export interface ProjectMaterialDetail extends ProjectMaterial { sourceContract?: NonNullable<KnowledgeSpace['sourceContract']> }
 export interface ProjectReviewInput { version:number;expected:string|null;actual:string|null;causes:string|null;lessons:string|null;actions:string|null;documentIds:string[];published:boolean }
 export interface ProjectReview extends ProjectReviewInput { projectId:string;updatedBy:string|null;updatedAt:string|null }
 
@@ -39,14 +72,22 @@ export const projectsApi = {
   confirm: (id: string, contractId: string, input: { version: number; contractRevision: number; role: string; note: string | null; confirmed: boolean }) =>
     request<ProjectView>('confirm', { id, contractId, input }),
   unlink: (id: string, contractId: string, version: number) => request<ProjectView>('unlink', { id, contractId, version }),
-  knowledge: (id: string) => request<KnowledgeSpace>('knowledge', { id }),
+  archiveTargets: (contractId: string) => request<ArchiveTarget[]>('archive-targets', { contractId }),
+  contractProgress: (contractId: string) => request<LinkedProjectProgress[]>('contract-progress', { contractId }),
+  knowledge: (id: string, contractId?: string) => request<KnowledgeSpace>('knowledge', { id, contractId }),
   execution: (id: string) => request<ExecutionView>('execution', { id }),
+  confirmStageNote: (id: string, stepId: string, input: StageNoteInput) =>
+    request<StageNoteReceipt>('confirm-stage-note', { id, stepId, input }),
+  stageNoteReceipt: (id: string, stepId: string, requestId: string) =>
+    request<{receipt: StageNoteReceipt | null}>('stage-note-receipt', { id, stepId, requestId }).then(result => result.receipt),
+  coachStage: (id: string, stepId: string, input: StageCoachInput) => request<StageCoachReply>('coach-stage', { id, stepId, input }),
   saveExecution: (id: string, input: Pick<ExecutionView['plan'],'version'|'historical'|'steps'>) => request<ExecutionView>('save-execution', { id, input }),
   materials: (id:string)=>request<ProjectMaterial[]>('materials',{id}),
+  material: (id: string, documentId: string) => request<ProjectMaterialDetail>('material', { id, documentId }),
   review: (id:string)=>request<ProjectReview>('review',{id}),
   saveReview: (id:string,input:ProjectReviewInput)=>request<ProjectReview>('save-review',{id,input}),
   downloadMaterial: (id:string,documentId:string)=>command<ArrayBuffer>('read_project_material_file',{id,documentId}),
-  uploadMaterial: async(id:string,file:File,input:{title:string;section:string;summary:string|null;tags:string[]})=>{
+  uploadMaterial: async(id:string,file:File,input:{title:string;section:string;summary:string|null;tags:string[];sourceContractId?:string})=>{
     const attachmentId=crypto.randomUUID()
     try{await intakeApi.openAttachment(attachmentId);for(let offset=0;offset<file.size;offset+=512*1024)await intakeApi.appendAttachment(attachmentId,await file.slice(offset,offset+512*1024).arrayBuffer());return await command<ProjectMaterial>('upload_project_material',{id,attachmentId,input:{...input,filename:file.name}})}finally{await intakeApi.closeAttachment(attachmentId).catch(()=>{})}
   },

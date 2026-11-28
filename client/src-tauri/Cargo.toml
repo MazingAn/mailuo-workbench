@@ -11,6 +11,8 @@ mailuo-speech-lexicon = { path = "crates/speech-lexicon" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 tokio = { version = "1", features = ["fs", "io-util", "process", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }

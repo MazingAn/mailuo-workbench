@@ -43,7 +43,11 @@ public final class ProjectFile {
   }
   public record Summary(String id, long version, String name, String organizationId, String ownerId,
                         String templateId, Status status, Instant updatedAt) {}
-  public record View(Project project, List<String> missingRequired) {}
+  public record ContractSummary(String id, String number, String title, long revision, String amount, String currency,
+      String amountSource, String signedOn, String fulfillmentStatus, String subject, String deliveryCycle,
+      String technicalExcerpt, String technicalSource, String filename, boolean canViewDraft, boolean canFollowUp) {}
+  public record View(Project project, List<String> missingRequired, List<ContractSummary> contractSummaries,
+      String ownerName) {}
   public record Page(List<Summary> items, int nextOffset, boolean hasMore) {}
   public record CandidatePage(List<Candidate> items, int nextOffset, boolean hasMore) {}
   public record Candidate(String contractId, String number, String title, String customerId,

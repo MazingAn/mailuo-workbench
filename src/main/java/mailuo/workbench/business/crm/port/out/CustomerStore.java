@@ -12,9 +12,14 @@ import mailuo.workbench.business.crm.api.CustomerCard;
 public interface CustomerStore {
   Optional<CustomerCard> findActive(String id);
   Optional<CustomerCard> findActiveByNumber(String customerNumber);
+  record NamedCustomer(String id, String name, String organizationId, CustomerCard.Type type) {}
+  List<NamedCustomer> activeNames(Set<String> ids);
 
   /** limit 为 0 时供原管理接口读取全部可见记录。 */
   List<CustomerCard> search(Scopes scopes, Search search, int offset, int limit);
+  List<CustomerCard> exact(Scopes scopes, List<String> terms, int limit);
+  List<CustomerCard> exactIdentities(Scopes scopes, String term, int limit);
+  boolean uniqueAffiliatedName(String companyId, String personName, String expectedPersonId);
 
   record Scopes(Set<String> people, Set<String> companies) {}
   record Search(String query, CustomerCard.Type type, String companyId, boolean enabledOnly) {}

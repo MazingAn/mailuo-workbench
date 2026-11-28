@@ -38,7 +38,8 @@ public final class AgentConversationController {
   public record Title(String title) {}
 
   public record NewTurn(String id, String sopId, String prompt, String response, String modelId,
-      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references) {
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references, mailuo.workbench.ai.conversation.domain.ActionDraft actionDraft) {
+    public NewTurn(String id,String sopId,String prompt,String response,String modelId,List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references){this(id,sopId,prompt,response,modelId,references,null);}
     public NewTurn(String id,String sopId,String prompt,String response,String modelId){this(id,sopId,prompt,response,modelId,List.of());}
   }
 
@@ -68,8 +69,18 @@ public final class AgentConversationController {
     var refs=item.turns().stream().flatMap(turn->turn.references().stream()).distinct().toList();
     var allowed=new java.util.HashSet<mailuo.workbench.ai.conversation.api.ResourceContext.Ref>();
     for(int i=0;i<refs.size();i+=250)allowed.addAll(resources.authorized(actor,refs.subList(i,Math.min(i+250,refs.size()))));
-    var visible=item.turns().stream().filter(turn->allowed.containsAll(turn.references())).toList();
+    var visible=item.turns().stream().map(turn->visibleTurn(turn,allowed)).filter(java.util.Objects::nonNull).toList();
     return new ReadView(item.id(),item.title(),item.createdAt(),item.updatedAt(),visible,item.turns().size()-visible.size());
+  }
+
+  static Turn visibleTurn(Turn turn,java.util.Set<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> allowed) {
+    if (allowed.containsAll(turn.references())) return turn;
+    var parts=turn.parts().stream().filter(part->allowed.containsAll(part.references())).toList();
+    if (parts.isEmpty()) return null;
+    var body=parts.stream().map(Turn::response).collect(java.util.stream.Collectors.joining("\n\n"));
+    var refs=parts.stream().flatMap(part->part.references().stream()).distinct().toList();
+    return new Turn(turn.id(),turn.sopId(),turn.prompt(),body+"\n\n部分答复引用的资料已不可访问。",turn.modelId(),
+        turn.createdAt(),refs,null,null,parts);
   }
 
   @PatchMapping("/{id}")
@@ -86,13 +97,19 @@ public final class AgentConversationController {
   @PostMapping("/{id}/turns")
   public Turn append(HttpServletRequest request, @PathVariable String id, @RequestBody NewTurn body) {
     var actor=identity.currentActor(BearerSessionToken.from(request.getHeader("Authorization")));
-    if ((body.sopId() == null && body.prompt() != null && prepareTurn.recognizes(body.prompt()))
-        || (body.references() != null && body.references().stream().anyMatch(ref -> ref != null && PrepareTurn.AMOUNT_SOURCE.equals(ref.kind()))))
-      throw new IllegalStateException("合同金额须经工作站核验后保存");
+    if (body.actionDraft() != null && "CONTRACT_PROJECT".equals(body.actionDraft().kind())
+        || body.references() != null && body.references().stream().anyMatch(ref -> ref != null
+            && (mailuo.workbench.ai.conversation.application.ContractProjectRequest.RECEIPT.equals(ref.kind())
+            || "BUSINESS_EVIDENCE".equals(ref.kind()) && ref.id() != null
+            && (ref.id().startsWith("p/PROJECT_ACTIVITY_AMOUNT/") || ref.id().startsWith("p/CONTRACT_AMOUNT_RANK/")))))
+      throw new IllegalStateException("这项业务结果须经工作站核验后保存");
+    if ((body.sopId() == null && body.prompt() != null && (prepareTurn.recognizes(body.prompt()) || mailuo.workbench.ai.conversation.application.ContractRegisterQuestion.local(body.prompt()) != null))
+        || (body.references() != null && body.references().stream().anyMatch(ref -> ref != null && (PrepareTurn.AMOUNT_SOURCE.equals(ref.kind()) || mailuo.workbench.ai.conversation.application.ContractRegisterQuestion.SOURCE.equals(ref.kind()) || mailuo.workbench.ai.conversation.application.DirectoryQuestion.SOURCE.equals(ref.kind())))))
+      throw new IllegalStateException("这项业务查询须经工作站核验后保存");
     if(body.references()!=null&&resources.authorized(actor,body.references()).size()!=body.references().stream().distinct().count())
       throw new IllegalStateException("引用来源已不可用，请重新核对后保存");
     return conversations.append(
-        actor.employeeId(), id, body.id(), body.sopId(), body.prompt(), body.response(), body.modelId(),body.references());
+        actor.employeeId(), id, body.id(), body.sopId(), body.prompt(), body.response(), body.modelId(),body.references(),body.actionDraft());
   }
 
   @ExceptionHandler(AgentConversations.Missing.class)

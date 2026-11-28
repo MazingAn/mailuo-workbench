@@ -74,6 +74,12 @@ public final class MongoDirectory implements DirectoryAdminStore {
   }
 
   @Override
+  public boolean unavailableForWork(String personId) {
+    return people.find(and(eq("_id", personId), or(com.mongodb.client.model.Filters.ne("offboardingStartedAt", null),
+        eq("profile.employmentStatus", "LEFT")))).projection(include("_id")).first() != null;
+  }
+
+  @Override
   public void startOffboarding(String personId, Instant effectiveAt) {
     update(people, personId, set("offboardingStartedAt", effectiveAt.toString()), "人员不存在");
   }
@@ -128,6 +134,15 @@ public final class MongoDirectory implements DirectoryAdminStore {
   public List<Assignee> availableAssignees(String employeeId, List<String> managedOrganizations, boolean companyWide) {
     Bson scope = companyWide ? new Document() : com.mongodb.client.model.Filters.or(
         eq("_id", employeeId), com.mongodb.client.model.Filters.in("profile.homeOrganizationId", managedOrganizations));
+    return availableAssignees(scope);
+  }
+
+  @Override
+  public List<Assignee> availableAssigneesByExactNameOrId(String literal) {
+    return availableAssignees(or(eq("_id", literal), eq("displayName", literal)));
+  }
+
+  private List<Assignee> availableAssignees(Bson scope) {
     return people.find(com.mongodb.client.model.Filters.and(
             scope,
             eq("offboardingStartedAt", null),

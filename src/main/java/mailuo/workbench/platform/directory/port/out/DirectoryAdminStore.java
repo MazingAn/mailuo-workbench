@@ -24,6 +24,7 @@ public interface DirectoryAdminStore extends DirectoryRoster {
   List<PersonAppointments> personAppointmentsByExactNameOrId(String query, Instant at);
 
   List<Assignee> availableAssignees(String employeeId, List<String> managedOrganizations, boolean companyWide);
+  List<Assignee> availableAssigneesByExactNameOrId(String literal);
 
   List<PersonHistory> allPeopleWithHistory();
 

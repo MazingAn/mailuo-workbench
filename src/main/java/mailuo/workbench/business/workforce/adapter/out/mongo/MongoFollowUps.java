@@ -71,6 +71,11 @@ public final class MongoFollowUps implements FollowUpStore, DirectoryReferenceGu
         row.getDate("recordedAt").toInstant());
   }
 
+  @Override public java.util.Optional<Item> find(String customerId, String id) {
+    return java.util.Optional.ofNullable(records.find(and(eq("_id", id), eq("customerId", customerId))).first())
+        .map(MongoFollowUps::item);
+  }
+
   @Override public List<Item> customerHistory(String customerId, int offset, int limit) {
     return records.find(eq("customerId", customerId))
         .projection(include("customerId", "subject", "outcome", "nextStep", "recordedBy", "recordedAt"))

@@ -11,6 +11,7 @@ public interface FollowUpStore {
 
   List<Item> history(String employeeId, String customerId, int offset, int limit);
 
+  java.util.Optional<Item> find(String customerId, String id);
   List<Item> customerHistory(String customerId, int offset, int limit);
   boolean hasHistory(String customerId);
 }

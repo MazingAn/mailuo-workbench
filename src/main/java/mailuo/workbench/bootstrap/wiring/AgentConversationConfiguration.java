@@ -4,8 +4,14 @@ import com.mongodb.client.MongoDatabase;
 import java.time.Clock;
 import mailuo.workbench.ai.conversation.adapter.out.mongo.MongoAgentConversations;
 import mailuo.workbench.ai.conversation.application.AgentConversations;
+import mailuo.workbench.ai.conversation.application.BusinessCapabilities;
 import mailuo.workbench.ai.conversation.application.FinalizeTurn;
+import mailuo.workbench.ai.conversation.application.DirectoryQuestion;
 import mailuo.workbench.ai.conversation.application.GeneralTurns;
+import mailuo.workbench.ai.conversation.application.TurnPlanner;
+import mailuo.workbench.ai.conversation.application.TurnIntent;
+import mailuo.workbench.ai.conversation.application.ResourceContexts;
+import mailuo.workbench.ai.modelgateway.application.ModelGateway;
 import mailuo.workbench.ai.conversation.application.PrepareTurn;
 import mailuo.workbench.ai.conversation.port.out.AgentConversationStore;
 import mailuo.workbench.business.contracts.application.ContractManagement;
@@ -35,11 +41,25 @@ public class AgentConversationConfiguration {
     return new PrepareTurn(amounts);
   }
 
-  @Bean FinalizeTurn finalizeTurn(PrepareTurn.ContractAmounts amounts, AgentConversations conversations) {
-    return new FinalizeTurn(amounts, conversations);
+  @Bean FinalizeTurn finalizeTurn(PrepareTurn.ContractAmounts amounts, AgentConversations conversations, DirectoryQuestion.Answers directory, ResourceContexts resources) {
+    return new FinalizeTurn(amounts, conversations, directory, resources);
   }
 
-  @Bean GeneralTurns generalTurns(AgentConversations conversations, PrepareTurn prepare, FinalizeTurn finalize, Clock clock) {
-    return new GeneralTurns(conversations, prepare, finalize, clock);
+  @Bean BusinessCapabilities businessCapabilities(java.util.List<BusinessCapabilities.Module> modules) {
+    return new BusinessCapabilities(modules);
+  }
+
+  @Bean TurnIntent.Interpreter intentInterpreter(ModelGateway models, BusinessCapabilities catalog) {
+    return new WorkstationIntentInterpreter(models,catalog);
+  }
+
+  @Bean TurnPlanner turnPlanner(PrepareTurn local, TurnIntent.Interpreter interpreter, TurnIntent.Resources lookup, ResourceContexts resources, FinalizeTurn verifier,
+      mailuo.workbench.ai.conversation.application.ContractRegisterQuestion.Answers register,
+      mailuo.workbench.ai.conversation.application.ContractCustomer.Directory customers, mailuo.workbench.ai.conversation.application.BusinessCapabilities capabilities) {
+    return new TurnPlanner(local, interpreter, lookup, resources, verifier, register, customers, capabilities);
+  }
+
+  @Bean GeneralTurns generalTurns(AgentConversations conversations, TurnPlanner planner, FinalizeTurn finalize, Clock clock) {
+    return new GeneralTurns(conversations, planner, finalize, clock);
   }
 }

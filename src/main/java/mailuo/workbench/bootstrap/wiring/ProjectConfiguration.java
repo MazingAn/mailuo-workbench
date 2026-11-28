@@ -7,6 +7,7 @@ import java.util.List;
 import mailuo.workbench.business.projects.adapter.out.mongo.MongoProjects;
 import mailuo.workbench.business.projects.adapter.out.mongo.MongoProjectExecution;
 import mailuo.workbench.business.projects.api.ProjectFile.Template;
+import mailuo.workbench.business.projects.api.ProjectFile.ContractSummary;
 import mailuo.workbench.business.projects.api.ProjectReferences;
 import mailuo.workbench.business.projects.application.*;
 import mailuo.workbench.business.projects.port.out.*;
@@ -41,10 +42,34 @@ public class ProjectConfiguration {
         try { return summary(files.item(actor, id)); }
         catch (ContractManagement.Missing unavailable) { throw new ProjectReferences.Missing(); }
       }
+      @Override public ContractSummary readableSummary(Actor actor, String id) {
+        try {
+          var visible = files.readableMaterial(actor, id);
+          var item = visible.contract();
+          var intake = visible.intake();
+          return new ContractSummary(id, item.number(), item.title(), item.revision(), visible.amount(),
+              visible.currency(), visible.amountSource(), item.signedOn(), item.fulfillmentStatus().name(),
+              intake == null ? null : intake.summary(), intake == null ? null : intake.deliveryCycle(),
+              visible.technicalExcerpt(), visible.technicalSource(), visible.filename(), item.canViewDraft(),
+              item.canViewDraft() && item.canMaintainFulfillment() || item.canFinance());
+        } catch (ContractManagement.Missing unavailable) { throw new ProjectReferences.Missing(); }
+      }
+      @Override public boolean readableForConversation(Actor actor, String id) {
+        try { files.readOnlyItem(actor, id); return true; }
+        catch (ContractManagement.Missing | mailuo.workbench.platform.identity.api.AccessDenied hidden) { return false; }
+      }
+      @Override public Contract forConversation(Actor actor, String id) {
+        try { return summary(files.readOnlyItem(actor, id)); }
+        catch (ContractManagement.Missing hidden) { throw new ProjectReferences.Missing(); }
+      }
     };
   }
   @Bean Projects projects(ProjectStore store, ProjectTemplates templates, ResourceAccess access,
       DirectoryRoster directory, CustomerDirectory customers, ProjectContracts contracts, Clock clock) {
     return new Projects(store, templates, access, directory, customers, contracts, clock);
+  }
+  @Bean ContractProjectActions contractProjectActions(Projects projects, ProjectStore store, ProjectContracts contracts,
+      DirectoryRoster directory, CustomerDirectory customers, ProjectTemplates templates) {
+    return new ContractProjectActions(projects, store, contracts, directory, customers, templates);
   }
 }

@@ -2,13 +2,19 @@ use crate::java_api::{ApiError, JavaApi};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
+mod quantity_check;
+mod stage_coach;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRequest {
     operation: String,
     id: Option<String>,
+    conversation_id: Option<String>,
     contract_id: Option<String>,
+    document_id: Option<String>,
+    step_id: Option<String>,
+    request_id: Option<String>,
     organization_id: Option<String>,
     query: Option<String>,
     offset: Option<u32>,
@@ -25,10 +31,27 @@ fn identifier(value: Option<&str>) -> Result<&str, ApiError> {
 #[tauri::command]
 pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -> Result<Value, ApiError> {
     let input = request.input.unwrap_or(json!({}));
+    if request.operation == "coach-stage" {
+        return stage_coach::ask(&api, identifier(request.id.as_deref())?, identifier(request.step_id.as_deref())?, input).await;
+    }
     let offset = request.offset.unwrap_or(0).to_string();
     let response = match request.operation.as_str() {
         "templates" => api.get("/api/v1/projects/templates").await?,
         "context" => api.get("/api/v1/projects/context").await?,
+        "contract-project-review" | "confirm-contract-project" => {
+            let conversation = identifier(request.conversation_id.as_deref())?;
+            let turn = identifier(request.request_id.as_deref())?;
+            let path = format!("/api/v1/agent/conversations/{conversation}/turns/{turn}/contract-project");
+            if request.operation == "contract-project-review" {
+                api.get(&path).await?
+            } else {
+                api.post(&format!("{path}/confirm"), &input).await?
+            }
+        },
+        "contract-progress" => api.get(&format!("/api/v1/projects/by-contract/{}/execution",
+            identifier(request.contract_id.as_deref())?)).await?,
+        "archive-targets" => api.get_query("/api/v1/projects/contract-archive-targets", &[
+            ("contractId", identifier(request.contract_id.as_deref())?)]).await?,
         "owners" => api.get_query("/api/v1/projects/owners", &[
             ("organizationId", request.organization_id.as_deref().unwrap_or("")),
             ("q", request.query.as_deref().unwrap_or(""))]).await?,
@@ -44,10 +67,18 @@ pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -
                     let version = request.version.ok_or_else(|| ApiError::new(400, "需要项目当前版本"))?;
                     api.delete_query(&format!("{path}/contracts/{}", identifier(request.contract_id.as_deref())?), &[("version", version)]).await?
                 },
-                "knowledge" => api.get(&format!("{path}/knowledge-space")).await?,
+                "knowledge" => match request.contract_id.as_deref() {
+                    Some(contract) => api.get_query(&format!("{path}/knowledge-space"), &[
+                        ("archiveContract", identifier(Some(contract))?)]).await?,
+                    None => api.get(&format!("{path}/knowledge-space")).await?,
+                },
                 "execution" => api.get(&format!("{path}/execution")).await?,
+                "confirm-stage-note" => api.post(&format!("{path}/execution/stages/{}/notes", identifier(request.step_id.as_deref())?), &input).await?,
+                "stage-note-receipt" => api.get(&format!("{path}/execution/stages/{}/notes/{}",
+                    identifier(request.step_id.as_deref())?, identifier(request.request_id.as_deref())?)).await?,
                 "save-execution" => api.put(&format!("{path}/execution"), &input).await?,
                 "materials" => api.get(&format!("{path}/materials")).await?,
+                "material" => api.get(&format!("{path}/materials/{}", identifier(request.document_id.as_deref())?)).await?,
                 "review" => api.get(&format!("{path}/retrospective")).await?,
                 "save-review" => api.put(&format!("{path}/retrospective"), &input).await?,
                 _ => return Err(ApiError::new(400, "不支持的项目操作")),

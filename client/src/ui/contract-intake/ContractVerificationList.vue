@@ -4,7 +4,7 @@ import { ElButton } from 'element-plus'
 import ContractSourceLink from './ContractSourceLink.vue'
 
 defineProps<{
-  groups: { label: string; rows: { id: string; label: string; detail: string; source?: string | null }[] }[]
+  groups: { label: string; rows: { id: string; label: string; detail: string; source?: string | null; canEdit?: boolean; editId?: string; editLabel?: string }[] }[]
   disabled?: boolean
   canOpenSource?: boolean
   compact?: boolean
@@ -27,8 +27,9 @@ const emit = defineEmits<{ edit: [id: string]; openSource: [page?: number, trigg
           </div>
           <div class="contract-verification-actions">
             <ContractSourceLink v-if="!compact && row.source && canOpenSource" :source="row.source" @open="(page, trigger) => emit('openSource', page, trigger)" />
-            <ElButton size="small" plain :icon="EditPen" :disabled="disabled"
-              :aria-label="'补录' + row.label" @click="emit('edit', row.id)">补录</ElButton>
+            <ElButton v-if="row.canEdit !== false" size="small" plain :icon="EditPen" :disabled="disabled"
+              :aria-label="row.editLabel || '补录' + row.label" @click="emit('edit', row.editId || row.id)">{{ row.editLabel || '补录' }}</ElButton>
+            <small v-else>只读</small>
           </div>
         </li>
         <li v-if="editingId === row.id" class="contract-verification-editor"><slot name="editor" /></li></template>

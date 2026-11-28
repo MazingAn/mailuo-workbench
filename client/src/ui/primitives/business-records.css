@@ -1,0 +1,86 @@
+/* The same Element Plus rows and controls serve both layouts. Keep column
+   headers in the accessibility tree when the available table width is small. */
+.business-record-viewport { container: business-records / inline-size; min-width: 0; }
+@container business-records (max-width: 930px) {
+  .business-record-table .el-table__header-wrapper {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .business-record-table .el-table__body,
+  .business-record-table .el-table__empty-block {
+    width: 100% !important;
+    min-width: 0;
+  }
+  .business-record-table .el-table__body-wrapper .el-scrollbar__view {
+    display: block !important;
+    width: 100%;
+  }
+  .business-record-table .el-table__body colgroup { display: none; }
+  .business-record-table .el-table__body,
+  .business-record-table .el-table__body tbody { display: block; }
+  .business-record-table .el-table__row {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 9px 18px;
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .business-record-table .el-table__row > .el-table__cell {
+    position: static !important;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: start;
+  }
+  .business-record-table .el-table__row > .el-table__cell::before { display: none; }
+  .business-record-table .el-table__row .cell {
+    display: block;
+    width: auto !important;
+    min-width: 0;
+    padding: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+  .business-record-table .record-field .cell::before {
+    content: var(--record-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .business-record-table .record-title {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-weight: 600;
+  }
+  .business-record-table .record-actions { grid-column: 1 / -1; }
+  .business-record-table .record-actions .cell,
+  .business-record-table .record-actions .intake-ledger-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px 14px;
+  }
+  .business-record-table .record-actions .el-button {
+    min-height: 28px;
+    margin-inline: 0;
+  }
+  .business-record-table .record-title .el-button,
+  .business-record-table .intake-ledger-title {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+}

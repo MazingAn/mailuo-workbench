@@ -41,6 +41,15 @@ public final class CustomerFollowUpHistory {
     return new CustomerItem(row.id(),row.customerId(),row.subject(),row.outcome(),row.nextStep(),row.recordedBy(),name,row.recordedAt());
   }
 
+  public CustomerItem detail(Actor actor, String customerId, String id) {
+    var card = customers.requireReadable(actor, customerId);
+    access.requireMaintain(actor, card.organizationId(), card.type());
+    var row = store.find(customerId, id).orElseThrow(CustomerDirectory.Missing::new);
+    var name = directory.personNames(java.util.Set.of(row.recordedBy())).getOrDefault(row.recordedBy(), row.recordedBy());
+    return new CustomerItem(id, customerId, row.subject(), row.outcome(), row.nextStep(),
+        row.recordedBy(), name, row.recordedAt());
+  }
+
   public CustomerPage read(Actor actor, String customerId, int page, int size) {
     var card = customers.requireReadable(actor, customerId);
     access.requireMaintain(actor, card.organizationId(), card.type());

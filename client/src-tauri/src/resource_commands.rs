@@ -45,6 +45,27 @@ pub(crate) async fn resolve(api:&JavaApi,refs:Vec<Value>,generation:u64)->Result
     Ok(result)
 }
 
+/// Read the attested primary object, never its customer -> sibling-project graph.
+pub(crate) async fn resolve_planned(api: &JavaApi, root: &Value, proof: &[Value], generation: u64) -> Result<Value, ApiError> {
+    let invalid = || ApiError::new(502, "工作站返回的档案依据与本轮对象不一致");
+    let [stamp] = proof else { return Err(invalid()); };
+    let kind = root["kind"].as_str().ok_or_else(invalid)?;
+    let id = root["id"].as_str().ok_or_else(invalid)?;
+    let prefix = format!("p/{kind}/{id}#");
+    if stamp["kind"] != "BUSINESS_EVIDENCE" || !stamp["id"].as_str().is_some_and(|key| key.starts_with(&prefix)) {
+        return Err(invalid());
+    }
+    let mut bundle = resolve(api, vec![stamp.clone()], generation).await?;
+    let data = bundle.as_object_mut().ok_or_else(invalid)?;
+    data.remove("projectDiscussions");
+    data.insert("plannedRead".into(), json!(true));
+    let values = data.get_mut("resources").and_then(Value::as_array_mut).ok_or_else(invalid)?;
+    let [primary] = values.as_mut_slice() else { return Err(invalid()); };
+    if primary["label"]["reference"] != *stamp { return Err(invalid()); }
+    primary["label"]["reference"] = root.clone();
+    Ok(bundle)
+}
+
 pub(crate) fn people_matches(question:&str,pack:&ContextPack)->Vec<Value>{
     if !pack.enterprise_lease_valid{return vec![];}
     let employee=["员工","同事","本公司","我们公司"].iter().any(|word|question.contains(word));

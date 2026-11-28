@@ -1,4 +1,5 @@
 package mailuo.workbench.ai.modelgateway.adapter.out.sql;
+import mailuo.workbench.ai.modelgateway.api.ModelExecution;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -217,7 +218,7 @@ public final class SqlModelStore implements ModelStore {
               try (var rs = q.executeQuery()) {
                 rs.next();
                 if (rs.getLong(1) + tokens > limit)
-                  throw new IllegalStateException("当日模型额度不足（包含在途及待核实调用）");
+                  throw new ModelExecution.Blocked(ModelExecution.Block.DAILY_QUOTA,"当日模型额度不足（包含在途及待核实调用）");
               }
             }
           }

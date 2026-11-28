@@ -1,6 +1,5 @@
 package mailuo.workbench.bootstrap.wiring;
 
-import java.util.ArrayList;
 import java.util.List;
 import mailuo.workbench.ai.conversation.application.AgentConversations;
 import mailuo.workbench.ai.conversation.application.PrepareTurn;
@@ -25,15 +24,7 @@ final class ProjectContractAmounts implements PrepareTurn.ContractAmounts, Resou
   }
 
   @Override public List<Project> findProjects(Actor actor, String name) {
-    var matches = new ArrayList<Project>();
-    for (int offset = 0; ; ) {
-      var page = projects.list(actor, null, offset, 100);
-      for (var project : page.items()) {
-        if (project.name().equalsIgnoreCase(name)) matches.add(new Project(project.id(), project.name()));
-      }
-      if (!page.hasMore()) return matches;
-      offset = page.nextOffset();
-    }
+    return projects.exactNames(actor,List.of(name),51).stream().map(project -> new Project(project.id(), project.name())).toList();
   }
 
   @Override public Amount read(Actor actor, String projectId, String contractId) {
@@ -45,8 +36,10 @@ final class ProjectContractAmounts implements PrepareTurn.ContractAmounts, Resou
       }
       String selectedId = contractId;
       if (project.contracts().stream().noneMatch(link -> link.contractId().equals(selectedId))) throw new AccessDenied();
-      var item = contracts.item(actor, selectedId);
-      var finance = contracts.finance(actor, selectedId);
+      var facts = contracts.resourceFacts(actor, selectedId);
+      var item = facts.item();
+      var finance = facts.finance();
+      if (finance == null) throw new AccessDenied();
       if (finance.amount() == null || finance.currency() == null || finance.amountSource() == null) return null;
       return new Amount(projectId, project.information().name(), selectedId, item.number(), finance.revision(),
           finance.amount(), finance.currency(), finance.amountSource());
