@@ -46,4 +46,4 @@
 
 项目实际完成日期使用 `mailuo.projects.zone` 配置的业务时区，默认 Asia/Shanghai；技术时间戳仍为 Instant。各模板的阶段建议随模板v1固定，不替代合同或项目中已经确认的完成条件。归属项目与共享讨论是两项独立选择，私人项目对话也保留项目归属。
 
-本轮界面与接口证据统一位于 `E:\mailuo-workbench\client\design-review\2026-11-26\`。`project-collaboration-results.json` 是连续五阶段结果，`project-edge-results.json` 是五个不同边界场景。不能把固定模型响应当作真实模型语义效果，也不能把录音设备夹具当作物理麦克风／扬声器听感验收。资源搜索是当前授权模块的标签检索，不宣称已建成全库向量语义搜索。
+本轮界面与接口证据统一位于 `E:\mailuo-workbench\frontend\design-review\2026-11-26\`。`project-collaboration-results.json` 是连续五阶段结果，`project-edge-results.json` 是五个不同边界场景。不能把固定模型响应当作真实模型语义效果，也不能把录音设备夹具当作物理麦克风／扬声器听感验收。资源搜索是当前授权模块的标签检索，不宣称已建成全库向量语义搜索。

@@ -1,6 +1,6 @@
 # 客户端管理接口
 
-开发时从 `src/main/resources/application.properties` 读取配置。发布后，运维将 `application.properties` 放在服务器 JAR 的启动目录。Java 在每次启动时读取其中的 `mailuo.admin.username` 和 `mailuo.admin.password`。配置的管理员缺失时创建账号，MongoDB 只保存带盐的密码散列。管理员已存在时保留当前密码、启停状态和会话版本。遗忘密码可由运维只删除 `employee_accounts` 对应管理员记录，保留人员档案，下次启动按初始配置建号并使用新的账号版本。已有同名普通员工或另一个管理员时报告配置冲突。
+开发时从 `backend/src/main/resources/application.properties` 读取配置。发布后，运维将 `application.properties` 放在服务器 JAR 的启动目录。Java 在每次启动时读取其中的 `mailuo.admin.username` 和 `mailuo.admin.password`。配置的管理员缺失时创建账号，MongoDB 只保存带盐的密码散列。管理员已存在时保留当前密码、启停状态和会话版本。遗忘密码可由运维只删除 `employee_accounts` 对应管理员记录，保留人员档案，下次启动按初始配置建号并使用新的账号版本。已有同名普通员工或另一个管理员时报告配置冲突。
 
 所有员工使用 `POST /api/v1/auth/login` 登录，`GET /api/v1/me` 返回 `employeeId`、`displayName` 和 `permissions`。客户端根据 `directory.manage`、`directory.read` 或 `accounts.manage` 展示组织人员入口。Java 在每次请求时检查会话和权限。超级管理员拥有全部已实现的平台权限，包括目录管理和已接入领域的任务授权。
 
@@ -45,7 +45,7 @@ POST 请求使用 `application/json`；目录旧接口成功返回空的 200 或
 
 ## 组织架构模板
 
-模板管理领域在启动时读取 `src/main/resources/templates/organizations.json`，校验版本、编号与上下级关系后发布目录。部署可设置 `mailuo.templates.organizations=file:/路径/organizations.json`，修改配置后重启 Java。`GET /api/v1/templates/organizations` 需要 `directory.manage`，返回 `[{id,name,description,version,departments}]`。每个部门包含 `id`、`displayName`、`parentOrganizationId` 和 `responsibilities`。
+模板管理领域在启动时读取 `backend/src/main/resources/templates/organizations.json`，校验版本、编号与上下级关系后发布目录。部署可设置 `mailuo.templates.organizations=file:/路径/organizations.json`，修改配置后重启 Java。`GET /api/v1/templates/organizations` 需要 `directory.manage`，返回 `[{id,name,description,version,departments}]`。每个部门包含 `id`、`displayName`、`parentOrganizationId` 和 `responsibilities`。
 
 微型企业合并综合事务，小企业职能通用模板单列财务。商贸、专业服务、轻工制造、科技研发模板按各自的业务环节划分职责。设计参考[财政部《小企业内部控制规范（试行）》](https://www.mof.gov.cn/gkml/caizhengwengao/2017wg/wg201708/201711/t20171108_2746247.htm)和[工信部《工业中小企业管理提升指南（试行）》](https://www.miit.gov.cn/zwgk/zcwj/wjfb/tz/art/2024/art_f42cb8a9308748a4b09a8218cd6a41d1.html)。
 

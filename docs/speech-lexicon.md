@@ -39,7 +39,7 @@
 
 企业词条编号为 `enterprise:` 前缀，种子词条为 `seed:`；人员和客户使用稳定来源实体编号。个人词条只能使用 `personal:` 前缀，不能伪造企业实体关联。
 
-默认行业种子文件：`src/main/resources/speech/vocabulary-seeds.json`。可通过 `mailuo.speech.vocabulary-seeds` 指向运维维护的外部JSON文件；仅允许公共行业术语。默认是少量通用语音/合同/会议术语，不冒充完整航空或其他专业行业词包。
+默认行业种子文件：`backend/src/main/resources/speech/vocabulary-seeds.json`。可通过 `mailuo.speech.vocabulary-seeds` 指向运维维护的外部JSON文件；仅允许公共行业术语。默认是少量通用语音/合同/会议术语，不冒充完整航空或其他专业行业词包。
 
 数据库结构单独位于 `db/speech-lexicon-v1.sql`，由组件初始化执行。快照和企业术语仅写词库自己的表，不写人员、客户或合同记录。
 
@@ -98,7 +98,7 @@
 
 - Java业务规则测试覆盖差量、撤权、账号游标隔离、发布权限、草稿/发布版分离、并发版本与游标过期。
 - Rust使用真实临时SQLite测试持久化、同音/别名/显式读音、租期失效、授权替换、坏包保护、个人学习/撤销/重置、反馈幂等和数字保护。
-- `dev/speech/verify-speech-lexicon.py` 使用独立临时Maven输出及随机PostgreSQL schema，验证真实SQL初始化与发布/同步/停用，并在finally中清理schema；不写正式业务记录。
+- `backend/speech/verify-speech-lexicon.py` 使用独立临时Maven输出及随机PostgreSQL schema，验证真实SQL初始化与发布/同步/停用，并在finally中清理schema；不写正式业务记录。
 - Rust `protocol_replay` 示例读取Java实际生成的完整/差量/撤权词包，安装到临时SQLite并核对检索。
 - 检查记录位于 `acceptance/语音词汇/2026-11-26/`。本轮不将词库检索性能当成ASR延迟或识别准确率提升的证据。
 

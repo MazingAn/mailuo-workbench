@@ -27,7 +27,7 @@ Java 相关 8 个测试类共 150 项通过，含隔离 MongoDB、协商重放�
 
 对“我是谁”和“他负责哪个项目”的进一步验收表明，选中正确工具仍可能因参数和上下文不一致而失败。正式首轮逐问保留了错误的回答、工作站拒绝原因和计量回执。后续改造统一了能力输入类型、登录人和上轮已核实对象的传递。[上下文与跨业务追问验收](../acceptance/工作通讯录/2026-11-29/当前登录人/验收记录.md)
 
-工作站的 14 项内置读取、7 项业务列表和按员工查询负责项目的读取，现按实际执行器登记可以交付的字段。模型能分别看到输入对象和返回字段。一条读取已经返回所需字段时，工作站可以验证模型对重复读取的简化。第二项有独立对象、条件或交付时，仍需单独覆盖。模型把上下文指代放进姓名参数时，只有精确查询无结果且存在唯一经授权的同类对象，才允许再做一次对象来源复核。每轮规划最多两次推断，管理员配置的额度继续由 Java 网关执行。[能力登记](../src/main/java/mailuo/workbench/ai/conversation/application/BusinessCapabilities.java) · [会话对象解析](../src/main/java/mailuo/workbench/ai/conversation/application/ContextTargets.java)
+工作站的 14 项内置读取、7 项业务列表和按员工查询负责项目的读取，现按实际执行器登记可以交付的字段。模型能分别看到输入对象和返回字段。一条读取已经返回所需字段时，工作站可以验证模型对重复读取的简化。第二项有独立对象、条件或交付时，仍需单独覆盖。模型把上下文指代放进姓名参数时，只有精确查询无结果且存在唯一经授权的同类对象，才允许再做一次对象来源复核。每轮规划最多两次推断，管理员配置的额度继续由 Java 网关执行。[能力登记](../backend/src/main/java/mailuo/workbench/ai/conversation/application/BusinessCapabilities.java) · [会话对象解析](../backend/src/main/java/mailuo/workbench/ai/conversation/application/ContextTargets.java)
 
 2026 年 11 月 29 日 13:21，正式工作站及桌面端已发布 `20261129-dsh-session-plugins`。王臣账号重开会话后回复编号，已得到与通讯录一致的结果。完整调用和截图见[正式验收报告](../acceptance/工作通讯录/2026-11-29/查人续问/验收记录.md)。下文保留切版前的评审基线 `10f788f57ede1fc794d62e16961e58d7cf3ae367` / `20261129-business-catalog-review` 及改造依据。
 
@@ -53,7 +53,7 @@ Java 相关 8 个测试类共 150 项通过，含隔离 MongoDB、协商重放�
 | 桌面显示 | 已提交源码清单含 25 个上游包，运行时与存储包在其中。上游的 ui-conversation、ui-chat、ui-user-questions 均未进入这份清单。Vue 用自己的 turns、pendingPrompt、流式文本和办理卡组合页面。 | 同一屏可以显示完整的旧回答，同时当前输入框完全不了解那条回答在等待编号。改变气泡颜色无法解决这个问题。 |
 | 长对话 | 桥接层按字节预算裁掉较早的完整轮次。普通聊天没有挂载上游的会话摘要压缩后端。 | 近期消息能看到，但早先约定、已确认对象和仍待完成的工作没有统一的保留机制。此次三轮故障本身与长度无关。 |
 
-基线代码可用 `git show 10f788f5:<路径>` 复查。[上游包清单](../client/agent/vendor-manifest.json) · [桌面 DSH 入口](../client/agent/contract-intake.mjs) · [普通对话原生入口](../client/src-tauri/src/conversation_commands.rs) · [只读模型桥接](../client/src-tauri/src/contract_harness.rs) · [普通会话规划](../src/main/java/mailuo/workbench/ai/conversation/application/GeneralTurns.java) · [Vue 消息页](../client/src/ui/GeneralChatPage.vue)
+基线代码可用 `git show 10f788f5:<路径>` 复查。[上游包清单](../frontend/agent/vendor-manifest.json) · [桌面 DSH 入口](../frontend/agent/contract-intake.mjs) · [普通对话原生入口](../frontend/src-tauri/src/conversation_commands.rs) · [只读模型桥接](../frontend/src-tauri/src/contract_harness.rs) · [普通会话规划](../backend/src/main/java/mailuo/workbench/ai/conversation/application/GeneralTurns.java) · [Vue 消息页](../frontend/src/ui/GeneralChatPage.vue)
 
 ## 推荐的职责边界
 
@@ -62,7 +62,7 @@ Java 相关 8 个测试类共 150 项通过，含隔离 MongoDB、协商重放�
 3. **桌面 DSH 负责后处理和界面投影。** 将查询事实、缺项、待确认、执行失败和已提交回执表示为不同的事件。界面、朗读和重开后的历史消费同一份投影。服务器已提交的记录才能显示“已办完”；发送一次点击后中断，重连按同一回执恢复。
 4. **沿用上游实现，业务差异写成插件。** 先接 session controller、待答交互和会话投影，再接长对话压缩。使用同一固定版本的上游源码，保留许可证及版本清单。Vue 工作台可以继续承载合同表单和项目详情。上游已有独立的会话组装与渲染接口，应先验证共用同一事件流，再决定哪些桌面视图直接采用其 React 组件。
 
-原版可在本机的固定版本源码中对照。会话恢复用 agents.resume，用户选择由 ask_user_question 关联到一次提问，客户端 ui-conversation 按会话事件构造呈现。[会话恢复入口](../client/agent/vendor/deepseek-harness/packages/core/agent/src/index.ts) · [原生询问工具](../client/agent/vendor/deepseek-harness/packages/interaction/tool-ask-user/src/index.ts) · [会话投影说明](../client/agent/vendor/deepseek-harness/packages/client/ui-conversation/README.zh.md) · [待答问题界面说明](../client/agent/vendor/deepseek-harness/packages/client/ui-user-questions/README.zh.md)
+原版可在本机的固定版本源码中对照。会话恢复用 agents.resume，用户选择由 ask_user_question 关联到一次提问，客户端 ui-conversation 按会话事件构造呈现。[会话恢复入口](../frontend/agent/vendor/deepseek-harness/packages/core/agent/src/index.ts) · [原生询问工具](../frontend/agent/vendor/deepseek-harness/packages/interaction/tool-ask-user/src/index.ts) · [会话投影说明](../frontend/agent/vendor/deepseek-harness/packages/client/ui-conversation/README.zh.md) · [待答问题界面说明](../frontend/agent/vendor/deepseek-harness/packages/client/ui-user-questions/README.zh.md)
 
 ## 架构验收门槛
 
@@ -83,6 +83,6 @@ Java 相关 8 个测试类共 150 项通过，含隔离 MongoDB、协商重放�
 
 工作站和客户端已一起切换到 `20261129-dsh-session-plugins`。DSH 固定在 `dsh-v0.2.2-rc.3`（`38a6a5c9`）。普通对话与项目讨论从 Java 授权历史恢复原生 Session 事件。合同录入与履约继续用绑定员工和业务对象的 DSH 会话。项目阶段表单只把同一员工、项目、阶段和权限范围内验签通过的回复带入下一轮；持久讨论通过项目讨论入口打开。
 
-桌面插件先读取本会话的待答项。选项值可在本地确定，重述和含糊输入由模型判断。需要意图推断时，DSH AgentLoop 用工作站授权的公司模型与能力清单执行。Java 核验当前员工、对象、轮次及来源，并承担业务执行和持久化。消息历史和流式回复接入上游 `ConversationNodeAssembler` 与 `ChatSnapshotBuilder`，候选和阶段补问挂载原生 `QuestionComposer`。Vue 继续承载工作台外壳、语音、附件及业务卡。[桌面插件](../client/agent/workstation-turns.mjs) · [原生执行与模型桥接](../client/src-tauri/src/contract_harness/desktop_turns.rs) · [历史与流式投影](../client/src/application/dsh-transcript.mjs) · [待答卡](../client/src/agent/dsh-question.mjs)
+桌面插件先读取本会话的待答项。选项值可在本地确定，重述和含糊输入由模型判断。需要意图推断时，DSH AgentLoop 用工作站授权的公司模型与能力清单执行。Java 核验当前员工、对象、轮次及来源，并承担业务执行和持久化。消息历史和流式回复接入上游 `ConversationNodeAssembler` 与 `ChatSnapshotBuilder`，候选和阶段补问挂载原生 `QuestionComposer`。Vue 继续承载工作台外壳、语音、附件及业务卡。[桌面插件](../frontend/agent/workstation-turns.mjs) · [原生执行与模型桥接](../frontend/src-tauri/src/contract_harness/desktop_turns.rs) · [历史与流式投影](../frontend/src/application/dsh-transcript.mjs) · [待答卡](../frontend/src/agent/dsh-question.mjs)
 
 王臣在正式客户端复现截图三问，中间重开并刷新后输入「10」，准确返回市场销售部市场专员王臣。空白新会话输入同一编号会要求澄清。四次发送的公司模型计量为 1、1、0、1，重开后的编号确认直接命中工作通讯录。逐轮实际调用、正式截图、版本哈希和测试记录清理结果保存在本机验收报告。[正式验收报告](../acceptance/工作通讯录/2026-11-29/查人续问/验收记录.md)

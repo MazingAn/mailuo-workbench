@@ -74,7 +74,7 @@ MongoDB 与 PostgreSQL 各自提交，跨库没有声明全局原子事务。处
 
 在 Tauri 的「技术设施 → 大模型配置 → 添加模型」选择供应商，粘贴 API 密钥，等待 Java 向供应商查询模型列表，再搜索或选择模型。工作站预置 DeepSeek、智谱 GLM、阿里云百炼千问、月之暗面 Kimi 和火山方舟豆包的接口接入信息。供应商返回的可见目录可能包含需单独开通的模型。查询失败时可在表单中重试。每个供应商使用一条订阅，调整模型沿用该订阅的密钥、员工授权和全局默认设置。
 
-Java 启动时加载 [供应商接入配置](../src/main/resources/models/company-model-providers.json)。`baseUrl` 是文字对话接口的基地址，默认在同一路径下用 `/models` 查询。百炼使用 `modelsUrl` 和 `DASHSCOPE` 格式查询原生目录并自动翻页。若使用百炼专属工作空间，运维可将对话和查询地址都配为该工作空间域名。运维可通过 `MAILUO_MODEL_CATALOG=file:/E:/mailuo-config/company-model-providers.json` 或 `mailuo.models.catalog` 指定外部文件，配置变更在 Java 重启后生效。查询和调用地址使用同源 HTTPS，受信内网 IP 和本机地址可用 HTTP。Java 不跟随上游重定向。
+Java 启动时加载 [供应商接入配置](../backend/src/main/resources/models/company-model-providers.json)。`baseUrl` 是文字对话接口的基地址，默认在同一路径下用 `/models` 查询。百炼使用 `modelsUrl` 和 `DASHSCOPE` 格式查询原生目录并自动翻页。若使用百炼专属工作空间，运维可将对话和查询地址都配为该工作空间域名。运维可通过 `MAILUO_MODEL_CATALOG=file:/E:/mailuo-config/company-model-providers.json` 或 `mailuo.models.catalog` 指定外部文件，配置变更在 Java 重启后生效。查询和调用地址使用同源 HTTPS，受信内网 IP 和本机地址可用 HTTP。Java 不跟随上游重定向。
 
 `overrides` 为个别模型配置输出上限、推理参数和每百万 Token 的内部估价。供应商返回的新模型无需修改配置就能选择，先按通用文字对话参数调用。无估价配置时记实际 Token，并计入 `unpricedCalls`，费用等待运维补充单价或核对供应商账单。
 
@@ -87,7 +87,7 @@ mailuo.sql.password=${MAILUO_SQL_PASSWORD}
 mailuo.models.master-key=${MAILUO_MODELS_MASTER_KEY}
 ```
 
-主密钥为 32 字节随机值的 Base64。本机开发配置已经写入被 Git 忽略的 `src/main/resources/application.properties`，发布时沿用已确定的服务器外置配置方式。
+主密钥为 32 字节随机值的 Base64。本机开发配置已经写入被 Git 忽略的 `backend/src/main/resources/application.properties`，发布时沿用已确定的服务器外置配置方式。
 
 并发调用在 PostgreSQL 事务内预占额度，按员工和路由加事务锁。服务商返回 usage 后以实际输入与输出 Token 结算；缺少 usage、断电或上游状态不明时保留待核实状态及预占额度。内部金额使用本次路由的配置单价计算，供应商实际账单、缓存价格和套餐折扣需要按账单另行核对。币种分开统计。
 

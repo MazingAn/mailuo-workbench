@@ -14,7 +14,7 @@ def git(*args):
 
 def local_credentials():
     values = set()
-    for relative in ('src/main/resources/application.properties', 'dev/.env.local'):
+    for relative in ('backend/src/main/resources/application.properties', 'dev/.env.local'):
         file = ROOT / relative
         if not file.exists():
             continue
@@ -42,21 +42,29 @@ def main():
                 re.compile(r'\bsk-[A-Za-z0-9_-]{24,}')]
     problems, total, largest = [], 0, []
     staged = set(paths)
-    for source in (ROOT / 'src').rglob('*.java'):
+    for entrypoint in ('backend/pom.xml', 'frontend/package.json', 'frontend/src-tauri/Cargo.toml'):
+        if entrypoint not in staged:
+            problems.append({'path': entrypoint, 'reason': 'required application entry point missing'})
+    for source in (ROOT / 'backend' / 'src').rglob('*.java'):
         relative = source.relative_to(ROOT).as_posix()
         if relative not in staged:
             problems.append({'path': relative, 'reason': 'Java source missing from snapshot'})
     for entry, path in indexed:
         parts = Path(path).parts
+        suffix = Path(path).suffix
+        if (parts[0] in {'src', 'client', 'pom.xml'}
+                or (suffix == '.java' and parts[0] != 'backend')
+                or (suffix in {'.vue', '.rs'} and parts[0] != 'frontend')):
+            problems.append({'path': path, 'reason': 'application source outside frontend or backend'})
         if any(p in {'.git', 'node_modules', 'target', 'dist', '__pycache__'} for p in parts):
             problems.append({'path': path, 'reason': 'cache or nested repository'})
         if path.startswith(('data/', 'runtime/', 'acceptance/', 'dev/tools/')):
             problems.append({'path': path, 'reason': 'local runtime/business evidence'})
-        if path.startswith('client/design-review/') and '/checks/' not in path:
+        if path.startswith('frontend/design-review/') and '/checks/' not in path:
             problems.append({'path': path, 'reason': 'generated client evidence'})
         if '.env' in Path(path).name and not Path(path).name.endswith('.example'):
             problems.append({'path': path, 'reason': 'environment credentials'})
-        if path in {'src/main/resources/application.properties', 'dev/maven/settings.xml'}:
+        if path in {'backend/src/main/resources/application.properties', 'dev/maven/settings.xml'}:
             problems.append({'path': path, 'reason': 'machine configuration'})
         if not path.isascii():
             problems.append({'path': path, 'reason': 'non-ASCII repository path'})
@@ -72,7 +80,7 @@ def main():
         if len(raw) >= 95 * 1024 * 1024:
             problems.append({'path': path, 'reason': 'oversized source file'})
         if b'\0' in raw:
-            if not path.startswith(('client/public/', 'client/src-tauri/icons/')):
+            if not path.startswith(('frontend/public/', 'frontend/src-tauri/icons/')):
                 problems.append({'path': path, 'reason': 'unexpected binary in source snapshot'})
             continue
         try:
@@ -86,7 +94,7 @@ def main():
     objects.stdin.close()
     assert objects.wait() == 0
     report = {'files': len(paths), 'bytes': total, 'largeFiles': largest, 'problems': problems,
-              'privateConfigExcluded': not any(p in paths for p in ('src/main/resources/application.properties', 'dev/.env.local')),
+              'privateConfigExcluded': not any(p in paths for p in ('backend/src/main/resources/application.properties', 'dev/.env.local')),
               'passed': not problems}
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report['passed'] else 1

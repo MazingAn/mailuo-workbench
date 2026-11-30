@@ -10,7 +10,7 @@ foreach ($name in @($release.server, $release.client)) {
 }
 $jar = (Get-Item -LiteralPath (Join-Path $runtime "releases/$($release.server)/workstation.jar")).FullName
 $desktop = (Get-Item -LiteralPath (Join-Path $runtime "releases/$($release.client)/mailuo-workbench-desktop.exe")).FullName
-$config = (Get-Item -LiteralPath (Join-Path $root 'src/main/resources/application.properties')).FullName
+$config = (Get-Item -LiteralPath (Join-Path $root 'backend/src/main/resources/application.properties')).FullName
 $java = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'tools/jdk/bin/java.exe')).FullName
 $lock = [Threading.Mutex]::new($false, 'Local\MailuoWorkstationStart')
 $locked = $false

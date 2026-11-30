@@ -60,9 +60,9 @@ SOP 发布时，服务端检查首步输入是否有外部入口，检查每一�
 
 在所属业务包定义输入、输出，并注册一个 `WorkUnit` Bean。纯计算用 `WorkUnit.pure`；改变业务数据用 `WorkUnit.recoverable`，分别提供“按稳定键提交”和“复核当前权限后只读原回执”两个函数。业务记录和该操作的回执要能在领域内一并确认。审批点用 `WorkUnit.approval`，审批后只允许纯计算。给契约含义不兼容的变更分配新标识和新单元版本，并保留仍被使用的旧实现。
 
-如果是可对外发起的新输入契约，再实现 `SopInputHandler.Json<I>` 或 `File<I>`，标记 `@SopInputHandler.Entry`。处理器声明契约、请求键、直接/岗位准入和目标资料校验；工作站启动时自动扫描，所有入口共用同一注册表。重复契约使启动失败，未注册契约不能从 HTTP 发布为首步。[扫描配置](../src/main/java/mailuo/workbench/bootstrap/wiring/SopEntryConfiguration.java) · [入口协议](../src/main/java/mailuo/workbench/platform/workflow/api/SopInputHandler.java) · [客户建档入口实例](../src/main/java/mailuo/workbench/business/crm/adapter/in/CustomerCreationEntry.java)
+如果是可对外发起的新输入契约，再实现 `SopInputHandler.Json<I>` 或 `File<I>`，标记 `@SopInputHandler.Entry`。处理器声明契约、请求键、直接/岗位准入和目标资料校验；工作站启动时自动扫描，所有入口共用同一注册表。重复契约使启动失败，未注册契约不能从 HTTP 发布为首步。[扫描配置](../backend/src/main/java/mailuo/workbench/bootstrap/wiring/SopEntryConfiguration.java) · [入口协议](../backend/src/main/java/mailuo/workbench/platform/workflow/api/SopInputHandler.java) · [客户建档入口实例](../backend/src/main/java/mailuo/workbench/business/crm/adapter/in/CustomerCreationEntry.java)
 
-可对照[工作单元契约](../src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java)、[文件提交示例](../src/main/java/mailuo/workbench/business/filework/application/FileWorkUnits.java)、[核验信息示例](../src/main/java/mailuo/workbench/business/fileverification/application/FileVerificationUnit.java)、[任务创建单元](../src/main/java/mailuo/workbench/platform/task/application/TaskCreationUnit.java)及[启动装配](../src/main/java/mailuo/workbench/bootstrap/wiring/WorkflowConfiguration.java)。
+可对照[工作单元契约](../backend/src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java)、[文件提交示例](../backend/src/main/java/mailuo/workbench/business/filework/application/FileWorkUnits.java)、[核验信息示例](../backend/src/main/java/mailuo/workbench/business/fileverification/application/FileVerificationUnit.java)、[任务创建单元](../backend/src/main/java/mailuo/workbench/platform/task/application/TaskCreationUnit.java)及[启动装配](../backend/src/main/java/mailuo/workbench/bootstrap/wiring/WorkflowConfiguration.java)。
 
 ## 一次办理的逻辑事务
 
@@ -75,15 +75,15 @@ MongoDB 的 `workflow_runs` 每次办理一条，记员工、固定 SOP 版本�
 | 全部办完，客户端没收到响应 | 按当前权限重取回执。客户建档得到原始版本，不会多建客户。 |
 | 已送人工审批 | 挂起记为 `WAITING`。决定及获批后的纯计算结果由审批域一起保存，流程登记为 `COMPLETED` 或 `RETURNED`。重放送审或同一决定可对齐两个记录。 |
 
-`nextStep` 从 0 起算，等待或退回时指向审批步骤。运行中的最近一次写入失败记为 `FAILED`；进程突然终止时可能仍为 `RUNNING`，下一次重放同样可续办。已确认的业务写入保留。恢复由原请求重试触发，工作站不在后台替员工绕过当次授权办理。[逻辑事务执行装饰器](../src/main/java/mailuo/workbench/platform/workflow/application/WorkflowTransactions.java) · [Mongo 状态存储](../src/main/java/mailuo/workbench/platform/workflow/adapter/out/mongo/MongoWorkflowRunStore.java)
+`nextStep` 从 0 起算，等待或退回时指向审批步骤。运行中的最近一次写入失败记为 `FAILED`；进程突然终止时可能仍为 `RUNNING`，下一次重放同样可续办。已确认的业务写入保留。恢复由原请求重试触发，工作站不在后台替员工绕过当次授权办理。[逻辑事务执行装饰器](../backend/src/main/java/mailuo/workbench/platform/workflow/application/WorkflowTransactions.java) · [Mongo 状态存储](../backend/src/main/java/mailuo/workbench/platform/workflow/adapter/out/mongo/MongoWorkflowRunStore.java)
 
 ## 验证
 
-2026-11-20，隔离 MongoDB、PostgreSQL 上的后端全量 Maven 测试 58 项通过，失败、错误、跳过均为 0。测试包含已确认步骤只读恢复、同节点业务写入重试、审批先于或晚于等待登记，以及一个全新输入契约通过 Spring 扫描后发布、绑定与办理。[逻辑事务用例](../src/test/java/mailuo/workbench/platform/workflow/application/WorkflowTransactionAdviceTests.java) · [新契约 HTTP 用例](../src/test/java/mailuo/workbench/business/entryfixture/SopEntryHttpTests.java)
+2026-11-20，隔离 MongoDB、PostgreSQL 上的后端全量 Maven 测试 58 项通过，失败、错误、跳过均为 0。测试包含已确认步骤只读恢复、同节点业务写入重试、审批先于或晚于等待登记，以及一个全新输入契约通过 Spring 扫描后发布、绑定与办理。[逻辑事务用例](../backend/src/test/java/mailuo/workbench/platform/workflow/application/WorkflowTransactionAdviceTests.java) · [新契约 HTTP 用例](../backend/src/test/java/mailuo/workbench/business/entryfixture/SopEntryHttpTests.java)
 
 同日用本次构建的 JAR 做了客户建档故障演练。临时 Mongo 校验规则只阻断运行进入 `COMPLETED`，客户档案及其回执照常写入。第一次 HTTP 失败，库中已有一位客户，运行位置为 0。解除故障、重启 Java、用同一员工重发原申请后返回版本 1，原运行进度成为 1，再次重发仍只有一位客户。仓内 HTTP 验收同时验证文件重放、撤权、任务岗位办理和运行进度跨进程重启保存。[SOP 骨架验收脚本](../dev/verify-sop.cjs)
 
-2026 年 11 月 18 日，[顺序执行器的两项单元测试](../src/test/java/mailuo/workbench/platform/workflow/application/SequentialWorkflowsTests.java)通过，失败、异常、跳过均为 0。用例覆盖员工和版本传递、按序传递结果、契约不兼容时在首步前拒绝、执行中失败后停止、拒绝重复注册。端到端复验入口见[隔离环境 SOP 验证脚本](../dev/verify-sop.cjs)。
+2026 年 11 月 18 日，[顺序执行器的两项单元测试](../backend/src/test/java/mailuo/workbench/platform/workflow/application/SequentialWorkflowsTests.java)通过，失败、异常、跳过均为 0。用例覆盖员工和版本传递、按序传递结果、契约不兼容时在首步前拒绝、执行中失败后停止、拒绝重复注册。端到端复验入口见[隔离环境 SOP 验证脚本](../dev/verify-sop.cjs)。
 
 同日通过 Java 服务、独立 MongoDB 和 PostgreSQL 的 HTTP 验收。员工通过文件入口提交 1,048,587 字节，回执摘要与原件相符，下载内容逐字节一致。第二个 SOP 复用同一提交步骤并返回校验行。相同提交重放返回原回执，更换内容或文件名返回 409。匿名、跨员工和撤权后的访问按权限被拒绝。重启 Java 后仍能读取已发布定义、回执和文件。
 

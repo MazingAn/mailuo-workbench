@@ -17,7 +17,7 @@
 | 正式审批和会议 | 后续授权负责人确认可复用 `ResourceReviews` 的固定版本审批记录。当前 `WorkUnit.Approval` 等的是一次审批决定，恢复后只执行纯计算。 | **初审等待的是审核报告回执**，使用新的等待契约。会议、最终审批和签署接在会签之后。 |
 | Skill 联合执行 | 项目 R07 已定义不可变版本、整包摘要、岗位清单、发布回退和同样本验收。R10 定义 Agent 和委托人的工具授权。 | 补合同领域的 Skill 发布、按任务固定版本和授权下载。首版人工办理路径无需 Skill 包或 Agent 调用。 |
 
-源码入口：[WorkUnit](../src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java) · [启动注册](../src/main/java/mailuo/workbench/bootstrap/wiring/WorkflowConfiguration.java) · [合同单元示例](../src/main/java/mailuo/workbench/business/contracts/application/ContractSubmissionUnit.java) · [顺序执行器](../src/main/java/mailuo/workbench/platform/workflow/application/SequentialWorkflows.java) · [岗位准入](../src/main/java/mailuo/workbench/bootstrap/ops/StandingSops.java) · [首步白名单](../src/main/java/mailuo/workbench/bootstrap/ops/SopRunInputs.java) · [接口规格 R07 / R10](backend-requirements.md)。
+源码入口：[WorkUnit](../backend/src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java) · [启动注册](../backend/src/main/java/mailuo/workbench/bootstrap/wiring/WorkflowConfiguration.java) · [合同单元示例](../backend/src/main/java/mailuo/workbench/business/contracts/application/ContractSubmissionUnit.java) · [顺序执行器](../backend/src/main/java/mailuo/workbench/platform/workflow/application/SequentialWorkflows.java) · [岗位准入](../backend/src/main/java/mailuo/workbench/bootstrap/ops/StandingSops.java) · [首步白名单](../backend/src/main/java/mailuo/workbench/bootstrap/ops/SopRunInputs.java) · [接口规格 R07 / R10](backend-requirements.md)。
 
 代码依现有 DDD 约定放置。合同内审 `api` 定义业务输入、回执和查询投影，`application` 处理用例，`domain` 维护状态与约束，`adapter.in.workflow` 把用例适配为工作单元，`release` 持有本领域的 Skill 发布规则。工作流持有运行状态，岗位目录持有绑定，`bootstrap` 负责装配。跨领域通过公开接口传递稳定引用。
 

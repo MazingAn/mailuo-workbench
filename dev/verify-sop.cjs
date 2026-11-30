@@ -12,7 +12,7 @@ const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 
 const root = path.dirname(__dirname);
-const jar = path.resolve(process.argv[2] ?? path.join(root, "target/mailuo-workbench-0.1.0-SNAPSHOT.jar"));
+const jar = path.resolve(process.argv[2] ?? path.join(root, "backend/target/mailuo-workbench-0.1.0-SNAPSHOT.jar"));
 const java = path.join(__dirname, "tools/jdk/bin/java.exe");
 const distro = process.env.MAILUO_QA_DISTRO || "MailuoDev";
 const runId = randomUUID();

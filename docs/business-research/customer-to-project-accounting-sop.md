@@ -14,7 +14,7 @@
 | 客户建档和市场跟进已有工作单元、组件及预置岗位 SOP。客户分工和资料修改已有 Java 用例及接口。 | 首段主要补分工组件和业务交接。新版 Tauri 还需接客户业务入口。 |
 | 已签合同可录入、读取原件和审批发布字段。已有通用工作任务。财务有能力目录及发票建表脚本。 | 签前协作、签审版本核对、交付项目、研发测试验收、采购、应收及收款核销均有独立业务记录待建。 |
 
-[首步入口契约](../../src/main/java/mailuo/workbench/platform/workflow/adapter/in/SopInputHandler.java) · [可恢复工作单元](../../src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java) · [运行记录](../../src/main/java/mailuo/workbench/platform/workflow/application/WorkflowTransactions.java) · [顺序执行器](../../src/main/java/mailuo/workbench/platform/workflow/application/SequentialWorkflows.java) · [能力目录](../../src/main/resources/workflow/component-catalog.json) · [发票建表脚本](../../src/main/resources/db/finance/invoice-v1.sql)。
+[首步入口契约](../../backend/src/main/java/mailuo/workbench/platform/workflow/adapter/in/SopInputHandler.java) · [可恢复工作单元](../../backend/src/main/java/mailuo/workbench/platform/workflow/api/WorkUnit.java) · [运行记录](../../backend/src/main/java/mailuo/workbench/platform/workflow/application/WorkflowTransactions.java) · [顺序执行器](../../backend/src/main/java/mailuo/workbench/platform/workflow/application/SequentialWorkflows.java) · [能力目录](../../backend/src/main/resources/workflow/component-catalog.json) · [发票建表脚本](../../backend/src/main/resources/db/finance/invoice-v1.sql)。
 
 ## 2. 全链路 SOP 与组件
 
@@ -84,7 +84,7 @@ flowchart TD
 
 此段未来验收应覆盖新客户和已有客户、建档重放、分工失败后恢复、无权跨部门维护、未获指派人员不能跟进，以及需求交接沿用同一客户编号。
 
-[建档组件与预置 SOP](../../src/main/java/mailuo/workbench/business/crm/application/CustomerCreationUnit.java) · [分工用例](../../src/main/java/mailuo/workbench/business/crm/application/CustomerRelationships.java) · [市场跟进组件](../../src/main/java/mailuo/workbench/business/workforce/application/MarketFollowUpUnit.java) · [CRM 现有接口](../crm-customers.md)。
+[建档组件与预置 SOP](../../backend/src/main/java/mailuo/workbench/business/crm/application/CustomerCreationUnit.java) · [分工用例](../../backend/src/main/java/mailuo/workbench/business/crm/application/CustomerRelationships.java) · [市场跟进组件](../../backend/src/main/java/mailuo/workbench/business/workforce/application/MarketFollowUpUnit.java) · [CRM 现有接口](../crm-customers.md)。
 
 ## 4. 跨领域对账的权威记录
 

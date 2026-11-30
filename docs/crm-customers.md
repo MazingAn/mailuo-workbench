@@ -4,7 +4,7 @@
 
 新版「业务办理 → 客户管理」按自然人和企业展示。在「维护岗位」分别设置两类客户的维护资格，在「权限配置 → CRM 客户」按角色和部门范围配置查看、批量导入。导入同时要求对应类型的维护岗位。已有通用客户维护岗位及通用查看权限继续按原范围生效。
 
-单位客户使用独立的「单位性质」字典。在「单位客户 → 分类管理」新增、改名或停用，沿用公司级目录维护权限。Java 启动时从[默认种子](../src/main/resources/crm/unit-natures.json)补录缺失编码，按编码保留已有名称和启停状态。部署可用 `mailuo.crm.unit-nature-seeds` 指向另一份 JSON。自然人沿用原主档，已有历史分类随记录保留。
+单位客户使用独立的「单位性质」字典。在「单位客户 → 分类管理」新增、改名或停用，沿用公司级目录维护权限。Java 启动时从[默认种子](../backend/src/main/resources/crm/unit-natures.json)补录缺失编码，按编码保留已有名称和启停状态。部署可用 `mailuo.crm.unit-nature-seeds` 指向另一份 JSON。自然人沿用原主档，已有历史分类随记录保留。
 
 自然人客户详情可以维护多段任职经历。任职单位、部门、职务、主管范围、主要工作职责和业务归口随任职记录保存，允许标记现任或曾任。日期可保留年、年月或完整日期，任职单位名称随该段经历保存。读取按自然人客户范围，写入要求自然人客户的维护岗位。
 
@@ -52,7 +52,7 @@ CRM 复用员工与组织目录、岗位任职、范围授权、客户分类、�
 
 自然人列表可直接打开「客户属性」。「详情」与「编辑」进入同一客户页面，使用标准页签切换客户档案、任职经历、客户属性。属性按工作、生活、接待分类，从可检索下拉框选项，也可以填写事实和建议。切换属性分类时保留修改，三类内容一次保存。
 
-Java 启动时加载 [客户属性维度目录](../src/main/resources/crm/customer-attribute-dimensions.json)，按统一代码发布问题、选项和顺序。每个自然人客户只有一份属性文档，带版本号和最后更新人。示例 `sections.HOSPITALITY.selections.spice = ["mild"]` 表示微辣，`sections.WORK.selections.response_timing = ["owner_deadline"]` 表示希望当场确定责任人和期限。每类保存信息来源、确认日期、依据和建议。转述在客户页面标记为待核实。
+Java 启动时加载 [客户属性维度目录](../backend/src/main/resources/crm/customer-attribute-dimensions.json)，按统一代码发布问题、选项和顺序。每个自然人客户只有一份属性文档，带版本号和最后更新人。示例 `sections.HOSPITALITY.selections.spice = ["mild"]` 表示微辣，`sections.WORK.selections.response_timing = ["owner_deadline"]` 表示希望当场确定责任人和期限。每类保存信息来源、确认日期、依据和建议。转述在客户页面标记为待核实。
 
 核心诉求、成果与验证依据的设计参考价值主张画布和 SPIN 的需求访谈问题。餐饮和联系类字段来自实际接待与沟通场景。后续调用应按任务选择相关字段，并结合来源和确认日期。 [Strategyzer 价值主张画布](https://www.strategyzer.com/library/the-value-proposition-canvas) · [Huthwaite SPIN](https://www.huthwaiteinternational.com/spin-sales-conversations-that-create-value)
 

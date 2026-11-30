@@ -2,9 +2,9 @@
 
 2026-11-25 根据本次需求新增通用项目与项目知识库领域。当前边界、模板与接口见[项目领域与项目知识库](projects-and-knowledge-spaces.md)，实现包含 business.projects、business.knowledge，以及 ai.conversation 的个人整理元数据。
 
-**D02 已由项目负责人确认。** 正式 Java 根包为 `mailuo.workbench`，下设 `bootstrap`、`platform`、`business`、`ai`。[WorkbenchApplication](../src/main/java/mailuo/workbench/bootstrap/WorkbenchApplication.java) 负责单体启动和工作站运维入口，合同阅读仍为领域结构示例。下文的候选类和用例用于后续设计。后端采用 Spring Boot，企业 Agent 规划使用 AgentScope Java，首版暂不引入 Spring AI。
+**D02 已由项目负责人确认。** 正式 Java 根包为 `mailuo.workbench`，下设 `bootstrap`、`platform`、`business`、`ai`。[WorkbenchApplication](../backend/src/main/java/mailuo/workbench/bootstrap/WorkbenchApplication.java) 负责单体启动和工作站运维入口，合同阅读仍为领域结构示例。下文的候选类和用例用于后续设计。后端采用 Spring Boot，企业 Agent 规划使用 AgentScope Java，首版暂不引入 Spring AI。
 
-本轮工程装配见 [PlatformConfiguration](../src/main/java/mailuo/workbench/bootstrap/wiring/PlatformConfiguration.java)。组织目录落在 `platform.directory`，通过公开查询接口供身份与工作台使用。各模块中已经实现的类和后续接口的区别见[基础架构落地范围](module-plan.md#基础架构落地范围)。需求定义见[后端需求规格说明书](backend-requirements.md)，依赖方向见[工程约定](engineering-conventions.md)。
+本轮工程装配见 [PlatformConfiguration](../backend/src/main/java/mailuo/workbench/bootstrap/wiring/PlatformConfiguration.java)。组织目录落在 `platform.directory`，通过公开查询接口供身份与工作台使用。各模块中已经实现的类和后续接口的区别见[基础架构落地范围](module-plan.md#基础架构落地范围)。需求定义见[后端需求规格说明书](backend-requirements.md)，依赖方向见[工程约定](engineering-conventions.md)。
 
 ## 1. 模块边界与计划编号
 

@@ -72,7 +72,7 @@ flowchart LR
 
 每次显式查询各有报告编号。后端将本次纳入的任务编号、版本及部门与报告绑定，从同一批引用计算部门数和总数。打开部门明细时按引用读正式任务，返回任务编号、标题、负责人、部门、完成时间及版本。本月随后完成的任务由新报告反映。用于下钻的临时结果保留 24 小时，正式任务仍按业务域的规则保存。
 
-新业务若也要按月、按部门计数，可注册具有唯一指标编码的 `MonthlyMetricProvider`。业务模块负责选取正式记录、说明归人规则、按编号和版本读取明细。上层复用月份、调用身份、结果分组及分页。可变的业务记录须能还原被引用的版本。[提供方契约](../src/main/java/mailuo/workbench/platform/metrics/api/MonthlyMetricProvider.java) · [接口用法](client-admin-api.md#月度统计与任务明细)
+新业务若也要按月、按部门计数，可注册具有唯一指标编码的 `MonthlyMetricProvider`。业务模块负责选取正式记录、说明归人规则、按编号和版本读取明细。上层复用月份、调用身份、结果分组及分页。可变的业务记录须能还原被引用的版本。[提供方契约](../backend/src/main/java/mailuo/workbench/platform/metrics/api/MonthlyMetricProvider.java) · [接口用法](client-admin-api.md#月度统计与任务明细)
 
 ### 基础组件接口
 
@@ -96,4 +96,4 @@ flowchart LR
 
 客户关系图展示三种实体。客户编号引用主档，人员编号引用目录。`crm_customer_relationships` 按客户保存一组带类型的人员边（`OWNER`、`COLLABORATOR`）和独立版本。`contract_register` 属于合同域，按标识保存业务编号、标题、客户编号和版本。关系图按该客户编号投影 `CONTRACT` 边。仍关联人员或合同的客户须保留原主档和负责部门，仍有关联的人员档案受到删除保护。[接口与字段](client-admin-api.md#客户关联与合同登记)
 
-[36 项能力及各自缺口](../src/main/resources/workflow/component-catalog.json) · [发票表 DDL](../src/main/resources/db/finance/invoice-v1.sql) · [SOP 组合与运行](work-units-and-sop.md) · [真实客户端验收记录](../acceptance/通用组件搭建/真实搭建验收.json)
+[36 项能力及各自缺口](../backend/src/main/resources/workflow/component-catalog.json) · [发票表 DDL](../backend/src/main/resources/db/finance/invoice-v1.sql) · [SOP 组合与运行](work-units-and-sop.md) · [真实客户端验收记录](../acceptance/通用组件搭建/真实搭建验收.json)

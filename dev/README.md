@@ -58,6 +58,6 @@ wsl -d MailuoDev -u root --exec docker volume inspect --format '{{.Name}} {{.Mou
 
 ### Java 关系库配置
 
-本机在被 Git 忽略的 `src/main/resources/application.properties` 配置 `mailuo.sql.url`、`mailuo.sql.username`、`mailuo.sql.password` 和 `mailuo.models.master-key`。新开发机可将本机 `.env.local` 的 `MAILUO_DEV_PG_PASSWORD` 填入 `mailuo.sql.password`，或按配置示例提供相应环境变量；Spring Boot 不会自动读取 `.env.local`。模型主密钥为 32 字节随机值的 Base64，需要与数据库一起备份，不能在每次启动时重新生成。
+本机在被 Git 忽略的 `backend/src/main/resources/application.properties` 配置 `mailuo.sql.url`、`mailuo.sql.username`、`mailuo.sql.password` 和 `mailuo.models.master-key`。新开发机可将本机 `.env.local` 的 `MAILUO_DEV_PG_PASSWORD` 填入 `mailuo.sql.password`，或按配置示例提供相应环境变量；Spring Boot 不会自动读取 `.env.local`。模型主密钥为 32 字节随机值的 Base64，需要与数据库一起备份，不能在每次启动时重新生成。
 
 本机开发配置已补全。Java 启动会在 PostgreSQL 事务与迁移锁下初始化基础设施表。复验使用 `verify-infrastructure.ps1`，它另建隔离测试库，包含 Java、Node 与隐藏 Electron 表单回归，并清理本次创建的数据库。

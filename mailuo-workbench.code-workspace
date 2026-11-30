@@ -2,11 +2,11 @@
   "folders": [
     {
       "name": "Mailuo Backend",
-      "path": "."
+      "path": "backend"
     },
     {
       "name": "Mailuo Desktop",
-      "path": "client"
+      "path": "frontend"
     }
   ],
   "extensions": {
@@ -33,9 +33,9 @@
     "maven.executable.path": "E:/mailuo-workbench/dev/mvn.cmd",
     "maven.settingsFile": "E:/mailuo-workbench/dev/maven/settings.xml",
     "terminal.integrated.env.windows": {
-      "JAVA_HOME": "${workspaceFolder:Mailuo Backend}\\dev\\tools\\jdk",
-      "MAVEN_USER_HOME": "${workspaceFolder:Mailuo Backend}\\dev\\maven",
-      "PATH": "${workspaceFolder:Mailuo Backend}\\dev;${workspaceFolder:Mailuo Backend}\\dev\\tools\\jdk\\bin;${env:PATH}"
+      "JAVA_HOME": "${workspaceFolder:Mailuo Backend}\\..\\dev\\tools\\jdk",
+      "MAVEN_USER_HOME": "${workspaceFolder:Mailuo Backend}\\..\\dev\\maven",
+      "PATH": "${workspaceFolder:Mailuo Backend}\\..\\dev;${workspaceFolder:Mailuo Backend}\\..\\dev\\tools\\jdk\\bin;${env:PATH}"
     },
     "search.exclude": {
       "**/target": true,
@@ -70,7 +70,7 @@
           "-Dspring.devtools.restart.exclude=META-INF/maven/**,META-INF/resources/**,resources/**,static/**,public/**",
           "-Dspring.devtools.restart.log-condition-evaluation-delta=false"
         ],
-        "cwd": "${workspaceFolder:Mailuo Backend}",
+        "cwd": "${workspaceFolder:Mailuo Backend}/..",
         "console": "internalConsole",
         "presentation": {
           "order": 1,
@@ -85,7 +85,7 @@
         "mainClass": "mailuo.workbench.bootstrap.WorkbenchApplication",
         "projectName": "mailuo-workbench",
         "args": "${input:workstationCommand}",
-        "cwd": "${workspaceFolder:Mailuo Backend}",
+        "cwd": "${workspaceFolder:Mailuo Backend}/..",
         "console": "integratedTerminal"
       }
     ],
@@ -130,7 +130,7 @@
           "if (-not $env:MAILUO_MONGODB_URI) { & './dev/dev-databases.ps1' start }"
         ],
         "options": {
-          "cwd": "${workspaceFolder:Mailuo Backend}"
+          "cwd": "${workspaceFolder:Mailuo Backend}/.."
         },
         "problemMatcher": []
       },
@@ -147,7 +147,7 @@
           "status"
         ],
         "options": {
-          "cwd": "${workspaceFolder:Mailuo Backend}"
+          "cwd": "${workspaceFolder:Mailuo Backend}/.."
         },
         "problemMatcher": []
       },
@@ -161,7 +161,7 @@
           "update-progress.cmd"
         ],
         "options": {
-          "cwd": "${workspaceFolder:Mailuo Backend}/progress"
+          "cwd": "${workspaceFolder:Mailuo Backend}/../progress"
         },
         "problemMatcher": [],
         "presentation": {

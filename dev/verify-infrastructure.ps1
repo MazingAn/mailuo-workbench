@@ -15,6 +15,8 @@ $created = $false
 $testMongo = $null
 Push-Location $projectRoot
 try {
+    & python (Join-Path $PSScriptRoot 'check-repository.py')
+    if ($LASTEXITCODE -ne 0) { throw '仓库布局或暂存内容检查失败' }
     & (Join-Path $PSScriptRoot 'dev-databases.ps1') start -Distro $Distro
     # The regression suite builds many indexes. Give it its own mongod and file descriptor budget.
     $image = & wsl.exe --distribution $Distro --user root --exec docker inspect --format '{{.Image}}' mailuo-dev-mongodb-1
@@ -42,10 +44,10 @@ try {
     $env:MAILUO_DIRECTORY_TEST_MONGO = $mongoBase
     $env:MAILUO_MONGODB_URI = $mongoBase + '/' + $qaMongo
     $env:MAILUO_ORIGINALS_ROOT = Join-Path $qaFolder 'originals'
-    & (Join-Path $PSScriptRoot 'mvn.cmd') -o -q test *> $logPath
+    & (Join-Path $PSScriptRoot 'mvn.cmd') -f (Join-Path $projectRoot 'backend/pom.xml') -o -q test *> $logPath
     if ($LASTEXITCODE -ne 0) { throw "基础设施回归失败，日志位于 $logPath" }
     Write-Output 'Java 基础设施回归通过。'
-    $clientRoot = Join-Path $projectRoot 'client'
+    $clientRoot = Join-Path $projectRoot 'frontend'
     Push-Location $clientRoot
     try {
         & npm.cmd run test:agent
