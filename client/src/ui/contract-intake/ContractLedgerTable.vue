@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ChevronRight, MessageSquare, Trash2 } from 'lucide-vue-next'
+import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { CircleCheck, Clock3, Ellipsis, FileText, ListChecks, MessageSquare, Trash2 } from 'lucide-vue-next'
 import type { IntakeContractItem } from '../../api/contract-intake'
 import { displayContractNumber, fulfillmentLabels } from '../../application/contract-intake'
 
@@ -20,7 +21,8 @@ const materialLabels: Record<string, string> = {
 <template>
   <table class="contract-ledger-table" aria-label="已登记合同">
     <thead><tr>
-      <th scope="col">合同名称 / 编号</th>
+      <th scope="col">合同名称</th>
+      <th scope="col" class="ledger-number-column">合同编号</th>
       <th scope="col" class="ledger-date-column">签署日期</th>
       <th scope="col" class="ledger-status-column">履约状态</th>
       <th scope="col" class="ledger-material-column">材料状态</th>
@@ -28,11 +30,11 @@ const materialLabels: Record<string, string> = {
     </tr></thead>
     <tbody><tr v-for="row in rows" :key="row.id">
       <td class="ledger-identity">
-        <button v-if="row.canViewDraft" type="button" class="ledger-title"
+        <div class="ledger-object"><FileText aria-hidden="true" /><button v-if="row.canViewDraft" type="button" class="ledger-title"
           :aria-label="'查看合同详情：' + row.title" @click="emit('detail', row.id)">{{ row.title }}</button>
-        <strong v-else class="ledger-title">{{ row.title }}</strong>
-        <span class="ledger-number">{{ displayContractNumber(row.number) }}</span>
+        <strong v-else class="ledger-title">{{ row.title }}</strong></div>
       </td>
+      <td class="ledger-id-cell"><span class="ledger-field-label">合同编号</span>{{ displayContractNumber(row.number) || '—' }}</td>
       <td><span class="ledger-field-label">签署日期</span><time :datetime="row.signedOn || undefined">{{ row.signedOn || '—' }}</time></td>
       <td>
         <span class="ledger-field-label">履约状态</span>
@@ -40,17 +42,22 @@ const materialLabels: Record<string, string> = {
           :type="row.canMaintainFulfillment ? 'button' : undefined" class="ledger-status" :data-state="row.fulfillmentStatus"
           :aria-label="row.canMaintainFulfillment ? '查看履约状态：' + row.title : undefined"
           @click="row.canMaintainFulfillment && emit('status', row.id)">
-          {{ fulfillmentLabels[row.fulfillmentStatus || 'UNRECORDED'] }}
+          <CircleCheck v-if="row.fulfillmentStatus === 'COMPLETED' || row.fulfillmentStatus === 'IN_PROGRESS'" aria-hidden="true" />
+          <Clock3 v-else aria-hidden="true" />{{ fulfillmentLabels[row.fulfillmentStatus || 'UNRECORDED'] }}
         </component>
       </td>
-      <td><span class="ledger-field-label">材料状态</span>{{ materialLabels[row.status] || row.status }}</td>
+      <td><span class="ledger-field-label">材料状态</span><span class="ledger-status" :data-state="row.status">{{ materialLabels[row.status] || row.status }}</span></td>
       <td class="ledger-actions-cell"><div class="ledger-row-actions">
+        <button v-if="row.canViewDraft" type="button" class="ledger-detail-action" @click="emit('detail', row.id)">合同详情</button>
         <button v-if="row.canMaintainFulfillment || row.canFinance || (row.canViewDraft && canDraft)"
-          type="button" @click="emit('chat', row.id)"><MessageSquare aria-hidden="true"/>打开合同对话</button>
-        <button v-if="(row.canViewDraft && row.canMaintainFulfillment) || row.canFinance"
-          type="button" class="ledger-follow" @click="emit('followUp', row.id)">履约跟进<ChevronRight aria-hidden="true"/></button>
-        <button v-if="row.canDelete" type="button" class="ledger-delete" title="删除合同"
-          :aria-label="'删除合同：' + row.title" :disabled="deleting === row.id" @click="emit('remove', row.id)"><Trash2 aria-hidden="true"/></button>
+          type="button" class="ledger-chat-action" @click="emit('chat', row.id)"><MessageSquare aria-hidden="true"/>打开合同对话</button>
+        <ElDropdown v-if="(row.canViewDraft && row.canMaintainFulfillment) || row.canFinance || row.canDelete" trigger="click">
+          <button type="button" class="ledger-more-action" :aria-label="'更多合同操作：' + row.title"><Ellipsis aria-hidden="true" /></button>
+          <template #dropdown><ElDropdownMenu>
+            <ElDropdownItem v-if="(row.canViewDraft && row.canMaintainFulfillment) || row.canFinance" :icon="ListChecks" @click="emit('followUp', row.id)">履约跟进</ElDropdownItem>
+            <ElDropdownItem v-if="row.canDelete" :icon="Trash2" :disabled="deleting === row.id" @click="emit('remove', row.id)">删除合同</ElDropdownItem>
+          </ElDropdownMenu></template>
+        </ElDropdown>
       </div></td>
     </tr></tbody>
   </table>

@@ -5,7 +5,6 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Poses a choice of object types without consulting or naming any business records. */
@@ -37,13 +36,7 @@ final class CapabilityClarification {
       for (var kind : values()) {
         if (kind.name().equalsIgnoreCase(key) || kind.label.equals(key)) return Optional.of(kind);
       }
-      return Optional.ofNullable(switch (key) {
-        case "市场客户" -> CUSTOMER;
-        case "知识库" -> DOCUMENT;
-        case "审批" -> APPROVAL;
-        case "岗位流程" -> SOP;
-        default -> null;
-      });
+      return Optional.empty();
     }
   }
 
@@ -60,7 +53,6 @@ final class CapabilityClarification {
       while (word.find()) hits.add(new Hit(kind, word.start(), word.end()));
     }
     hits.sort(Comparator.comparingInt(Hit::start).thenComparing(Comparator.comparingInt(Hit::end).reversed()));
-    var mentioned = new LinkedHashSet<Kind>();
     var alternatives = new LinkedHashSet<Kind>();
     var excluded = EnumSet.noneOf(Kind.class);
     Hit previous = null;
@@ -73,22 +65,21 @@ final class CapabilityClarification {
         previous = null;
         continue;
       }
-      mentioned.add(hit.kind());
       if (previous != null && CHOICE.matcher(question.substring(previous.end(), hit.start())).matches()) {
         alternatives.add(previous.kind());
         alternatives.add(hit.kind());
       }
       previous = hit;
     }
-    var kinds = alternatives.size() >= 2 ? alternatives : mentioned;
-    if (kinds.size() < 2 && catalog != null) {
-      var inferred = new LinkedHashSet<Kind>();
+    var kinds = alternatives;
+    kinds.removeAll(excluded);
+    if (kinds.isEmpty() && catalog != null) {
+      // A result domain or a supported reference need not be the missing input.
       for (var id : hint.candidateIds()) {
-        catalog.find(id).filter(d -> d.mode() != BusinessCapabilities.Mode.CONTROL)
-            .ifPresent(d -> addCandidateKinds(d, inferred));
+        catalog.find(id).filter(d -> d.mode() == BusinessCapabilities.Mode.READ && d.acceptsSubject())
+            .stream().flatMap(d -> d.targetKinds().stream()).flatMap(k -> Kind.key(k).stream()).forEach(kinds::add);
       }
-      inferred.removeAll(excluded);
-      kinds.addAll(inferred);
+      kinds.removeAll(excluded);
     }
     if (kinds.isEmpty()) return Optional.empty();
     if (kinds.size() == 1) {
@@ -99,10 +90,4 @@ final class CapabilityClarification {
     return Optional.of("你指的是" + String.join("、", names.subList(0, names.size() - 1)) + "还是" + names.getLast() + "？");
   }
 
-  private static void addCandidateKinds(BusinessCapabilities.Definition definition, Set<Kind> kinds) {
-    // An operation about contracts can accept a customer as a filter. Prefer the operation's own object.
-    var primary = Kind.key(definition.id().split("\\.", 2)[0]).or(() -> Kind.key(definition.domain()));
-    if (primary.isPresent()) kinds.add(primary.get());
-    else for (var ref : definition.referenceKinds()) Kind.key(ref).ifPresent(kinds::add);
-  }
 }

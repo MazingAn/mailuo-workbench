@@ -56,7 +56,7 @@ def dependencies():
     return torch
 
 
-def recognize(request):
+def decode_recording(request):
     import numpy as np
     import soundfile as sf
     raw = base64.b64decode(request["audio"], validate=True)
@@ -69,6 +69,12 @@ def recognize(request):
         audio = source.read(frames=16000 * 45 + 1, dtype="float32")
     if not np.isfinite(audio).all():
         raise ValueError("录音采样无效")
+    return audio, rate
+
+
+def recognize(request):
+    import numpy as np
+    audio, rate = decode_recording(request)
     if float(np.max(np.abs(audio))) < 0.001:
         return dict(text="", segments=[], silent=True, model="Qwen3-ASR-0.6B")
     model = asr_model()
@@ -243,6 +249,16 @@ def dispatch(request):
     with contextlib.redirect_stdout(sys.stderr):
         if operation == "recognize":
             result = recognize(request)
+        elif operation == "recognize-meeting":
+            from meeting_diarization import MeetingDiarization
+            audio, rate = decode_recording(request)
+            if 'meeting' not in models:
+                models['meeting'] = MeetingDiarization(ROOT / 'Mailuo/speech/speaker-verification')
+            context = str(request.get('context') or '')[-600:]
+            def transcribe(part):
+                return asr_model().transcribe(audio=(part, rate), language='Chinese', context=context)[0].text
+            result = models['meeting'].transcribe(request['scope'], request['chunkId'], audio,
+                                                  transcribe, lambda: check_cancel(request))
         elif operation == "synthesize":
             result = synthesize(request)
         elif operation in ("synthesize-stream", "synthesize-live"):

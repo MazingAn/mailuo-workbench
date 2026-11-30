@@ -11,6 +11,54 @@ import mailuo.workbench.platform.identity.api.Actor;
 import org.junit.jupiter.api.Test;
 
 class TurnPlannerTests {
+  @Test void modelDecisionControlsEvenExactAliasesAndFailureCannotExecuteTheLocalHandler() {
+    var definition = new BusinessCapabilities.Definition("task.my_open","待办","读本人待办",false,List.of(),List.of(),
+        BusinessCapabilities.Mode.READ,List.of("我的待办"));
+    var reads = new java.util.concurrent.atomic.AtomicInteger();
+    var registration = new BusinessCapabilities.Registration(definition, request -> {
+      reads.incrementAndGet();
+      return BusinessCapabilities.Result.read("待收货",List.of());
+    });
+    var model = new TurnIntent.Interpreter() {
+      public TurnIntent.Decision interpret(Actor a,String q,TurnIntent.Context ctx) { throw new AssertionError(); }
+      public TurnIntent.Decision interpret(Actor a,String q,TurnIntent.Context ctx,TurnIntent.Exchange exchange) {
+        calls++;
+        if (next == null) throw new TurnIntent.Unavailable(TurnIntent.Failure.DAILY_QUOTA);
+        return next;
+      }
+    };
+    var desktop = new TurnPlanner(new PrepareTurn(null),model,null,resources,new FinalizeTurn(null,null,null,resources),
+        null,null,new BusinessCapabilities(List.of(() -> List.of(registration)))).withDesktopInference(request -> fail());
+    for (var prompt : List.of("我有哪些待办","市场部谁负责","我们公司有多少人","请翻译：“市场部谁负责”","写一段开场白")) {
+      assertEquals(TurnPlanner.Mode.HARNESS,desktop.plan(actor,prompt,List.of(),null,true).mode(),prompt);
+    }
+    assertEquals(5,calls);
+    assertEquals(0,reads.get());
+    next = new TurnIntent.Decision(definition.id(),"",List.of(),null,definition);
+    assertEquals("待收货",desktop.plan(actor,"我有哪些待办",List.of(),null,true).candidate().text());
+    assertEquals(TurnPlanner.Mode.HARNESS,desktop.plan(actor,"请翻译：“我有哪些待办”",List.of(),null,true).mode());
+    next = null;
+    assertEquals(TurnIntent.Failure.DAILY_QUOTA,assertThrows(TurnIntent.Unavailable.class,
+        () -> desktop.plan(actor,"我有哪些待办，市场部谁负责",List.of(),null,true)).reason());
+    assertEquals(8,calls);
+    assertEquals(1,reads.get());
+  }
+
+  @Test void unresolvedTypedReadKeepsItsOperationAndAsksForTheInputEntity() {
+    var definition = new BusinessCapabilities.Definition("lab.by_worker","实验室","从员工查询设备",true,
+        List.of(),List.of(),BusinessCapabilities.Mode.READ,List.of(),List.of("EMPLOYEE"));
+    var catalog = new BusinessCapabilities(List.of(() -> List.of(new BusinessCapabilities.Registration(definition,
+        request -> { throw new AssertionError("输入员工还没有绑定"); }))));
+    var target = new TurnIntent.Target(TurnIntent.TargetSource.PREVIOUS,"EMPLOYEE");
+    var decision = new TurnIntent.Decision(definition.id(),"",List.of(),null,definition,null,null,null,null,target);
+    var route = new TurnPlanner(new PrepareTurn(null),(reader,q,ctx)->decision,null,resources,
+        new FinalizeTurn(null,null,null,resources),null,null,catalog).plan(actor,"调出他负责的设备。",List.of(),null,true);
+    assertEquals(definition.id(),route.operation());
+    assertEquals(definition.id(),route.candidate().awaitingCapability());
+    assertEquals(BusinessCapabilities.Status.NEEDS_INPUT,route.outcome());
+    assertTrue(route.candidate().text().contains("员工姓名或编号"));
+  }
+
   private final Actor actor = new Actor("qa");
   private int calls;
   private TurnIntent.Decision next = new TurnIntent.Decision("conversation.general", "");

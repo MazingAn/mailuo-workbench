@@ -12,6 +12,7 @@ public interface InterviewActionStore {
 
   List<InterviewTask> confirmedForTasks(Set<String> taskIds);
   Optional<Plan> find(String employee, String request);
+  Optional<Plan> confirmedInterview(String employee, String customerId, String interviewId);
   Plan reserve(String employee, String request, Plan proposed);
   void finish(String employee, String request, String interviewId);
 }

@@ -42,12 +42,12 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.actual-receipt { display: grid; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 8px; background: var(--surface); }
+.actual-receipt { display: grid; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--el-color-success-light-7); border-radius: 8px; background: var(--el-color-success-light-9); }
 .actual-receipt:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 header, h3, li > div { display: flex; align-items: center; gap: 8px; }
 h3 { flex-wrap: wrap; margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 time, li b { font-variant-numeric: tabular-nums; }
-.receipt-check { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--brand); background: var(--brand-soft); }
+.receipt-check { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--surface); background: var(--success); }
 .receipt-close { display: grid; place-items: center; flex: none; margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 5px; color: var(--muted); background: transparent; cursor: pointer; }
 .receipt-close:hover { background: var(--brand-soft); }
 ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

@@ -18,7 +18,10 @@ public interface AgentConversationStore {
   boolean delete(String ownerId, String id);
 
   /** Atomically append by turn ID, or return the already stored turn on replay. */
-  Optional<Turn> append(String ownerId, String id, Turn turn);
+  default Optional<Turn> append(String ownerId, String id, Turn turn) { return append(ownerId, id, turn, null); }
+
+  /** A dependent reply may append only while its preceding turn is still last. */
+  Optional<Turn> append(String ownerId, String id, Turn turn, String precedingTurnId);
 
   final class ConversationFull extends RuntimeException {
     public ConversationFull(Throwable cause) {

@@ -94,11 +94,16 @@ public final class MongoAgentConversations implements AgentConversationStore, Di
   }
 
   @Override
-  public Optional<Turn> append(String ownerId, String id, Turn turn) {
+  public Optional<Turn> append(String ownerId, String id, Turn turn, String precedingTurnId) {
     var target = owned(ownerId, id);
+    Bson appendable = and(target, ne("turns.id", turn.id()));
+    if ("".equals(precedingTurnId)) appendable = and(appendable, eq("turns", List.of()));
+    else if (precedingTurnId != null)
+      appendable = and(appendable, Filters.expr(new Document("$eq",
+          List.of(new Document("$arrayElemAt", List.of("$turns.id", -1)), precedingTurnId))));
     try {
       if (conversations.updateOne(
-              and(target, ne("turns.id", turn.id())),
+              appendable,
               combine(push("turns", document(turn)), max("updatedAt", Date.from(turn.createdAt()))))
               .getMatchedCount() != 0)
         return Optional.of(turn);
@@ -108,7 +113,10 @@ public final class MongoAgentConversations implements AgentConversationStore, Di
     var existing = conversations.find(and(target, eq("turns.id", turn.id())))
         .projection(elemMatch("turns", eq("id", turn.id())))
         .first();
-    if (existing == null) return Optional.empty();
+    if (existing == null) {
+      if (precedingTurnId != null) throw new IllegalStateException("对话已有新的回复，请按最新一轮重新确认。");
+      return Optional.empty();
+    }
     return Optional.of(readTurn(existing.getList("turns", Document.class).getFirst()));
   }
 
@@ -151,6 +159,7 @@ public final class MongoAgentConversations implements AgentConversationStore, Di
         .append("references",turn.references().stream().map(ref->new Document("kind",ref.kind()).append("id",ref.id())).toList());
     if (!turn.parts().isEmpty()) stored.append("parts",turn.parts().stream().map(MongoAgentConversations::document).toList());
     if (turn.awaitingCapability() != null) stored.append("awaitingCapability", turn.awaitingCapability());
+    if (turn.inputClosed()) stored.append("inputClosed", true);
     return stored;
   }
 
@@ -162,6 +171,7 @@ public final class MongoAgentConversations implements AgentConversationStore, Di
         turn.getString("id"), turn.getString("sopId"), turn.getString("prompt"),
         turn.getString("response"), turn.getString("modelId"), turn.getDate("createdAt").toInstant(),
         turn.getList("references",Document.class,List.of()).stream().map(ref->new mailuo.workbench.ai.conversation.api.ResourceContext.Ref(ref.getString("kind"),ref.getString("id"))).toList(), action, turn.getString("awaitingCapability"),
-        turn.getList("parts",Document.class,List.of()).stream().map(MongoAgentConversations::readTurn).toList());
+        turn.getList("parts",Document.class,List.of()).stream().map(MongoAgentConversations::readTurn).toList(),
+        Boolean.TRUE.equals(turn.getBoolean("inputClosed")));
   }
 }

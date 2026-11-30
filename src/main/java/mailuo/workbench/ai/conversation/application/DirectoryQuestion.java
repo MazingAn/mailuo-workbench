@@ -6,8 +6,16 @@ import mailuo.workbench.platform.identity.api.Actor;
 
 /** The narrow, current workplace facts that the workstation can answer directly. */
 public record DirectoryQuestion(Kind kind, String department) {
-  public enum Kind { COUNT, ROSTER, OWN_COMPANY_COUNT, OWN_COMPANY_ROSTER, DEPT_COUNT, DEPT_ROSTER, MANAGER, PERSON }
-  public record Resolution(Summary summary, boolean needsInput, boolean exactMiss) {}
+  public enum Kind { COUNT, ROSTER, OWN_COMPANY_COUNT, OWN_COMPANY_ROSTER, DEPT_COUNT, DEPT_ROSTER, MANAGER, PERSON, PERSON_ID }
+  public record EmployeeOption(String id, String name) {
+    String description() { return name + "（员工编号 " + id + "）"; }
+  }
+  public record Resolution(Summary summary, boolean needsInput, boolean exactMiss, java.util.List<EmployeeOption> displayed) {
+    public Resolution { displayed = java.util.List.copyOf(displayed); }
+    public Resolution(Summary summary, boolean needsInput, boolean exactMiss) {
+      this(summary, needsInput, exactMiss, java.util.List.of());
+    }
+  }
   public record EmployeeHint(String literal, String id, String name) {
     static void validate(java.util.List<String> allowedLiterals, java.util.List<EmployeeHint> hints) {
       if (hints == null || hints.size() > 32 || hints.stream().anyMatch(h -> h == null || h.literal == null
@@ -22,6 +30,7 @@ public record DirectoryQuestion(Kind kind, String department) {
   }
   public interface Answers {
     Summary answer(Actor actor, DirectoryQuestion question);
+    default boolean matchesDepartment(Actor actor, String literal) { return false; }
     default Resolution resolveQuestion(Actor actor, DirectoryQuestion question) {
       return new Resolution(answer(actor, question), false, false);
     }
@@ -64,7 +73,7 @@ public record DirectoryQuestion(Kind kind, String department) {
       + "如果(?:你)?(?:能|可以)(?:识别|听清|听懂)(?:我说的话|我的话|我的声音))");
 
   public DirectoryQuestion {
-    boolean scoped = kind == Kind.MANAGER || kind == Kind.DEPT_COUNT || kind == Kind.DEPT_ROSTER || kind == Kind.PERSON;
+    boolean scoped = kind == Kind.MANAGER || kind == Kind.DEPT_COUNT || kind == Kind.DEPT_ROSTER || kind == Kind.PERSON || kind == Kind.PERSON_ID;
     if (kind == null || (scoped && (department == null || department.isBlank() || department.length() > 208
         || department.chars().anyMatch(Character::isISOControl))) || (!scoped && department != null))
       throw new IllegalArgumentException("通讯录查询条件无效");
@@ -127,6 +136,7 @@ public record DirectoryQuestion(Kind kind, String department) {
       case "dc" -> Kind.DEPT_COUNT;
       case "dr" -> Kind.DEPT_ROSTER;
       case "p" -> Kind.PERSON;
+      case "i" -> Kind.PERSON_ID;
       default -> null;
     };
     String name = key.substring(slash + 1);

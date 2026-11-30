@@ -677,7 +677,7 @@ pub async fn delete_intake_contract(api: State<'_, JavaApi>, id: String) -> Resu
 
 pub(crate) fn contract_path(id: &str) -> Result<String, ApiError> {
     if id.is_empty() || id.len() > 128 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') {
-        return Err(ApiError { status: 400, message: "合同 ID 无效".into(), request_id: None });
+        return Err(ApiError::new(400, "合同 ID 无效"));
     }
     Ok(format!("/api/v1/contracts/{id}"))
 }
@@ -688,14 +688,14 @@ pub async fn read_contract_follow_up(api: State<'_, JavaApi>, id: String) -> Res
 }
 
 #[tauri::command]
-pub async fn ask_contract_follow_up(app: AppHandle, api: State<'_, JavaApi>, id: String, question: String, references:Option<Vec<serde_json::Value>>,progress:Channel<crate::reply_stream::ReplyEvent>)
+pub async fn ask_contract_follow_up(app: AppHandle, api: State<'_, JavaApi>, id: String, question: String, references:Option<Vec<serde_json::Value>>,progress:Channel<crate::reply_stream::ReplyEvent>,expected_question_id:Option<String>)
         -> Result<serde_json::Value, ApiError> {
-    crate::contract_harness::follow_up_conversation(&app, &api, &id, Some(question),references,Some(progress)).await
+    crate::contract_harness::follow_up_conversation(&app, &api, &id, Some(question),references,Some(progress),expected_question_id).await
 }
 
 #[tauri::command]
 pub async fn read_contract_follow_up_questions(app: AppHandle, api: State<'_, JavaApi>, id: String) -> Result<serde_json::Value, ApiError> {
-    crate::contract_harness::follow_up_conversation(&app, &api, &id, None,None,None).await
+    crate::contract_harness::follow_up_conversation(&app, &api, &id, None,None,None,None).await
 }
 
 #[tauri::command]
@@ -708,15 +708,21 @@ pub async fn read_follow_up_for_task(api: State<'_, JavaApi>, task_id: String) -
 
 #[tauri::command]
 pub async fn save_follow_up_date(api: State<'_, JavaApi>, id: String, node_id: String, planned: bool,
-    date: String, evidence: String) -> Result<serde_json::Value, ApiError> {
+    date: String, evidence: String, expected_version: Option<u64>, request_id: Option<String>) -> Result<serde_json::Value, ApiError> {
     if node_id.len() != 36 || !node_id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') {
         return Err(ApiError::new(400, "履约节点标识无效"));
     }
-    let (suffix, body) = if planned {
+    let (suffix, mut body) = if planned {
         ("plan", serde_json::json!({ "plannedOn": date, "evidence": evidence }))
     } else {
         ("actual", serde_json::json!({ "actualOn": date, "evidence": evidence }))
     };
+    if let Some(version) = expected_version {
+        body["expectedVersion"] = version.into();
+    }
+    if let Some(request) = request_id {
+        body["requestId"] = request.into();
+    }
     let path = format!("{}/follow-up/{node_id}/{suffix}", contract_path(&id)?);
     JavaApi::json(api.put(&path, &body).await?).await
 }

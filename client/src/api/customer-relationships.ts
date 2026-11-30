@@ -4,6 +4,8 @@ export interface CustomerRelationNode {type:'PERSON'|'CUSTOMER'|'CONTRACT';id:st
 export interface CustomerGraph {version:number;nodes:CustomerRelationNode[];edges:{type:'OWNER'|'COLLABORATOR'|'CONTRACT';fromType:string;fromId:string;toType:string;toId:string}[]}
 export interface CustomerInterview {id:string;customerId:string;subject:string;outcome:string|null;nextStep:string|null;recordedBy:string;recordedByName:string;recordedAt:string}
 export interface InterviewInput {requestId:string;subject:string;outcome:string;nextStep:string}
+export interface InterviewActionInput extends InterviewInput {companyId:string;contactName:string;contactPhone:string;contactEmail:string;taskTitle:string;dueAt:string}
+export interface InterviewReceipt {customerId:string;interviewId:string;contactId:string;contactCreated:boolean;taskId:string;dueAt:string}
 const request=<T>(operation:string,id:string,extra:Record<string,unknown>={})=>command<T>('customer_relationship_request',{request:{operation,id,...extra}})
 export const customerRelationshipApi={
   graph:(id:string)=>request<CustomerGraph>('graph',id),
@@ -13,4 +15,6 @@ export const customerRelationshipApi={
   interview:(id:string,itemId:string)=>request<CustomerInterview>('interview',id,{itemId}),
   task:(itemId:string)=>request<WorkTask>('task','mine',{itemId}),
   record:(id:string,input:InterviewInput)=>request<CustomerInterview>('record',id,{input}),
+  confirm:(id:string,input:InterviewActionInput)=>request<InterviewReceipt>('confirm-interview',id,{input}),
+  links:(id:string,itemId:string)=>request<InterviewReceipt|null>('interview-links',id,{itemId}),
 }

@@ -1,5 +1,3 @@
-/* Keep the header, views and records on one surface. Only the view underline
-   and the status dot carry colour across a contract row. */
 .workspace .workspace-body:has(.intake-page-ledger) {
   padding: 0;
   background: var(--mw-surface);
@@ -24,14 +22,16 @@
 }
 .ledger-controls {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
+  flex-direction: column;
+  align-items: stretch;
   border-bottom: 1px solid var(--mw-line);
 }
 .ledger-views, .ledger-filters, .ledger-row-actions { display: flex; align-items: center; }
-.ledger-views { align-self: stretch; gap: 22px; }
-.ledger-filters { flex: none; gap: 6px; padding-block: 6px; }
+.ledger-views { gap: 26px; border-bottom: 1px solid var(--line); }
+.ledger-filters { flex: none; flex-wrap: wrap; gap: 8px 12px; padding-block: 14px; }
+.ledger-filter-field { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; font-weight: 550; }
+.ledger-filters > .el-input { flex: 1 1 200px; max-width: 460px; }
+.ledger-filters > .el-button { margin-inline-start: auto; }
 .ledger-filters .el-select { width: 146px; }
 .ledger-views button {
   position: relative;
@@ -40,13 +40,13 @@
   color: var(--mw-secondary);
   white-space: nowrap;
 }
-.ledger-views button[aria-current="page"] { color: var(--mw-ink); font-weight: 600; }
+.ledger-views button[aria-current="page"] { color: var(--brand); font-weight: 650; }
 .ledger-views button[aria-current="page"]::after {
   position: absolute;
   content: "";
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--mw-green);
+  background: var(--brand);
 }
 .intake-page-ledger .ledger-views button:hover:not(:disabled) { color: var(--mw-green); background: transparent; }
 .ledger-scroll { flex: 1; min-height: 0; overflow: auto; }
@@ -61,23 +61,27 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px 10px 9px 0;
+  padding: 11px 8px;
   border-bottom: 1px solid var(--mw-line);
-  background: var(--mw-surface);
-  color: var(--mw-secondary);
+  background: var(--surface-canvas);
+  color: var(--text);
   font-size: 12px;
   font-weight: 500;
   text-align: start;
 }
 .contract-ledger-table td {
-  padding: 14px 10px 14px 0;
+  padding: 15px 8px;
   border-bottom: 1px solid var(--mw-line);
   vertical-align: middle;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .contract-ledger-table th:last-child, .contract-ledger-table td:last-child { padding-right: 0; }
-.contract-ledger-table .ledger-actions-column { width: 204px; text-align: right; }
+.contract-ledger-table .ledger-actions-column { width: 232px; }
+.ledger-number-column { width: clamp(110px, 13cqi, 160px); }
+.ledger-id-cell { font-variant-numeric: tabular-nums; }
+.ledger-object { display: flex; align-items: center; gap: 9px; }
+.ledger-object > svg { width: 18px; height: 18px; flex: none; color: var(--brand); }
 .ledger-date-column { width: clamp(100px, 14cqi, 170px); }
 .ledger-status-column { width: clamp(80px, 10cqi, 124px); }
 .ledger-material-column { width: clamp(68px, 9cqi, 112px); }
@@ -105,52 +109,41 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0;
-  font-size: inherit;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--surface-quiet);
+  color: var(--muted);
   white-space: nowrap;
 }
-.ledger-status::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mw-secondary);
-}
-.ledger-status[data-state="IN_PROGRESS"]::before { background: var(--mw-green); }
-.ledger-status[data-state="PENDING"]::before { background: var(--mw-orange); }
-.ledger-row-actions { justify-content: flex-end; flex-wrap: wrap; gap: 4px 12px; }
-.ledger-row-actions button {
-  min-height: 30px;
-  padding: 0;
-  font-size: 13px;
-  color: var(--mw-secondary);
-  white-space: nowrap;
-}
-.contract-ledger-table .ledger-row-actions svg { width: 14px; height: 14px; }
-.ledger-row-actions .ledger-follow { color: var(--mw-primary); font-weight: 550; }
+.ledger-status svg { width: 14px; height: 14px; }
+.contract-ledger-table .ledger-status:is([data-state="IN_PROGRESS"],[data-state="COMPLETED"],[data-state="APPROVED"]) { color: var(--el-color-success-dark-2); background: var(--el-color-success-light-9); }
+.contract-ledger-table .ledger-status:is([data-state="PENDING"],[data-state="RETURNED"]) { color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); }
+.ledger-row-actions { justify-content: flex-start; flex-wrap: wrap; gap: 5px; }
+.ledger-row-actions button { min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font-size: 12px; color: var(--text); white-space: nowrap; }
+.ledger-row-actions .ledger-chat-action { color: var(--brand); border-color: var(--el-color-primary-light-5); }
+.ledger-row-actions .ledger-more-action { padding: 5px; width: 30px; justify-content: center; }
 .ledger-row-actions .ledger-delete { color: var(--el-color-danger-dark-2); }
-.intake-page-ledger .ledger-scroll button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--mw-green);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.intake-page-ledger .ledger-delete:hover:not(:disabled) { color: var(--el-color-danger-dark-2); }
+.contract-ledger-table .ledger-row-actions svg { width: 14px; height: 14px; }
+.ledger-row-actions button:hover:not(:disabled), .ledger-row-actions button:focus-visible { color: var(--brand); border-color: var(--brand); background: var(--brand-soft); }
+.contract-ledger-table .ledger-title:hover:is(button) { color: var(--brand); text-decoration: underline; }
+.contract-ledger-table tbody tr:hover { background: var(--surface-canvas); }
 .ledger-drafts th:nth-child(2) { width: 110px; }
 .ledger-drafts .ledger-actions-column { width: 270px; }
 .ledger-empty { padding: 24px 0; text-align: center; color: var(--mw-secondary); }
 .intake-history-nav { padding-block: 8px 2px; }
 
-@container contract-page (max-width: 690px) {
+@container contract-page (max-width: 840px) {
   .contract-ledger-table, .contract-ledger-table tbody { display: block; }
   .contract-ledger-table thead {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .contract-ledger-table tbody tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, max-content));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px clamp(14px, 3cqi, 25px);
-    padding: 14px 0 11px;
+    padding: 14px 8px;
     border-bottom: 1px solid var(--mw-line);
   }
   .contract-ledger-table td { padding: 0; border: 0; min-width: 0; }
@@ -160,8 +153,12 @@
 }
 
 @container contract-page (max-width: 480px) {
-  .ledger-controls { flex-wrap: wrap; gap: 0; border-bottom: 0; }
+  .ledger-controls { border-bottom: 0; }
   .ledger-views { flex: 1 0 100%; gap: 18px; border-bottom: 1px solid var(--mw-line); }
-  .ledger-filters { width: 100%; padding: 7px 0; border-bottom: 1px solid var(--mw-line); }
+  .ledger-filters { padding: 10px 0; }
+  .ledger-filters > .el-input { order: -1; flex-basis: 100%; max-width: none; }
+  .ledger-filter-field, .ledger-filters .el-select { width: auto; }
+  .ledger-filter-field .el-select { width: 122px; }
+  .ledger-filters > .el-select { width: 155px; }
   .intake-page-ledger .admin-toolbar { padding-block: 15px 12px; }
 }

@@ -56,7 +56,7 @@ const detailError = ref('')
 const detailLoading = ref(false)
 const relationshipSection = ref<HTMLElement>()
 watch(relationshipSection, section => {
-  if (section && route.query.section === 'relationships' && route.query.company === detail.value?.id)
+  if (section && (route.query.activity === 'interviews' || (route.query.section === 'relationships' && route.query.company === detail.value?.id)))
     section.scrollIntoView({block:'start'})
 }, {flush:'post'})
 let detailRequest = 0
@@ -189,7 +189,8 @@ function openEditor(customer?: CustomerCard) {
 }
 
 function openPerson(personId: string, editing = false, company?: string, section?: 'attributes') {
-  return router.push({ name: 'crm-person', params: { personId }, query: { edit: editing ? '1' : undefined, company, section } })
+  const selected = section ?? (!editing && route.query.activity === 'interviews' ? 'relationships' : undefined)
+  return router.push({ name: 'crm-person', params: { personId }, query: { edit: editing ? '1' : undefined, company, section:selected } })
 }
 
 function editListedCustomer(id: string) {
@@ -225,6 +226,7 @@ async function saved(card: CustomerCard) {
           :disabled="loadingContext" @click="openEditor()">新增{{ typeName }}</ElButton>
       </template>
     </AdminPageToolbar>
+    <p v-if="route.query.activity === 'interviews'">选择客户并打开详情，进入「关系与访谈」。</p>
     <ElTabs v-model="type" class="crm-tabs crm-list-tabs" aria-label="客户类型">
       <ElTabPane v-for="item in customerTabs" :key="item.name" :name="item.name" :label="item.label">
         <template v-if="type === item.name">

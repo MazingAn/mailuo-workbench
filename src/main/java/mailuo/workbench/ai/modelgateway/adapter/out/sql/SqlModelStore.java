@@ -1,5 +1,6 @@
 package mailuo.workbench.ai.modelgateway.adapter.out.sql;
 import mailuo.workbench.ai.modelgateway.api.ModelExecution;
+import mailuo.workbench.ai.modelgateway.api.ModelAccounting.*;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -185,57 +186,81 @@ public final class SqlModelStore implements ModelStore {
         });
   }
 
+  public UUID reserveMeeting(String person, ModelRoute route, long tokens,
+      mailuo.workbench.ai.modelgateway.api.MeetingInference.Operation operation) {
+    return SqlMeetingBudget.reserve(db, person, route, operation, tokens);
+  }
+
   public UUID reserve(String person, ModelRoute route, long tokens, boolean admin) {
-    return db.transaction(
-        c -> {
-          try (var lock =
-              c.prepareStatement("select pg_advisory_xact_lock(hashtextextended(?,0))")) {
-            lock.setString(1, person + "|" + route.id());
-            lock.execute();
-          }
-          if (!admin) {
-            long limit;
-            try (var q =
-                c.prepareStatement(
-                    "select daily_limit from model_allowances where person_id=? and route_id=? and"
-                        + " enabled")) {
-              q.setString(1, person);
-              q.setString(2, route.id());
-              try (var rs = q.executeQuery()) {
-                if (!rs.next())
-                  throw new mailuo.workbench.platform.identity.api.AccessDenied();
-                limit = rs.getLong(1);
-              }
-            }
-            try (var q =
-                c.prepareStatement(
-                    "select coalesce(sum(case when reported then input_tokens+output_tokens else"
-                        + " reserved_tokens end),0) from model_calls where person_id=? and"
-                        + " route_id=? and occurred_at >= date_trunc('day', now() at time zone"
-                        + " 'Asia/Shanghai') at time zone 'Asia/Shanghai'")) {
-              q.setString(1, person);
-              q.setString(2, route.id());
-              try (var rs = q.executeQuery()) {
-                rs.next();
-                if (rs.getLong(1) + tokens > limit)
-                  throw new ModelExecution.Blocked(ModelExecution.Block.DAILY_QUOTA,"当日模型额度不足（包含在途及待核实调用）");
-              }
-            }
-          }
-          UUID id = UUID.randomUUID();
-          try (var q =
-              c.prepareStatement(
-                  "insert into model_calls(id,person_id,route_id,state,reserved_tokens,currency)"
-                      + " values(?,?,?,'STARTED',?,?)")) {
-            q.setObject(1, id);
-            q.setString(2, person);
-            q.setString(3, route.id());
-            q.setLong(4, tokens);
-            q.setString(5, route.currency());
-            q.executeUpdate();
-          }
-          return id;
-        });
+    return reserve(person,route,tokens,admin,PersonalWork.GENERAL_CHAT);
+  }
+  @Override public UUID reserve(String person, ModelRoute route, long tokens, boolean admin, PersonalWork work) {
+    return db.transaction(c -> reservePersonal(c,person,route,tokens,admin,work));
+  }
+  static UUID reservePersonal(java.sql.Connection c,String person, ModelRoute route, long tokens,
+      boolean admin, PersonalWork work) throws java.sql.SQLException {
+    try (var lock =
+        c.prepareStatement("select pg_advisory_xact_lock(hashtextextended(?,0))")) {
+      lock.setString(1, person + "|" + route.id());
+      lock.execute();
+    }
+    if (!admin) {
+      long limit;
+      try (var q =
+          c.prepareStatement(
+              "select daily_limit from model_allowances where person_id=? and route_id=? and"
+                  + " enabled")) {
+        q.setString(1, person);
+        q.setString(2, route.id());
+        try (var rs = q.executeQuery()) {
+          if (!rs.next())
+            throw new mailuo.workbench.platform.identity.api.AccessDenied();
+          limit = rs.getLong(1);
+        }
+      }
+      try (var q =
+          c.prepareStatement(
+              "select coalesce(sum(case when reported then input_tokens+output_tokens else"
+                  + " reserved_tokens end),0) from model_calls where meeting_operation is null and person_id=? and"
+                  + " route_id=? and occurred_at >= date_trunc('day', now() at time zone"
+                  + " 'Asia/Shanghai') at time zone 'Asia/Shanghai'")) {
+        q.setString(1, person);
+        q.setString(2, route.id());
+        try (var rs = q.executeQuery()) {
+          rs.next();
+          if (rs.getLong(1) + tokens > limit)
+            throw new ModelExecution.Blocked(ModelExecution.Block.DAILY_QUOTA,"当日模型额度不足（包含在途及待核实调用）");
+        }
+      }
+    }
+    UUID id = UUID.randomUUID();
+    try (var q =
+        c.prepareStatement(
+            "insert into model_calls(id,person_id,route_id,state,reserved_tokens,currency,work_type)"
+                + " values(?,?,?,'STARTED',?,?,?)")) {
+      q.setObject(1, id);
+      q.setString(2, person);
+      q.setString(3, route.id());
+      q.setLong(4, tokens);
+      q.setString(5, route.currency());
+      q.setString(6, work.name());
+      q.executeUpdate();
+    }
+    return id;
+  }
+
+  @Override public List<Row> companyUsage(Range range) {
+    return db.transaction(c -> SqlCompanyUsage.read(c,range));
+  }
+  @Override public Reservation reserveDirect(String person,String scope,DirectRequest request,ModelRoute route,
+      long tokens,boolean admin,boolean priced) {
+    return db.transaction(c -> SqlDesktopCalls.reserve(c,person,scope,request,route,tokens,admin,priced));
+  }
+  @Override public Optional<Reservation> priorDirect(String person,String scope,DirectRequest request) {
+    return db.transaction(c -> SqlDesktopCalls.prior(c,person,scope,request));
+  }
+  @Override public void receipt(String person,String scope,UUID id,Receipt receipt) {
+    db.transaction(c -> { SqlDesktopCalls.finish(c,person,scope,id,receipt); return null; });
   }
 
   public void finish(
@@ -292,7 +317,7 @@ public final class SqlModelStore implements ModelStore {
                       + " filter(where reported),0) as output,coalesce(sum(cost),0) as"
                       + " cost,count(*) filter(where not reported) as unreported,"
                       + " count(*) filter(where reported and cost is null) as unpriced from model_calls"
-                      + " where (?::text is null or person_id=?) and occurred_at>=now()-(? *"
+                      + " where meeting_operation is null and (?::text is null or person_id=?) and occurred_at>=now()-(? *"
                       + " interval '1 day') group by person_id,route_id,currency order by"
                       + " person_id,route_id")) {
             q.setString(1, person);

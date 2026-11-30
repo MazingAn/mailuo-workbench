@@ -14,6 +14,7 @@ pub struct ProjectRequest {
     contract_id: Option<String>,
     document_id: Option<String>,
     step_id: Option<String>,
+    task_id: Option<String>,
     request_id: Option<String>,
     organization_id: Option<String>,
     query: Option<String>,
@@ -26,6 +27,12 @@ fn identifier(value: Option<&str>) -> Result<&str, ApiError> {
     value.filter(|s| !s.is_empty() && s.len() <= 128
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
         .ok_or_else(|| ApiError::new(400, "资源编号无效"))
+}
+
+fn design_task_id(value: Option<&str>) -> Result<&str, ApiError> {
+    value.filter(|id| id.strip_prefix("project-work:").is_some_and(|hash|
+        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())))
+        .ok_or_else(|| ApiError::new(400, "研发任务编号无效"))
 }
 
 #[tauri::command]
@@ -72,6 +79,19 @@ pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -
                         ("archiveContract", identifier(Some(contract))?)]).await?,
                     None => api.get(&format!("{path}/knowledge-space")).await?,
                 },
+                "design-work" => api.get(&format!("{path}/design-work")).await?,
+                "design-source" => {
+                    let version = request.version.ok_or_else(|| ApiError::new(400, "需要设计文档版本"))?;
+                    api.get(&format!("{path}/design-work/documents/{version}")).await?
+                }
+                "design-save" => api.put(&format!("{path}/design-work/document"), &input).await?,
+                "design-suggestions" => api.get(&format!("{path}/design-work/suggestions")).await?,
+                "design-confirm" => api.post(&format!("{path}/design-work/confirm"), &input).await?,
+                "design-submit" | "design-review" => {
+                    let task = design_task_id(request.task_id.as_deref())?;
+                    let action = if operation == "design-submit" { "submit" } else { "review" };
+                    api.post(&format!("{path}/design-work/tasks/{task}/{action}"), &input).await?
+                }
                 "execution" => api.get(&format!("{path}/execution")).await?,
                 "confirm-stage-note" => api.post(&format!("{path}/execution/stages/{}/notes", identifier(request.step_id.as_deref())?), &input).await?,
                 "stage-note-receipt" => api.get(&format!("{path}/execution/stages/{}/notes/{}",

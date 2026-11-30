@@ -7,10 +7,10 @@ import type {
   OrganizationInput, OrganizationTemplate, PositionInput, Viewer,
 } from './contracts'
 
-type ApiProblem = { status: number; message: string; requestId: string | null }
+type ApiProblem = { status: number; message: string; requestId: string | null; code?: string }
 
 export class WorkstationError extends Error {
-  constructor(readonly status: number, message: string, readonly requestId?: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly requestId?: string, readonly code?: string) { super(message) }
 }
 
 export async function command<T>(name: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
@@ -19,7 +19,7 @@ export async function command<T>(name: string, args?: InvokeArgs, options?: Invo
   } catch (error) {
     if (error && typeof error === 'object' && 'status' in error && 'message' in error) {
       const problem = error as ApiProblem
-      throw new WorkstationError(problem.status, problem.message, problem.requestId ?? undefined)
+      throw new WorkstationError(problem.status, problem.message, problem.requestId ?? undefined, problem.code)
     }
     throw new Error('无法调用桌面工作站，请从 Tauri 客户端打开')
   }
@@ -62,6 +62,6 @@ export const workstation = {
     command<ContentLabelAssignment>('save_content_label_assignment', { subject, update }),
   saveAccessRole: (role: AccessRole) => command<void>('save_access_role', { role }),
   accessGrants: (personId: string) => command<AccessGrant[]>('read_access_grants', { input: { personId } }),
-  createAccessGrant: (input: GrantInput) => command<void>('create_access_grant', { input }),
+  createAccessGrant: (input: GrantInput & {requestId: string}) => command<{id: string}>('create_access_grant', { input }),
   revokeAccessGrant: (id: string) => command<void>('revoke_access_grant', { input: { id } }),
 }

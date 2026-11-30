@@ -42,6 +42,12 @@ public final class CustomerInterviewActionController {
 
   public record SourceRequest(List<String> taskIds) {}
 
+  @GetMapping("/customers/{customerId}/follow-ups/{interviewId}/receipt")
+  public ResponseEntity<Receipt> forInterview(@PathVariable String customerId, @PathVariable String interviewId, HttpServletRequest request) {
+    return writer.call(() -> actions.forInterview(actor(request), customerId, interviewId)
+        .map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build()));
+  }
+
   @PostMapping("/interview-actions/task-sources")
   public List<CustomerInterviewActions.TaskSource> taskSources(@RequestBody SourceRequest input, HttpServletRequest request) {
     return writer.call(() -> actions.taskSources(actor(request), input.taskIds()));

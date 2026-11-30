@@ -2,14 +2,14 @@
 import { confirmAction } from '../primitives/confirm-action'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { Document, Plus, RefreshRight } from '@element-plus/icons-vue'
-import { ElAlert, ElButton, ElMessage, ElOption, ElSelect } from 'element-plus'
+import { ChatDotSquare, Document, EditPen, RefreshRight, Search } from '@element-plus/icons-vue'
+import { ElAlert, ElButton, ElInput, ElMessage, ElOption, ElSelect } from 'element-plus'
 import AdminPageToolbar from '../AdminPageToolbar.vue'
 import type { FulfillmentStatus, IntakeContractItem, IntakeCustomer, IntakeRecord, WorkingDraftInfo } from '../../api/contract-intake'
 import { viewer } from '../../application/session'
 import { errorMessage } from '../../api/workstation'
 import { contractLocation, contractMode, rememberContract } from '../../application/contract-workspace'
-import { deleteIntakeContract, fulfillmentLabels,
+import { deleteIntakeContract, displayContractNumber, fulfillmentLabels,
   listIntakeContracts, listWorkingContracts, loadIntakeContext, searchIntakeCustomers } from '../../application/contract-intake'
 import ContractAgentIntake from './ContractAgentIntake.vue'
 import ContractDetailsDrawer from './ContractDetailsDrawer.vue'
@@ -42,6 +42,17 @@ const visibleDrafts = computed(() => drafts.value.filter(draft =>
   (organizationFor('CONTRACT_DRAFT', draft.id)?.state ?? 'ACTIVE') === (listTab.value === 'deleted' ? 'DELETED' : 'ACTIVE')))
 const changingRecord = ref(false)
 const statusFilter = ref<FulfillmentStatus | null>(null), deleting = ref<string>()
+const pageQuery = ref(''), dateOrder = ref<'original' | 'newest' | 'oldest'>('original')
+const visibleContracts = computed(() => {
+  const query = pageQuery.value.trim().toLocaleLowerCase()
+  const rows = contracts.value.filter(row => !query || [row.title, displayContractNumber(row.number)]
+    .some(value => value.toLocaleLowerCase().includes(query)))
+  if (dateOrder.value === 'original') return rows
+  return rows.sort((a, b) => {
+    if (!a.signedOn || !b.signedOn) return Number(!!b.signedOn) - Number(!!a.signedOn)
+    return dateOrder.value === 'newest' ? b.signedOn.localeCompare(a.signedOn) : a.signedOn.localeCompare(b.signedOn)
+  })
+})
 const detailId = ref(''), viewing = ref(false), detailVersion=ref(0)
 const fulfillmentTarget = shallowRef<IntakeRecord>(), followUpTarget = ref<string>()
 let historyRequest = 0, draftRequest = 0
@@ -165,8 +176,8 @@ onMounted(async () => {
   <section class="intake-page admin-theme" :class="{ 'intake-page-chat': showingWorkspace && canDraft, 'intake-page-ledger': !showingWorkspace }" aria-label="合同管理">
     <AdminPageToolbar v-if="!showingWorkspace || !canDraft" title-id="intake-title" :title="showingAgent ? '合同对话' : '合同台账'" :icon="Document">
       <template #actions>
-        <ElButton v-if="canDraft" :disabled="agentBusy" :icon="Plus" @click="newManual">手工录入合同</ElButton>
-        <ElButton v-if="canDraft" :disabled="agentBusy" type="primary" @click="router.push(contractLocation('agent', {}))">新建合同录入对话</ElButton>
+        <ElButton v-if="canDraft" :disabled="agentBusy" :icon="EditPen" @click="newManual">手工录入合同</ElButton>
+        <ElButton v-if="canDraft" :disabled="agentBusy" type="primary" :icon="ChatDotSquare" @click="router.push(contractLocation('agent', {}))">新建合同录入对话</ElButton>
       </template>
     </AdminPageToolbar>
     <ElAlert v-if="contextError" type="error" :title="contextError" :closable="false" show-icon />
@@ -174,6 +185,7 @@ onMounted(async () => {
     <ElAlert v-if="!loadingContext && !canDraft" type="info" :title="showingAgent ? '当前账号暂不能办理合同录入对话' : '当前账号暂不能新建合同'"
       :description="registrationUnavailableReason || '请核对当前任职与合同权限。现有合同仍按服务器授权查看。'" :closable="false" show-icon />
     <section v-show="!showingWorkspace" class="intake-history" aria-label="合同业务列表">
+      <p v-if="route.query.activity === 'follow-up'">在对应合同的更多操作中选择「履约跟进」查看节点。</p>
       <div class="ledger-controls">
         <nav class="ledger-views" aria-label="合同列表视图">
           <button type="button" :aria-current="listTab === 'contracts' ? 'page' : undefined" @click="listTab = 'contracts'">已登记合同</button>
@@ -181,17 +193,23 @@ onMounted(async () => {
           <button v-if="canDraft" type="button" :aria-current="listTab === 'deleted' ? 'page' : undefined" @click="listTab = 'deleted'; readDrafts()">已删除录入</button>
         </nav>
         <div class="ledger-filters">
-          <ElSelect v-if="listTab === 'contracts'" v-model="statusFilter" clearable :value-on-clear="null" placeholder="全部履约状态"
-            aria-label="按履约状态筛选" popper-class="admin-theme admin-select-menu">
-            <ElOption v-for="(label, status) in fulfillmentLabels" :key="status" :label="label" :value="status" />
-          </ElSelect>
+          <template v-if="listTab === 'contracts'">
+            <label class="ledger-filter-field">履约状态<ElSelect v-model="statusFilter" clearable :value-on-clear="null" placeholder="全部履约状态"
+              aria-label="按履约状态筛选" popper-class="admin-theme admin-select-menu">
+              <ElOption v-for="(label, status) in fulfillmentLabels" :key="status" :label="label" :value="status" />
+            </ElSelect></label>
+            <ElInput v-model="pageQuery" clearable :prefix-icon="Search" placeholder="筛选本页合同名称或编号" aria-label="筛选本页合同名称或编号" />
+            <ElSelect v-model="dateOrder" aria-label="本页合同排序" popper-class="admin-theme admin-select-menu">
+              <ElOption label="本页 · 默认排序" value="original"/><ElOption label="本页 · 签署日期降序" value="newest"/><ElOption label="本页 · 签署日期升序" value="oldest"/>
+            </ElSelect>
+          </template>
           <ElButton text :icon="RefreshRight" :loading="historyLoading || draftLoading" @click="refreshContext">刷新</ElButton>
         </div>
       </div>
       <ElAlert v-if="listTab === 'contracts' ? historyError : draftError" type="error"
         :title="listTab === 'contracts' ? historyError : draftError" :closable="false" />
       <div :key="listTab" class="ledger-scroll" :aria-busy="listTab === 'contracts' ? historyLoading : draftLoading">
-        <ContractLedgerTable v-if="listTab === 'contracts'" :rows="contracts" :can-draft="canDraft" :deleting="deleting"
+        <ContractLedgerTable v-if="listTab === 'contracts'" :rows="visibleContracts" :can-draft="canDraft" :deleting="deleting"
           @detail="openRecord" @chat="continueContract" @status="openFulfillment" @follow-up="followUpTarget = $event" @remove="removeContract"/>
         <table v-else class="contract-ledger-table ledger-drafts" :aria-label="listTab === 'deleted' ? '已删除录入' : '未完成录入'">
           <thead><tr><th scope="col">合同事项 / 原件</th><th scope="col">办理状态</th><th scope="col" class="ledger-actions-column">操作</th></tr></thead>
@@ -210,8 +228,8 @@ onMounted(async () => {
             </div></td>
           </tr></tbody>
         </table>
-        <p v-if="!(listTab === 'contracts' ? contracts.length : visibleDrafts.length) && !(listTab === 'contracts' ? historyError : draftError)" class="ledger-empty" role="status">
-          {{ (listTab === 'contracts' ? historyLoading : draftLoading) ? '正在读取…' : listTab === 'contracts' ? '没有符合条件的合同' : listTab === 'deleted' ? '暂无已删除的录入记录' : '暂无未完成的合同录入' }}
+        <p v-if="!(listTab === 'contracts' ? visibleContracts.length : visibleDrafts.length) && !(listTab === 'contracts' ? historyError : draftError)" class="ledger-empty" role="status">
+          {{ (listTab === 'contracts' ? historyLoading : draftLoading) ? '正在读取…' : listTab === 'contracts' ? (pageQuery.trim() ? '本页没有匹配名称或编号的合同' : '没有符合条件的合同') : listTab === 'deleted' ? '暂无已删除的录入记录' : '暂无未完成的合同录入' }}
         </p>
       </div>
       <div v-if="listTab === 'contracts' ? historyOffset > 0 || moreRecords : draftOffset > 0 || moreDrafts" class="intake-history-nav">

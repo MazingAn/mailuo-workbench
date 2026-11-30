@@ -35,7 +35,7 @@ export async function streamSpeech(text:string,requestId:string,route:SpeechRout
   return result
 }
 export const updateSpeechText=(text:string,requestId:string,route:SpeechRoute,complete=false)=>withSession(()=>speechApi.process<{accepted:boolean}>(complete?'finish-speech':'append-speech',{text,requestId},route))
-export const speechStatus = (route:SpeechRoute) => withSession(()=>speechApi.process<{synthesis:{state:string;configured:boolean;recoveryReason?:string;recovering?:boolean}}>('status',{},route))
+export const speechStatus = (route:SpeechRoute) => withSession(()=>speechApi.process<{recognition:{state:string;configured:boolean};synthesis:{state:string;configured:boolean;recoveryReason?:string;recovering?:boolean}}>('status',{},route))
 const recoveries=new Map<SpeechRoute,Promise<unknown>>()
 function recoverSpeechOutput(route:SpeechRoute){
   let active=recoveries.get(route)

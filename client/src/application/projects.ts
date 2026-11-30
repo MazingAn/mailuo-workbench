@@ -3,6 +3,11 @@ import { projectsApi, type ProjectSummary } from '../api/projects'
 import { withSession } from './session'
 
 export const projectStatusLabels = { DRAFT: '草稿', ACTIVE: '进行中', ARCHIVED: '已归档' }
+export function projectFileIssue(file: File) {
+  if (!file.size) return '这份文件是空的，请重新选择原件'
+  if (file.size > 20 * 1024 * 1024) return '文件超过 20 MB，请选择较小的原件'
+  return ''
+}
 export const canReadProjects = (account: Viewer) => account.permissions.includes('projects.read')
 export const canManageProjects = (account: Viewer) => account.permissions.includes('projects.manage')
 export const projectActions = {
@@ -27,7 +32,11 @@ export const projectActions = {
   review: (id:string)=>withSession(()=>projectsApi.review(id)),
   saveReview: (...args:Parameters<typeof projectsApi.saveReview>)=>withSession(()=>projectsApi.saveReview(...args)),
   downloadMaterial: (...args:Parameters<typeof projectsApi.downloadMaterial>)=>withSession(()=>projectsApi.downloadMaterial(...args)),
-  uploadMaterial: (...args:Parameters<typeof projectsApi.uploadMaterial>)=>withSession(()=>{if(args[1].size===0||args[1].size>20*1024*1024)throw new Error('请选择不超过20MB的项目资料');return projectsApi.uploadMaterial(...args)}),
+  uploadMaterial: (...args:Parameters<typeof projectsApi.uploadMaterial>)=>withSession(()=>{
+    const issue = projectFileIssue(args[1])
+    if (issue) throw new Error(issue)
+    return projectsApi.uploadMaterial(...args)
+  }),
 }
 export async function loadProjects() {
   const result: ProjectSummary[] = []

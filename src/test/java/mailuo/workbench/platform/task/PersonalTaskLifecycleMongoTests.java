@@ -14,6 +14,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import mailuo.workbench.platform.directory.adapter.out.mongo.MongoDirectory;
 import mailuo.workbench.platform.directory.domain.EmployeeProfile;
 import mailuo.workbench.platform.identity.api.Actor;
@@ -21,6 +23,9 @@ import mailuo.workbench.platform.identity.api.ResourceAccess;
 import mailuo.workbench.platform.metrics.api.MonthlyMetricProvider;
 import mailuo.workbench.platform.task.adapter.out.mongo.MongoTaskCompletions;
 import mailuo.workbench.platform.task.adapter.out.mongo.MongoWorkTasks;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.Entry;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.Source;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.State;
 import mailuo.workbench.platform.task.application.WorkTasks;
 import mailuo.workbench.platform.task.domain.WorkTask;
 import org.junit.jupiter.api.AfterEach;
@@ -175,5 +180,85 @@ class PersonalTaskLifecycleMongoTests {
     assertEquals(secondCompletion.version(), after.getFirst().version());
     assertEquals(NEXT.employeeId(), metric.evidence(after).getFirst().ownerId());
     assertEquals(before, metric.evidence(refs));
+  }
+
+  @Test void projectTaskIsOneInboxEntryWithAnImmutableSourceAndIndependentReview() {
+    var source = new Source(4, "试验方案", "point-1", "仪表布局", "核对操纵台仪表布局及标注");
+    var created = tasks.create("project-a", source.sourceKey(), "核对仪表布局", "逐一比对图纸", "标注与图纸一致",
+        "manager", "owner", "org", source);
+    var id = created.id();
+    assertEquals("manager", created.history().getFirst().actorId());
+    assertEquals(created, tasks.find(id).orElseThrow());
+    assertEquals(List.of(created), tasks.list("project-a"));
+    assertTrue(tasks.list("another-project").isEmpty());
+    var todo = tasks.forPerson(OWNER, "owner").active().getFirst();
+    assertEquals(id, todo.id());
+    assertEquals("project-a", todo.getProjectId());
+    assertEquals("project-a", JsonMapper.builder().build().valueToTree(todo).get("projectId").asString());
+    assertThrows(IllegalArgumentException.class, () -> tasks.create(OWNER, id, "核对仪表布局", null, "owner", "org"));
+    assertThrows(IllegalStateException.class, () -> tasks.complete(MANAGER, id, 1L));
+    assertThrows(IllegalStateException.class, () -> tasks.transfer(OWNER, id, 1L, "next-owner"));
+    assertThrows(IllegalStateException.class, () -> tasks.move(MANAGER, id, 1L, "org"));
+    assertThrows(IllegalStateException.class, () -> tasks.expire(OWNER, id, 1L));
+    assertThrows(IllegalStateException.class, () -> tasks.archive(OWNER, id, 1L));
+    assertThrows(IllegalStateException.class, () -> tasks.delete(OWNER, id, 1L));
+    assertThrows(IllegalStateException.class, () -> tasks.restore(OWNER, id, 1L));
+    assertThrows(WorkTasks.Forbidden.class, () -> tasks.submit(id, 1L, "next-owner", "附件 1"));
+    assertThrows(IllegalStateException.class, () -> tasks.review(id, 1L, "next-owner", true, "同意"));
+    assertThrows(IllegalArgumentException.class, () -> tasks.submit(id, 1L, "owner", " "));
+    var submitted = tasks.submit(id, 1L, "owner", "第一版核对记录");
+    assertEquals(State.IN_REVIEW, submitted.state());
+    assertThrows(IllegalStateException.class, () -> tasks.review(id, 2L, "owner", true, "同意"));
+    assertThrows(IllegalStateException.class, () -> tasks.review(id, 1L, "next-owner", true, "过期操作"));
+    assertThrows(IllegalArgumentException.class, () -> tasks.review(id, 2L, "next-owner", false, " "));
+    var returned = tasks.review(id, 2L, "next-owner", false, "缺少尺寸标注");
+    assertEquals(State.RETURNED, returned.state());
+    var amended = tasks.submit(id, 3L, "owner", "补充尺寸标注的图纸");
+    var passed = tasks.review(id, amended.version(), "next-owner", true, "抽检尺寸一致");
+    assertEquals(List.of(State.IN_PROGRESS, State.IN_REVIEW, State.RETURNED, State.IN_REVIEW, State.PASSED),
+        passed.history().stream().map(Entry::state).toList());
+    assertEquals(List.of("", "第一版核对记录", "缺少尺寸标注", "补充尺寸标注的图纸", "抽检尺寸一致"),
+        passed.history().stream().map(Entry::note).toList());
+    assertEquals(passed, tasks.create("project-a", source.sourceKey(), "核对仪表布局", "逐一比对图纸",
+        "标注与图纸一致", "manager", "owner", "org", source));
+    assertThrows(IllegalStateException.class, () -> tasks.create("project-a", source.sourceKey(), "核对仪表布局",
+        "逐一比对图纸", "改写已确认要求", "manager", "owner", "org", source));
+    assertEquals(1, db.getCollection("work_tasks").countDocuments());
+    assertEquals(passed, new MongoWorkTasks(db).projectTask(id).orElseThrow());
+    assertTrue(tasks.forPerson(OWNER, "owner").active().isEmpty());
+    var done = tasks.forPerson(OWNER, "owner").history().getFirst();
+    assertEquals(WorkTask.Status.COMPLETED, done.status());
+    assertEquals(passed.version(), done.version());
+    assertFalse(done.getCanReopen());
+    assertThrows(IllegalStateException.class, () -> tasks.reopen(OWNER, id, done.version()));
+    var metric = new MongoTaskCompletions(db);
+    var refs = new ArrayList<MonthlyMetricProvider.Reference>();
+    metric.select(new MonthlyMetricProvider.Period(NOW.minusSeconds(1), NOW.plusSeconds(1), NOW), "owner", refs::add);
+    assertEquals(passed.version(), metric.evidence(refs).getFirst().version());
+  }
+
+  @Test void concurrentProjectConfirmationAndCompetingVerdictsWriteOneTaskAndOneDecision() throws Exception {
+    var source = new Source(1, "研发计划", "001", "设计核查", "核查设计稿");
+    try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+      Callable<String> create = () -> tasks.create("project", "001", "设计核查", "附确认记录", "记录完整",
+          "manager", "owner", "org", source).id();
+      var confirmations = workers.invokeAll(List.of(create, create, create));
+      var id = confirmations.getFirst().get();
+      for (var confirmation : confirmations) assertEquals(id, confirmation.get());
+      var submitted = tasks.submit(id, 1, "owner", "确认记录第 1 版");
+      var entries = List.of(new Entry(State.PASSED, "reviewer-a", "确认完整", NOW),
+          new Entry(State.RETURNED, "reviewer-b", "须复核", NOW));
+      var outcomes = workers.invokeAll(entries.stream().<Callable<Boolean>>map(entry -> () -> {
+        try { store.changeProjectTask(submitted, entry); return true; }
+        catch (IllegalStateException conflict) { return false; }
+      }).toList());
+      assertNotEquals(outcomes.getFirst().get(), outcomes.getLast().get());
+      var finalItem = tasks.find(id).orElseThrow();
+      var finalTodo = tasks.read(OWNER, id);
+      assertEquals(3L, finalItem.version());
+      assertEquals(finalItem.history().size(), finalTodo.history().size());
+      assertEquals(finalItem.state() == State.PASSED, finalTodo.status() == WorkTask.Status.COMPLETED);
+      assertEquals(1, db.getCollection("work_tasks").countDocuments());
+    }
   }
 }

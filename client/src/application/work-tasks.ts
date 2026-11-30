@@ -1,4 +1,5 @@
 import { workTaskApi,type ContractTaskSummary,type WorkTask,type TaskOperation } from '../api/work-tasks'
+import { isMeetingTask } from './meetings'
 import { withSession } from './session'
 export const taskActions={
   mine:()=>withSession(workTaskApi.mine),
@@ -19,11 +20,11 @@ export function laneOf(task:WorkTask,me:string):Lane {
   return task.status==='IN_PROGRESS'?'pending':'history'
 }
 export const statusText=(task:WorkTask)=>({IN_PROGRESS:'待处理',COMPLETED:'已办结',EXPIRED:'已过期'}[task.status])
-const shanghaiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'})
+export const shanghaiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'})
 const shortDate=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric',timeZone:'Asia/Shanghai'})
 const timeOfDay=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Shanghai'})
 export function deadline(task:WorkTask,related?:ContractTaskSummary) {
-  if(task.dueAt)return {value:task.dueAt,at:Date.parse(task.dueAt),dayOnly:false}
+  if(task.dueAt)return {value:task.dueAt,at:Date.parse(task.dueAt),dayOnly:isMeetingTask(task.id)}
   if(related?.plannedOn)return {value:related.plannedOn,at:Date.parse(related.plannedOn+'T23:59:59.999+08:00'),dayOnly:true}
   return undefined
 }

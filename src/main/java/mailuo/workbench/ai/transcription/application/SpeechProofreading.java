@@ -27,7 +27,8 @@ public final class SpeechProofreading {
     this((actor,instruction,original,context)->{
       var selected=models.defaultModel(actor);
       return new mailuo.workbench.ai.transcription.port.out.SpeechTextModel.Completion(models.extract(actor,selected,instruction,
-          JsonMapper.builder().build().writeValueAsString(java.util.Map.of("原始识别",original,"当前对话",context))),selected.id());
+          JsonMapper.builder().build().writeValueAsString(java.util.Map.of("原始识别",original,"当前对话",context)),
+          mailuo.workbench.ai.modelgateway.api.ModelAccounting.PersonalWork.SPEECH_PROOFREAD),selected.id());
     });
   }
   public SpeechProofreading(mailuo.workbench.ai.transcription.port.out.SpeechTextModel model){this.model=model;}

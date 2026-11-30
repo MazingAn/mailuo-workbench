@@ -14,6 +14,7 @@ import { canCreatePosition, canEditPosition, savePosition } from '../../applicat
 import { useDirectory } from '../../application/use-directory'
 import { adminTableTooltip } from '../admin-theme'
 import AdminPagination from '../AdminPagination.vue'
+import PositionWorkbenchEditor from './PositionWorkbenchEditor.vue'
 
 const { snapshot, loading, error, refresh } = useDirectory()
 const departments = computed(() => snapshot.value?.organizations ?? [])
@@ -27,6 +28,7 @@ const table = ref<TableInstance>()
 const dialog = ref<'create' | 'edit'>()
 const draft = reactive<PositionInput>({ id: '', displayName: '', organizationId: '' })
 const saving = ref(false)
+const workbenchId = ref('')
 const formError = ref('')
 
 function departmentName(id: string) {
@@ -124,8 +126,10 @@ onMounted(refresh)
           <ElTableColumn label="所属部门" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">{{ departmentPaths.get(row.organizationId) ?? row.organizationId }}</template>
           </ElTableColumn>
-          <ElTableColumn v-if="editableIds.size" label="操作" width="94" align="right">
+          <ElTableColumn v-if="editableIds.size" label="操作" width="200" align="right">
             <template #default="{ row }">
+              <ElButton v-if="editableIds.has(row.id)" class="admin-row-action" link type="primary"
+                :aria-label="`配置工作台 ${row.displayName}`" @click="workbenchId = row.id">配置工作台</ElButton>
               <ElButton v-if="editableIds.has(row.id)" class="admin-row-action" link type="primary" :icon="EditPen"
                 :aria-label="`编辑岗位 ${row.displayName}`" :disabled="loading || saving" @click="openEdit(row.id)">编辑</ElButton>
             </template>
@@ -134,6 +138,7 @@ onMounted(refresh)
       </div>
       <AdminPagination v-model:page="page" v-model:page-size="pageSize" :total="filtered.length" />
     <template #overlays>
+    <PositionWorkbenchEditor v-if="workbenchId" :key="workbenchId" :position-id="workbenchId" @close="workbenchId = ''" />
 
     <AdminDialog v-if="dialog" class="admin-theme admin-dialog" modal-class="admin-dialog-overlay"
       :model-value="true" :title="dialog === 'edit' ? '编辑岗位' : '新增岗位'"

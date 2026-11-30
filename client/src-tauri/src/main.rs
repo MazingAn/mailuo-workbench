@@ -6,6 +6,8 @@ mod contract_harness;
 mod contract_intake_commands;
 mod crm_commands;
 mod work_task_commands;
+mod meeting_commands;
+mod position_workbench_commands;
 mod customer_relationship_commands;
 mod invoice_commands;
 mod customer_career_commands;
@@ -212,8 +214,10 @@ fn main() {
             conversation_commands::create_general_conversation,
             conversation_commands::read_general_conversation,
             conversation_commands::ask_general_conversation,
+            conversation_commands::read_general_pending_input,
             conversation_commands::append_general_turn,
             model_commands::complete_company_model,
+            model_commands::read_company_model_usage,
             model_commands::read_model_configuration,
             model_commands::discover_provider_models,
             model_commands::save_model_configuration,
@@ -234,6 +238,13 @@ fn main() {
             contract_intake_commands::save_follow_up_date,
             read_my_work_tasks,
             work_task_commands::read_work_task,
+            meeting_commands::meeting_workspace,
+            position_workbench_commands::my_position_workbench,
+            position_workbench_commands::position_workbench_configuration,
+            position_workbench_commands::save_position_workbench,
+            position_workbench_commands::my_market_customers,
+            position_workbench_commands::my_customer_follow_ups,
+            position_workbench_commands::record_my_customer_follow_up,
             work_task_commands::change_work_task,
             work_task_commands::read_contract_task_summaries,
             work_task_commands::read_interview_task_sources,

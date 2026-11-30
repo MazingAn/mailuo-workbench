@@ -17,6 +17,8 @@ import { readConversationOrganization, saveConversationOrganization, startConver
 import ConversationOrganizer from '../history/ConversationOrganizer.vue'
 import { confirmAction } from '../primitives/confirm-action'
 import {useReplyStream} from '../../application/reply-stream'
+import { projectTranscript } from '../../application/dsh-transcript.mjs'
+import PendingQuestionPanel from '../../agent/PendingQuestionPanel.vue'
 import ReplyProgress from '../../agent/ReplyProgress.vue'
 import ContractChatActualForm from './ContractChatActualForm.vue'
 import ContractFollowUpPriorities from './ContractFollowUpPriorities.vue'
@@ -25,12 +27,19 @@ import ContractActualReceipt from './ContractActualReceipt.vue'
 const props = withDefaults(defineProps<{ contractId: string; plan?: FollowUpPlan; composerTarget?: HTMLElement; scrollTarget?:HTMLElement; historyKind?: ConversationKind; speechContext?:string }>(), { historyKind: 'CONTRACT_FOLLOW_UP' })
 const emit = defineEmits<{ busy: [active: boolean]; changed: [plan: FollowUpPlan]; actualSaved: [plan: FollowUpPlan, nodeId: string] }>()
 const messages = ref<FollowUpMessage[]>([])
+const transcript = computed(() => projectTranscript(messages.value, row => row.question, row => row.answer))
+const latestQuestion = computed(() => messages.value.at(-1)?.pendingQuestion)
+async function answerPending(value: string, expectedId?: string) {
+  if (pending.value || !latestQuestion.value || (expectedId && expectedId !== latestQuestion.value.id)) throw new Error('待答问题已更新')
+  await ask(value, [], '', expectedId)
+  if (error.value) throw new Error(error.value)
+}
 const history = ref<HTMLElement>()
 const question = ref('')
 const pending = ref('')
 const loading = ref(true)
 const error = ref('')
-const deleted = ref(false), organizing = ref(false)
+const deleted = ref(false), ready = ref(false), organizing = ref(false)
 const references=ref<ResourceRef[]>([]),shareProject=ref(''),sharing=useProjectSharing()
 const reply=reactive(useReplyStream())
 const editingActual = ref(false), actualProposal = ref<FollowUpActualAction>()
@@ -78,15 +87,16 @@ async function scroll(force=false) {
 }
 
 async function load() {
-  loading.value = true; error.value = ''
+  loading.value = true; ready.value = false; error.value = ''
   try {
     const entry = await readConversationOrganization(props.historyKind, props.contractId)
     deleted.value = entry.state === 'DELETED'
     if (!deleted.value) {
+      if (!entry.conversationStarted) await startConversation(entry.kind, entry.subjectId)
       messages.value = await loadFollowUpChat(props.contractId)
       references.value=(messages.value.at(-1)?.references||[]).slice(0,8)
-      if (messages.value.length && !entry.conversationStarted) await startConversation(props.historyKind, props.contractId)
       if (!props.plan) localPlan.value = await loadFollowUp(props.contractId)
+      ready.value = true
     }
   }
   catch (failure) { error.value = errorMessage(failure) }
@@ -108,9 +118,9 @@ async function changeDeleted(value: boolean) {
   finally { loading.value = false }
 }
 
-async function ask(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value) {
+async function ask(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value,expectedQuestionId?:string) {
   const text = message ?? question.value.trim()
-  if (!text || pending.value || loading.value || deleted.value) return
+  if (!text || pending.value || loading.value || !ready.value || deleted.value) return
   error.value = ''
   question.value = ''
   pending.value = text
@@ -118,9 +128,9 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
   emit('busy', true)
   void scroll(true)
   try {
-    const answer = await askFollowUp(props.contractId, text,contextReferences,event=>{reply.receive(event);void scroll()})
+    const answer = await askFollowUp(props.contractId, text,contextReferences,event=>{reply.receive(event);void scroll()},expectedQuestionId)
     reply.complete(answer.text)
-    messages.value.push({ question: text, answer: answer.text,references:answer.references, actions:answer.actions, recordedAt: new Date().toISOString() })
+    messages.value.push({ question: text, answer: answer.text,pendingQuestion:answer.pendingQuestion,references:answer.references, actions:answer.actions, recordedAt: new Date().toISOString() })
     if(answer.actions?.length === 1)openActualForm(answer.actions[0])
     if(sharedProjectId)await sharing.share(sharedProjectId,text,answer.text,answer.references||contextReferences)
     try { await recordConversationActivity(props.historyKind, props.contractId) }
@@ -128,7 +138,8 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
   } catch (failure) {
     reply.fail()
     error.value = errorMessage(failure)
-    question.value = text
+    if (expectedQuestionId) { try { messages.value = await loadFollowUpChat(props.contractId) } catch { messages.value = [] } }
+    else question.value = text
   } finally {
     pending.value = ''
     emit('busy', savingActual.value)
@@ -140,21 +151,22 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
 <template>
   <section class="follow-up-chat" :class="{ 'follow-up-chat-inline': !!composerTarget }" aria-label="合同跟进对话">
     <div class="admin-section-toolbar">
-      <ElButton v-if="!deleted && historyKind !== 'CONTRACT_DRAFT'" text :disabled="loading || !!pending" @click="organizing = true">整理对话</ElButton>
-      <ElButton v-if="!deleted && plan?.nodes.some(n => n.canEditActual && n.state !== 'STOPPED' && (n.kind === 'DELIVERY' || n.kind === 'PAYMENT'))" text :disabled="loading || !!pending" @click="openActualForm()">修改履约记录</ElButton>
-      <ElButton v-if="!deleted && historyKind !== 'CONTRACT_DRAFT'" text type="danger" :disabled="loading || !!pending" @click="changeDeleted(true)">删除对话</ElButton>
+      <ElButton v-if="ready && historyKind !== 'CONTRACT_DRAFT'" text :disabled="loading || !!pending" @click="organizing = true">整理对话</ElButton>
+      <ElButton v-if="ready && plan?.nodes.some(n => n.canEditActual && n.state !== 'STOPPED' && (n.kind === 'DELIVERY' || n.kind === 'PAYMENT'))" text :disabled="loading || !!pending" @click="openActualForm()">修改履约记录</ElButton>
+      <ElButton v-if="ready && historyKind !== 'CONTRACT_DRAFT'" text type="danger" :disabled="loading || !!pending" @click="changeDeleted(true)">删除对话</ElButton>
     </div>
     <template v-if="deleted"><ElAlert title="这段跟进对话已删除" type="info" :closable="false" /><ElButton :disabled="loading" @click="changeDeleted(false)">恢复跟进对话</ElButton></template>
-    <div v-if="messages.length || pending" ref="history" class="follow-up-chat-history">
-      <div v-for="(message, index) in messages" :key="index" class="follow-up-chat-turn">
-        <AgentMessage role="user" label="你"><span class="follow-up-user-label">你</span><UserMessage class="contract-message-text" :text="message.question" /></AgentMessage>
+    <ElButton v-if="error && !ready && !deleted && !loading" @click="load()">重新读取对话</ElButton>
+    <div v-if="ready && (messages.length || pending)" ref="history" class="follow-up-chat-history">
+      <div v-for="({source: message, prompt: userText, answer}, index) in transcript" :key="index" class="follow-up-chat-turn">
+        <AgentMessage role="user" label="你"><span class="follow-up-user-label">你</span><UserMessage class="contract-message-text" :text="userText" /></AgentMessage>
         <AgentMessage role="assistant" label="脉络助手">
-        <MessageMarkdown class="contract-message-text" :text="message.answer" />
+        <MessageMarkdown class="contract-message-text" :text="answer" />
         <div v-if="message.actions?.length" class="follow-up-form-actions">
           <ElButton v-for="action in message.actions" :key="action.nodeId" :disabled="!!pending" @click="openActualForm(action)">核对并修改 · {{ action.label }}</ElButton>
         </div>
         <ReferenceSources :references="message.references" />
-        <SpeechPlayback v-if="index<messages.length-1 || reply.active || !reply.audioState || reply.audioState==='stopped' || reply.audioError" :context-key="contractId" :text="message.answer" :disabled="!!pending" />
+        <SpeechPlayback v-if="index<messages.length-1 || reply.active || !reply.audioState || reply.audioState==='stopped' || reply.audioError" :context-key="contractId" :text="answer" :disabled="!!pending" />
         </AgentMessage>
       </div>
       <div v-if="pending && reply.active" class="follow-up-chat-turn">
@@ -171,7 +183,8 @@ async function ask(message?: string,contextReferences:ResourceRef[]=references.v
     <ContractActualReceipt v-if="receipt && !deleted" :plan="receipt.plan" :node-id="receipt.nodeId" @dismiss="receipt = undefined" />
     <p v-if="sharing.warning.value" role="alert">{{sharing.warning.value}}<ElButton link :loading="sharing.sharing.value" @click="sharing.retry">重试项目共享</ElButton></p>
     <Teleport :to="composerTarget ?? 'body'" :disabled="!composerTarget">
-      <AgentComposer v-if="!deleted" v-model="question" v-model:references="references" v-model:share-project="shareProject" :context-key="contractId" :max-length="16000" label="合同消息"
+      <PendingQuestionPanel v-if="latestQuestion && !deleted && !pending && !loading" :session-id="contractId" :question="latestQuestion" :submit="answerPending" />
+      <AgentComposer v-if="ready && !deleted" v-model="question" v-model:references="references" v-model:share-project="shareProject" :context-key="contractId" :max-length="16000" label="合同消息"
         :speech-context="['合同履约对话',...messages.slice(-2).map(message=>message.question),speechContext].filter(Boolean).join('\n').slice(-2800)" placeholder="询问合同内容或履约情况…" :disabled="loading || !!pending" :busy="!!pending" @send="ask" />
     </Teleport>
     <ConversationOrganizer v-if="organizing" :kind="historyKind" :subject-id="contractId" title="合同履约跟进对话" @close="organizing = false" @saved="organizing = false" />

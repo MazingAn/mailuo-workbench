@@ -20,5 +20,8 @@ public interface ModelExecution {
   DesktopModel desktopModel(Actor actor, boolean extraction);
   Optional<DefaultModel> documentVisionModel(Actor actor);
   String extract(Actor actor, DefaultModel model, String system, String input);
+  default String extract(Actor actor, DefaultModel model, String system, String input, ModelAccounting.PersonalWork work) {
+    return extract(actor,model,system,input);
+  }
   String transcribeDocumentPage(Actor actor, DefaultModel model, String system, String input, byte[] jpeg);
 }

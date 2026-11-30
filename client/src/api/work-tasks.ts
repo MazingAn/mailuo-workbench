@@ -11,6 +11,7 @@ export interface WorkTask {
   status:TaskStatus
   filing?:Filing
   sopId?:string|null
+  projectId?:string|null
   createdAt:string
   updatedAt:string
   dueAt:string|null

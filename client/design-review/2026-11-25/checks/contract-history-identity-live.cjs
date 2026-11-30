@@ -39,6 +39,16 @@ function fixtureModel() {
       for await (const buffer of req) body += buffer;
       const messages = JSON.parse(body).messages;
       const latest = [...messages].reverse().find(message => message.role === "user");
+      if (process.argv.includes("--reopen")) {
+        const input = JSON.parse(latest.content);
+        assert.ok(["公司有多少人？","当前有多少在职员工？"].includes(input.prompt));
+        evidence.modelReplies.push({question:input.prompt,capability:"employee.count"});
+        res.writeHead(200,{"Content-Type":"application/json"});
+        res.end(JSON.stringify({id:randomUUID(),model:"history-test",choices:[{index:0,finish_reason:"stop",
+          message:{role:"assistant",content:JSON.stringify({capability:"employee.count",subject:""})}}],
+          usage:{prompt_tokens:50,completion_tokens:20,total_tokens:70}}));
+        return;
+      }
       const pair = turns.find(([question]) => JSON.stringify(latest).includes(question));
       assert.ok(pair, "模型应收到当前测试问题");
       evidence.modelReplies.push({ question: pair[0], answer: pair[1] });
@@ -223,7 +233,79 @@ async function execute(workbench, modelPort) {
       }
       return { pageUrl: page.url(), occurrences };
     }
+    async function verifyContractReopen() {
+      const follow = orgPath + "CONTRACT_FOLLOW_UP/" + id;
+      const legacy = orgPath + "CONTRACT_DRAFT/" + id;
+      const navigate = route => page.evaluate(value => { location.hash = value; }, route);
+      async function checkState(state) {
+        const data = await history(owner);
+        const entries = states.flatMap(key => data[key]);
+        assert.equal(entries.length,1);
+        const entry = entries[0].organization;
+        assert.equal(entry.subjectId,id); assert.equal(entry.state,state);
+        assert.equal(entry.projectId,projectId); assert.equal(entry.category,category);
+        evidence.checkpoints.push({state,kind:entry.kind,id,version:entry.version,projectId:entry.projectId});
+      }
+      await signIn(people[0]);
+      const started = await (await write(legacy+"/start",{},owner)).json();
+      await write(legacy,{version:started.version,category,projectId,state:"DELETED"},owner,"PUT");
+      await navigate("/chat/contracts/"+id);
+      await button("恢复合同录入对话").click();
+      await button("恢复合同录入对话").waitFor({state:"hidden"});
+      await checkState("ACTIVE");
+      await navigate("/contracts/intake?view=ledger&scope=list");
+      const info = await read(draftRoute+"/"+id,owner);
+      const contract = await (await write(draftRoute+"/"+id+"/register",{version:info.version,noNumber:false,number:"HT-QA-001",
+        title,customerId:"history-customer",partyA:"春和巡检",partyB:"合成服务商",ourSide:"B",content:null,lifecycle:{status:"UNRECORDED"}},owner)).json();
+      assert.equal(contract.id,id);
+      await navigate("/chat/contracts/"+id+"/follow-up");
+      await ready();
+      async function sendCount(question) {
+        const previousCount = await page.locator("article.agent-message-assistant").count();
+        await page.getByRole("textbox",exact("合同消息")).fill(question);
+        await page.getByRole("textbox",exact("合同消息")).press("Enter");
+        await ready();
+        const bubble = page.locator("article.agent-message-assistant").nth(previousCount);
+        await bubble.getByText(/当前可见的在职员工有/).first().waitFor();
+        const reply = await bubble.innerText();
+        assert.match(reply,/在职员工有\s*2\s*人/);
+        evidence.messageTransitions.push({question,reply});
+      }
+      const originalQuestion="公司有多少人？", resumedQuestion="当前有多少在职员工？";
+      await sendCount(originalQuestion);
+      for (const route of ["ledger","legacy-link"]) {
+        await button("删除对话").click();
+        await button("删除",page.locator(".el-message-box")).click();
+        await button("恢复跟进对话").waitFor();
+        await checkState("DELETED");
+        await navigate("/contracts/intake?view=ledger&scope=list");
+        await button("打开合同对话").first().waitFor();
+        if (route==="ledger") await button("打开合同对话").first().click();
+        else await navigate("/chat/contracts/"+id);
+        await button("恢复跟进对话").waitFor();
+        assert.equal(await page.getByRole("textbox",exact("合同消息")).count(),0);
+        await checkState("DELETED");
+        await capture(page,"deleted-"+route);
+        await button("恢复跟进对话").click();
+        await ready();
+        await checkState("ACTIVE");
+        assert.equal((await read(follow,owner)).kind,"CONTRACT_FOLLOW_UP");
+      }
+      assert.equal(await page.getByText(originalQuestion,{exact:true}).count(),1);
+      await sendCount(resumedQuestion);
+      await navigate("/contracts/intake?view=ledger&scope=list");
+      await button("打开合同对话").first().click();
+      await ready();
+      for (const question of [originalQuestion,resumedQuestion])
+        assert.equal(await page.getByText(question,{exact:true}).count(),1);
+      await checkState("ACTIVE");
+      await capture(page,"restored");
+      const canonical = await read(follow,owner);
+      assert.deepEqual(await read(legacy,owner),canonical);
+      assert.deepEqual((await history(colleague)).ACTIVE,[]);
+    }
     try {
+      if (process.argv.includes("--reopen")) return await verifyContractReopen();
       await signIn(people[0]); evidence.native.pageUrl = page.url(); await ledger();
       await button("未完成录入").click();
       await button("继续填写", page.getByRole("row").filter({ hasText: title })).click();

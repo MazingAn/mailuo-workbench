@@ -15,6 +15,7 @@ pub async fn customer_relationship_request(api:State<'_,JavaApi>,request:Request
         "confirm-interview"=>api.post_long(&format!("{path}/interview-actions/confirm"),&request.input.unwrap_or(json!({}))).await?,
         "interview-receipt"=>api.get(&format!("{path}/interview-actions/{}",item_id()?)).await?,
         "interview"=>api.get(&format!("{path}/follow-ups/{}",item_id()?)).await?,
+        "interview-links"=>api.get(&format!("{path}/follow-ups/{}/receipt",item_id()?)).await?,
         "task"=>api.get(&format!("/api/v1/tasks/{}",item_id()?)).await?,
         "graph"=>api.get(&format!("{path}/relationships")).await?,
         "assignees"=>api.get_query(&format!("{path}/assignees"),&[("q",request.query.as_deref().unwrap_or(""))]).await?,

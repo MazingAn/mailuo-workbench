@@ -12,6 +12,8 @@ import SpeechPlayback from '../../agent/SpeechPlayback.vue'
 import type { ExecutionStep, StageCoachInput, StageCoachReply, StageGuide } from '../../api/projects'
 import { errorMessage, WorkstationError } from '../../api/workstation'
 import { projectActions } from '../../application/projects'
+import { projectTranscript } from '../../application/dsh-transcript.mjs'
+import PendingQuestionPanel from '../../agent/PendingQuestionPanel.vue'
 import { useReplyStream } from '../../application/reply-stream'
 import { primeReplyAudio } from '../../application/reply-speech'
 
@@ -28,8 +30,20 @@ function newSession() {
 const router = useRouter()
 const sessions = new Map<string, ReturnType<typeof newSession>>()
 const session = shallowRef(newSession())
+const transcript = computed(() => projectTranscript(session.value.turns, row => row.displayQuestion, row => row.reply.answer))
+const stageQuestion = computed(() => {
+  const last = session.value.turns.at(-1)?.reply
+  if (!last?.historyId || !last.nextQuestion) return null
+  return {id: last.historyId, question: last.nextQuestion, options: [], multiSelect: false as const}
+})
+async function answerStage(value: string) {
+  if (!stageQuestion.value || pending.value || !props.active || props.saving) throw new Error('阶段问题已更新')
+  await ask(value)
+  if (session.value.error) throw new Error(session.value.error)
+}
 const pending = ref(''), reply = reactive(useReplyStream())
 const coachPanel = ref<HTMLElement>(), historyPanel = ref<HTMLElement>()
+const instructions = ref<HTMLElement>()
 let generation = 0
 const stageLabel = { TODO: '待开始', IN_PROGRESS: '进行中', BLOCKED: '受阻', DONE: '已完成', SKIPPED: '已跳过' }
 const stageDraft = computed(() => {
@@ -72,10 +86,11 @@ function stopReply() {
   reply.fail()
   reply.audioError = ''
 }
-watch([() => props.step.id, () => props.active], () => {
+watch([() => props.projectId, () => props.step.id, () => props.active], () => {
   stopReply()
-  const found = sessions.get(props.step.id) ?? newSession()
-  sessions.set(props.step.id, found)
+  const key = JSON.stringify([props.projectId, props.step.id])
+  const found = sessions.get(key) ?? newSession()
+  sessions.set(key, found)
   session.value = found
 }, { immediate: true, flush: 'sync' })
 watch(() => props.planVersion, () => {
@@ -130,6 +145,7 @@ async function ask(message: string, displayQuestion = message, intent?: StageCoa
   const draft = { ...stageDraft.value }
   const history = current.turns.slice(-4).map(turn => ({
     question: turn.question, nextQuestion: turn.reply.nextQuestion, contextKey: turn.reply.contextKey,
+    historyId: turn.reply.historyId, answer: turn.reply.answer,
   }))
   pending.value = displayQuestion
   current.question = ''; current.error = ''
@@ -187,12 +203,21 @@ function fullChat() {
 
 <template>
   <section class="stage-guide" aria-label="阶段办理指引">
-    <header><div class="stage-title"><h3>{{ step.title }}</h3>
+    <header><div class="stage-title"><h3>{{ step.title }}</h3><span class="stage-state" :data-state="step.state">{{ stageLabel[step.state] }}</span></div><p>{{ guide?.goal || step.guidance || '先明确本项行动要交付的结果和核对方式。' }}</p></header>
+    <div class="stage-context" :class="{ 'has-contract': !!$slots.contracts }">
+      <section class="stage-evidence"><h4>{{ gaps.length ? '待补依据' : '核对依据' }}<span v-if="gaps.length">（{{ gaps.length }}）</span></h4>
+        <ul v-if="gaps.length"><li v-for="gap in gaps" :key="gap">{{ gap }}</li></ul>
+        <p v-else>{{ step.state === 'SKIPPED' ? '保存前核对跳过原因。' : (guide?.evidence || '核对记录中的材料、确认人和结论。') }}</p>
+      </section>
+      <slot name="contracts" />
+    </div>
+    <div v-if="savedStage || guide" class="stage-actions">
       <ElButton v-if="savedStage && !session.turns.length" type="primary" :disabled="saving || !!pending" @click="start">带我办理这个阶段</ElButton>
       <ElButton v-else-if="savedStage" :disabled="saving" @click="coachPanel?.scrollIntoView({block:'start'})">继续阶段问答</ElButton>
-    </div><p>{{ guide?.goal || step.guidance || '先明确本项行动要交付的结果和核对方式。' }}</p></header>
+      <ElButton v-if="guide" @click="instructions?.focus(); instructions?.scrollIntoView({block:'nearest'})">查看办理清单</ElButton>
+    </div>
     <template v-if="guide">
-      <section class="stage-instructions"><h4>办理顺序</h4><ol><li v-for="action in guide.actions" :key="action">{{ action }}</li></ol>
+      <section class="stage-instructions"><h4 ref="instructions" tabindex="-1">办理顺序</h4><ol><li v-for="action in guide.actions" :key="action">{{ action }}</li></ol>
         <p><strong>找谁核实</strong> {{ guide.contact }}</p>
       </section>
       <details class="stage-reference"><summary>查看完成标准与填写示例</summary>
@@ -201,10 +226,6 @@ function fullChat() {
     </template>
     <div class="stage-check">
       <div><h4>当前办理记录</h4><dl><template v-for="[label, value] in known" :key="label!"><dt>{{ label }}</dt><dd>{{ value }}</dd></template></dl></div>
-      <div><h4>{{ gaps.length ? '待补依据' : '核对依据' }}</h4>
-        <ul v-if="gaps.length"><li v-for="gap in gaps" :key="gap">{{ gap }}</li></ul>
-        <p v-else>{{ step.state === 'SKIPPED' ? '保存前核对跳过原因。' : (guide?.evidence || '核对记录中的材料、确认人和结论。') }}</p>
-      </div>
     </div>
     <section ref="coachPanel" class="stage-coach" aria-label="项目阶段智能体">
       <div class="stage-coach-heading"><h4>项目阶段智能体</h4>
@@ -216,15 +237,15 @@ function fullChat() {
           <p>可以从第一步开始，也可以直接说说你已经做了什么、还有哪里拿不准。</p>
         </div>
         <div v-if="session.turns.length || pending" ref="historyPanel" class="stage-history" aria-label="本阶段问答" tabindex="0">
-          <div v-for="(turn, index) in session.turns" :key="index" class="stage-turn">
-            <AgentMessage role="user"><UserMessage class="contract-message-text" :text="turn.displayQuestion" /></AgentMessage>
+          <div v-for="({source: turn, prompt: userText, answer}, index) in transcript" :key="index" class="stage-turn">
+            <AgentMessage role="user"><UserMessage class="contract-message-text" :text="userText" /></AgentMessage>
             <AgentMessage role="assistant" label="项目阶段智能体">
-              <MessageMarkdown :text="turn.reply.answer" />
+              <MessageMarkdown :text="answer" />
               <figure v-for="source in turn.reply.sources.filter(item => item.quote).slice(0, 2)" :key="source.id" class="stage-source-quote">
                 <figcaption>材料原文 · 《{{ source.title }}》</figcaption><blockquote>{{ source.quote }}</blockquote>
               </figure>
               <p v-if="turn.reply.sources.length && !turn.reply.sources.some(item => item.quote)" class="stage-sources">项目资料 · {{ turn.reply.sources.map(item => item.title).join('、') }}</p>
-              <p v-if="turn.reply.nextQuestion" class="stage-question"><strong>下一步</strong> {{ turn.reply.nextQuestion }}</p>
+              <p v-if="turn.reply.nextQuestion && (!stageQuestion || index !== transcript.length - 1)" class="stage-question"><strong>下一步</strong> {{ turn.reply.nextQuestion }}</p>
               <ReferenceSources :references="turn.reply.sources.map(item => ({kind:'DOCUMENT', id:item.id}))" />
               <ElButton v-if="canEdit && turn.version === planVersion && (turn.reply.evidenceDraft || turn.reply.noteDraft) && session.review !== turn" link @click="session.review = turn">核对办理草稿</ElButton>
               <SpeechPlayback v-if="active && (index < session.turns.length - 1 || !reply.audioState || reply.audioState === 'stopped' || reply.audioError)"
@@ -247,6 +268,8 @@ function fullChat() {
             <ElButton type="primary" :disabled="saving || stale || overLimit || !Object.keys(changes).length" @click="adopt">采用草稿到办理记录</ElButton></div>
         </section>
         <ElAlert v-if="session.error" type="error" :title="session.error" :closable="false" show-icon />
+        <PendingQuestionPanel v-if="active && stageQuestion && !pending && !saving" :session-id="projectId + '/' + step.id"
+          :question="stageQuestion" :submit="answerStage" />
         <div v-if="canEdit && session.turns.length && !session.review" class="stage-record-action">
           <ElButton :disabled="!!pending || saving" @click="prepareRecord">{{ session.question.trim() ? '连同这条补充整理办理记录' : '整理成办理记录' }}</ElButton>
         </div>
@@ -275,4 +298,25 @@ function fullChat() {
 .stage-draft{padding:14px;border-inline-start:3px solid var(--brand);background:var(--el-fill-color-light);border-radius:4px}
 .stage-draft label{display:grid;gap:4px;font-size:13px}.stage-draft-actions{justify-content:flex-end}.stage-draft-actions :deep(.el-button){margin:0}
 .stage-record-action{display:flex;justify-content:flex-end}
+.stage-guide { padding: clamp(14px, 1.4vw, 22px); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+.stage-title h3 { font-size: 21px; }
+.stage-title { justify-content: flex-start; }
+.stage-state { padding: 2px 8px; border-radius: 5px; background: var(--surface-quiet); color: var(--muted); font-size: 12px; }
+.stage-state[data-state="IN_PROGRESS"] { color: var(--brand); background: var(--brand-soft); }
+.stage-state[data-state="DONE"] { color: var(--el-color-success-dark-2); background: var(--el-color-success-light-9); }
+.stage-state[data-state="BLOCKED"] { color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); }
+.stage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.stage-actions :deep(.el-button + .el-button) { margin-left: 0; }
+.stage-guide header p { color: var(--muted); }
+.stage-context { display: grid; gap: 12px; min-width: 0; }
+.stage-context.has-contract { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stage-evidence { padding: 12px 14px; border: 1px solid var(--line); border-radius: 7px; }
+.stage-evidence h4 { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.stage-evidence li { padding: 7px 0; }
+.stage-evidence li::marker { color: var(--warning); }
+.stage-evidence p { padding-top: 7px; }
+.stage-instructions, .stage-check { padding: 12px 0 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+@container project-workspace (max-width: 1040px) {
+  .stage-context.has-contract { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

@@ -33,7 +33,7 @@ public final class WorkPublication {
     this.verifier=verifier; this.planner=planner; this.store=store; this.clock=clock;
   }
 
-  Turn publish(Actor actor,String chat,UUID id,String prompt,TurnPlanner.Route batch,List<Input> inputs,int protocol) {
+  Turn publish(Actor actor,String chat,UUID id,String prompt,TurnPlanner.Route batch,List<Input> inputs,int protocol,String precedingTurnId) {
     var items=batch.work();
     var supplied=new HashMap<Integer,Input>();
     for (var input : inputs) {
@@ -73,7 +73,7 @@ public final class WorkPublication {
       }
       lines.add(response);
     }
-    var saved=store.appendWork(actor.employeeId(),chat,id.toString(),null,prompt,String.join(batch.candidate().singleLine()?" ":"\n\n",lines),null,refs,null,null,parts);
+    var saved=store.appendWork(actor.employeeId(),chat,id.toString(),null,prompt,String.join(batch.candidate().singleLine()?" ":"\n\n",lines),null,refs,null,null,parts,precedingTurnId);
     for (int i=0;i<items.size();i++) log(prompt,id,i,items.get(i).route(),outcomes.get(i).status(),parts.get(i).references());
     return saved;
   }

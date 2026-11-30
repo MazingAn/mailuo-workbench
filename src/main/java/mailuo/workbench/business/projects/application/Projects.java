@@ -94,10 +94,20 @@ public final class Projects implements ProjectReferences {
 
   public List<Summary> exactNames(Actor actor, List<String> names, int limit) {
     if (names.isEmpty() || names.size() > 512 || limit < 1 || limit > 51) throw new IllegalArgumentException("项目名称查询无效");
+    return readableSummaries(actor, limit, cursor -> store.namedAfter(names, cursor, 50));
+  }
+
+  public List<Summary> ownedBy(Actor actor, String employeeId, int limit) {
+    if (employeeId == null || employeeId.isBlank() || limit < 1 || limit > 51)
+      throw new IllegalArgumentException("负责人项目查询无效");
+    return readableSummaries(actor, limit, cursor -> store.ownedAfter(employeeId, cursor, 50));
+  }
+
+  private List<Summary> readableSummaries(Actor actor, int limit, java.util.function.Function<String, List<Project>> after) {
     var result = new ArrayList<Summary>();
     String cursor = "";
     while (result.size() < limit) {
-      var page = store.namedAfter(names, cursor, 50);
+      var page = after.apply(cursor);
       for (var project : page) {
         cursor = project.id();
         if (access.permits(actor, "projects.read", project.information().organizationId(), project.information().ownerId()))

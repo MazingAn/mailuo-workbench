@@ -387,6 +387,17 @@ public final class ContractManagement implements CustomerContracts {
     return rights.maintainsRegister() || rights.deletesRegister();
   }
 
+  /** 工作台入口沿用合同台账与跟进节点的部门资格，具体合同仍按发布状态逐条投影。 */
+  public boolean mayOpenLedger(Actor actor, String organizationId) {
+    var current = rights(actor, organizationId);
+    return current.any() || registerAccess(current);
+  }
+
+  public boolean mayOpenFollowUp(Actor actor, String organizationId) {
+    var current = rights(actor, organizationId);
+    return current.author() || current.finance();
+  }
+
   private Item ledgerItem(Actor actor, State state, Map<String,Rights> scopes) {
     try {
       return view(actor, state, scopes).item();

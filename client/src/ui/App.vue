@@ -3,7 +3,7 @@ import AdminDialog from './primitives/AdminDialog.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, ChevronRight, ChevronsUpDown, ContactRound, Files, ListTodo, LogOut,
-  MessagesSquare, Network, Orbit, PanelLeft, PanelsTopLeft, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, FolderKanban, History, X } from 'lucide-vue-next'
+  MessagesSquare, Network, Orbit, PanelLeft, PanelsTopLeft, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, FolderKanban, History, ReceiptText, Landmark, X } from 'lucide-vue-next'
 import { ElButton, ElConfigProvider, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import { interfaceLocale } from './locale'
 import { canManageAccess } from '../application/access'
@@ -17,8 +17,11 @@ import { signOut, viewer, refreshSession } from '../application/session'
 import {warmSpeechLexicon} from '../application/speech-lexicon'
 import { canReadProjects } from '../application/projects'
 import {canReadInvoices} from '../application/invoices'
+import { canReconcile } from '../application/finance'
+import { businessHome } from '../router'
 import Breadcrumbs from './Breadcrumbs.vue'
-import { workspaceSlotsKey } from './workspace-slots'
+import { CalendarRange, ChartColumnIncreasing } from 'lucide-vue-next'
+import { workspaceSlotsKey, type BlockedChatDraft } from './workspace-slots'
 import RecentConversations from './RecentConversations.vue'
 import { useSidebarWidth } from './use-sidebar-width'
 import './workspace-reference.css'
@@ -46,16 +49,22 @@ const accountInfo = ref(false)
 const refreshPermissions = () => { void refreshSession().catch(() => {}) }
 onMounted(() => window.addEventListener('focus',refreshPermissions))
 onBeforeUnmount(() => window.removeEventListener('focus',refreshPermissions))
-provide(workspaceSlotsKey, { actions, originalVisible, originalOverlay, newConversation })
 const canAccessContracts = computed(() => !!viewer.value && hasContractLedgerActions(viewer.value))
 const inOrganization = computed(() => route.path.startsWith('/organization/'))
 const conversationMode = computed(() => ['general-chat', 'contract-conversation', 'contract-follow-up-chat', 'conversation-history'].includes(String(route.name)))
 const crmVisible = computed(() => Boolean(crmContext.value?.readableOrganizations.length
   || crmContext.value?.canConfigure || crmContext.value?.canManageUnitNatures))
+const interviewsVisible = computed(() => Object.values(crmContext.value?.customerScopes ?? {}).some(scope => scope.managed.length))
+function currentBusinessItem(item:{name:string;path:string}) {
+  if (route.name === 'crm-interviews' || route.name === 'crm-interview-detail') return item.name === 'crm-interviews'
+  return route.path.startsWith(item.path)
+}
 const directoryVisible = computed(() => !!viewer.value && canBrowsePeople(viewer.value))
-const businessHome = computed(() => ({ name: directoryVisible.value ? 'people' : crmVisible.value ? 'crm-customers' : 'my-tasks' }))
 const lastChat = ref(''), lastBusiness = ref('')
-watch(() => viewer.value?.employeeId, () => {lastChat.value='';lastBusiness.value=''}, {flush:'sync'})
+const blockedChatDrafts = new Map<string, BlockedChatDraft>()
+watch(() => viewer.value?.employeeId, () => {
+  lastChat.value = ''; lastBusiness.value = ''; blockedChatDrafts.clear()
+}, {flush:'sync'})
 watch(() => route.fullPath, path => {
   if(!viewer.value || !route.name || ['login','restricted'].includes(String(route.name)))return
   if(conversationMode.value)lastChat.value=path
@@ -64,28 +73,39 @@ watch(() => route.fullPath, path => {
 const chatModeTarget = computed(() => conversationMode.value ? route.fullPath : lastChat.value || {name:'general-chat'})
 const businessModeTarget = computed(() => route.name === 'contract-conversation'
   ? contractLocation('ledger', { ...route.query, draft: String(route.params.draftId ?? '') })
-  : lastBusiness.value || businessHome.value)
-const contractListTarget = computed(() => ({ name: 'contract-intake', query: { view: 'ledger', scope: 'list' } }))
+  : lastBusiness.value || businessHome)
 const mode = computed(() => conversationMode.value && originalVisible.value ? 'review' : 'focus')
 const navigation = computed(() => {
   const account = viewer.value
   if (!account) return []
   return [
     { label: '日常业务', items: [
+      { name: 'position-workbench', label: '我的岗位工作台', icon: PanelsTopLeft, visible: true, path: '/my-workbench' },
       { name: 'projects', label: '项目管理', icon: FolderKanban, visible: canReadProjects(account), path: '/projects' },
       { name: 'my-tasks', label: '我的待办', icon: ListTodo, visible: true, path: '/tasks/' },
+      { name: 'meetings', label: '智能会议', icon: CalendarRange, visible: true, path: '/meetings' },
       { name: 'workplace-directory', label: '工作通讯录', icon: ContactRound, visible: true, path: '/workplace-directory' },
       { name: 'crm-customers', label: '客户管理', icon: UsersRound, visible: crmVisible.value, path: '/crm/' },
-      { name: 'contract-intake', label: '合同台账', icon: Files, visible: canAccessContracts.value, path: '/contracts/', query: { view: 'ledger' } },
-      {name:'invoices',label:'发票与财务资料',icon:Files,visible:canReadInvoices(account),path:'/invoices'},
+      { name: 'crm-interviews', label: '客户访谈', icon: MessagesSquare, visible: interviewsVisible.value, path: '/crm/customers/interviews' },
+      { name: 'contract-intake', label: '合同台账', icon: Files, visible: canAccessContracts.value, path: '/contracts/', query: { view: 'ledger', scope: 'list' } },
+    ] },
+    { label: '财务', items: [
+      {name:'invoices',label:'发票台账',icon:ReceiptText,visible:canReadInvoices(account),path:'/invoices'},
+      {name:'finance-funds',label:'资金流水与核销',icon:Landmark,visible:canReconcile(account),path:'/finance/funds'},
     ] },
     { label: '企业管理', items: [
       { name: 'people', label: '组织与人员', icon: Network, visible: directoryVisible.value, path: '/organization/' },
       { name: 'access', label: '权限配置', icon: ShieldCheck, visible: canManageAccess(account), path: '/access' },
+      { name: 'company-model-usage', label: '用量与费用', icon: ChartColumnIncreasing, visible: canManageModels(account), path: '/management/usage' },
       { name: 'model-configuration', label: '系统配置', icon: SlidersHorizontal, visible: canManageModels(account), path: '/infrastructure/' },
     ] },
-  ].map(group => ({ ...group, items: group.items.filter(item => item.visible) })).filter(group => group.items.length)
+  ].map(group => ({
+    ...group,
+    items: group.items.filter(item => item.visible).map(item => ({ ...item, to: { name: item.name, query: item.query } })),
+  })).filter(group => group.items.length)
 })
+const navigationLinks = computed(() => navigation.value.flatMap(group => group.items))
+provide(workspaceSlotsKey, { actions, originalVisible, originalOverlay, newConversation, navigationLinks, blockedChatDrafts })
 
 watch(viewer, account => { if (!account) void router.replace({ name: 'login' }) })
 watch(()=>viewer.value?.employeeId,id=>{if(id)void warmSpeechLexicon().catch(()=>{})},{immediate:true})
@@ -135,9 +155,9 @@ function accountCommand(command: string) {
       <div v-show="!conversationMode" class="mw-business-nav">
         <template v-for="group in navigation" :key="group.label">
           <div class="mw-nav-caption">{{ group.label }}</div>
-          <RouterLink v-for="item in group.items" :key="item.label" :to="item.name === 'contract-intake' ? contractListTarget : { name: item.name, query: item.query }"
-            :aria-label="item.label" :title="item.label" :class="{ 'is-current': route.path.startsWith(item.path) }"
-            :aria-current="route.path.startsWith(item.path) ? 'page' : 'false'">
+          <RouterLink v-for="item in group.items" :key="item.label" :to="item.to"
+            :aria-label="item.label" :title="item.label" :class="{ 'is-current': currentBusinessItem(item) }"
+            :aria-current="currentBusinessItem(item) ? 'page' : 'false'">
             <component :is="item.icon" aria-hidden="true" /><span>{{ item.label }}</span>
           </RouterLink>
         </template>

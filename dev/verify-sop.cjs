@@ -328,8 +328,9 @@ async function withIsolatedWorkbench(run, { javaEnv = {} } = {}) {
   try {
     await prepare();
     await startApp(javaEnv);
-    await run({ base, admin, scratch, request, login, mongoFixture, restart: async () => {
+    await run({ base, admin, scratch, request, login, mongoFixture, restart: async (replacementJar) => {
       await stopApp();
+      if (replacementJar) fs.copyFileSync(replacementJar, path.join(scratch, "workbench.jar"));
       await startApp(javaEnv);
       return base;
     } });

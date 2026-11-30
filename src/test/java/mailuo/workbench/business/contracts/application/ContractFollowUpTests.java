@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.IndexOptions;
 import org.bson.Document;
@@ -69,7 +71,7 @@ class ContractFollowUpTests {
   @Test
   void aClosedAgreementKeepsClosureEvidenceAndDoesNotFabricatePayment() {
     var contract = state(ContractLifecycle.Status.COMPLETED);
-    var nodes = ContractFollowUps.nodes(contract, Map.of(), Map.of(), LocalDate.parse("2026-11-21"));
+    var nodes = ContractFollowUps.nodes(contract, Map.of(), LocalDate.parse("2026-11-21"));
     var closure = nodes.stream().filter(node -> Kind.CLOSURE == node.kind()).findFirst().orElseThrow();
     assertEquals("第5页：双方确认本合同已履行完毕", closure.actualSource());
     assertEquals("2026-11-17", closure.actualOn());
@@ -149,7 +151,7 @@ class ContractFollowUpTests {
     var store = new Store(contract);
     var tasks = new Tasks();
     var day = "2026-11-15";
-    var payment = ContractFollowUps.nodes(contract, Map.of(), Map.of(), LocalDate.parse(day)).stream()
+    var payment = ContractFollowUps.nodes(contract, Map.of(), LocalDate.parse(day)).stream()
         .filter(node -> node.kind() == Kind.PAYMENT).findFirst().orElseThrow();
     assertEquals("2026-11-13", payment.plannedOn());
     run(store, tasks, day);
@@ -172,13 +174,62 @@ class ContractFollowUpTests {
         register.registerIntake(contract.record(), contract.organizationId(), contract.draft(), contract.lifecycle());
         var store = new MongoContractFollowUps(db, register);
         assertEquals(1, store.activeAfter("", 100).size());
-        var payment = ContractFollowUps.nodes(contract, Map.of(), Map.of(), LocalDate.parse("2026-11-21")).getFirst();
+        var payment = ContractFollowUps.nodes(contract, Map.of(), LocalDate.parse("2026-11-21")).getFirst();
         store.recordActual(contract.record().id(), payment.id(), new Actual("2026-11-20", "银行回单 QA-60"),
-            "operator", Instant.parse("2026-11-21T05:00:00Z"));
+            "operator", Instant.parse("2026-11-21T05:00:00Z"), payment.version());
         store.linkTask(contract.record().id(), payment.id(), new ContractFollowUpStore.TaskLink("qa-reminder", "closure-evidence-review"));
         var reopened = new MongoContractFollowUps(db, new MongoContractRegister(db));
-        assertEquals("银行回单 QA-60", reopened.actuals(contract.record().id()).get(payment.id()).evidence());
+        assertEquals("银行回单 QA-60", reopened.dates(contract.record().id()).get(payment.id()).actual().evidence());
         assertEquals(contract.record().id(), reopened.contractForTask("qa-reminder").orElseThrow());
+      } finally { db.drop(); }
+    }
+  }
+
+  @Test
+  @EnabledIfEnvironmentVariable(named = "MAILUO_DIRECTORY_TEST_MONGO", matches = ".+")
+  void concurrentDateEditsAndLostRepliesProtectEvidenceInTheOriginalNodeDocument() throws Exception {
+    try (var client = MongoClients.create(System.getenv("MAILUO_DIRECTORY_TEST_MONGO"));
+         var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+      var db = client.getDatabase("mailuo_qa_follow_up_dates_" + UUID.randomUUID().toString().replace("-", ""));
+      try {
+        var store = new MongoContractFollowUps(db, new MongoContractRegister(db));
+        var at = Instant.parse("2026-11-27T10:00:00Z");
+        var input = new Planned("2026-11-28", "双方确认排期", 0L, "plan-1");
+        Callable<Boolean> request = () -> store.recordPlan("c", "n", input, "author", at, 0, true);
+        var requests = workers.invokeAll(List.of(request, request, request));
+        int changed = 0;
+        for (var reply : requests) if (reply.get()) changed++;
+        assertEquals(1, changed);
+        var alternatives = List.of(new Actual("2026-11-25", "验收记录一"), new Actual("2026-11-26", "验收记录二"));
+        var results = workers.invokeAll(alternatives.stream().<Callable<Boolean>>map(actual -> () -> {
+          try { return store.recordActual("c", "n", actual, "author", at, 1); }
+          catch (IllegalStateException stale) { return false; }
+        }).toList());
+        assertNotEquals(results.getFirst().get(), results.getLast().get());
+        var latest = store.dates("c").get("n");
+        assertEquals(2, latest.version());
+        assertFalse(store.recordActual("c", "n", latest.actual(), "author", at, 2));
+        assertFalse(store.recordPlan("c", "n", input, "author", at, 2, false));
+        assertThrows(IllegalStateException.class, () -> store.recordPlan("c", "n", input, "other", at, 2, true));
+        assertThrows(IllegalStateException.class, () -> store.recordActual("c", "n",
+            new Actual("2026-11-26", "不同指令", 0L, "plan-1"), "author", at, 2));
+        assertThrows(IllegalStateException.class, () -> store.recordActual("c", "n",
+            new Actual("2026-11-24", "陈旧表单", 1L, "actual-2"), "author", at, 2));
+        var rows = db.getCollection("contract_follow_up_actuals");
+        assertEquals(2, rows.find(new Document("_id", "c:n")).first().getList("history", Document.class).size());
+
+        var original = new Document("actualOn", "2026-11-20").append("evidence", "旧版回单")
+            .append("employeeId", "owner").append("recordedAt", java.util.Date.from(at));
+        rows.insertOne(new Document("_id", "c:legacy").append("contractId", "c").append("nodeId", "legacy")
+            .append("actualOn", "2026-11-20").append("evidence", "旧版回单").append("history", List.of(original)));
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var legacy = json.readValue("{\"actualOn\":\"2026-11-20\",\"evidence\":\"旧版回单\"}", Actual.class);
+        assertEquals(0, store.dates("c").get("legacy").version());
+        assertFalse(store.recordActual("c", "legacy", legacy, "owner", at, 0));
+        assertTrue(store.recordActual("c", "legacy", new Actual("2026-11-21", "更正回单"), "owner", at, 0));
+        var history = rows.find(new Document("_id", "c:legacy")).first().getList("history", Document.class);
+        assertEquals(List.of(original, history.getLast()), history);
+        assertEquals(1, store.dates("c").get("legacy").version());
       } finally { db.drop(); }
     }
   }
@@ -282,6 +333,11 @@ class ContractFollowUpTests {
         String basis = "验收单 A-015，" + "核对说明".repeat(85);
         var updated = service.recordActual(author, record.id(), previousAcceptance.id(), new Actual("2022-03-15", basis));
         var acceptance = node(updated, "验收");
+        assertEquals(1, acceptance.version());
+        assertEquals(1, node(service.recordActual(author, record.id(), acceptance.id(),
+            new Actual("2022-03-15", basis)), "验收").version());
+        assertThrows(IllegalStateException.class, () -> service.recordActual(author, record.id(), acceptance.id(),
+            new Actual("2022-03-14", "旧页更正", 0L, "stale")));
         assertEquals(basis, acceptance.actualSource());
         assertEquals(acceptance.id(), node(updated, "验收款 · 65%").prerequisiteNodeId());
         assertEquals("2022-03-15", acceptance.actualOn());
@@ -367,10 +423,15 @@ class ContractFollowUpTests {
     @Override public List<String> pendingRemovalAfter(String cursor, int limit) { return List.of(); }
     @Override public boolean isDeleted(String contractId) { return false; }
     @Override public void finishRemoval(String contractId) {}
-    @Override public Map<String, Actual> actuals(String contractId) { return Map.of(); }
-    @Override public void recordActual(String contractId, String nodeId, Actual actual, String employee, Instant at) {}
-    @Override public Map<String, Planned> planned(String contractId) { return plans; }
-    @Override public void recordPlan(String contractId, String nodeId, Planned planned, String employee, Instant at) {}
+    @Override public Map<String, NodeDates> dates(String contractId) {
+      var result = new HashMap<String, NodeDates>();
+      plans.forEach((id, plan) -> result.put(id, new NodeDates(null, plan, 0)));
+      return result;
+    }
+    @Override public boolean recordActual(String contractId, String nodeId, Actual actual, String employee, Instant at,
+        long version) { return true; }
+    @Override public boolean recordPlan(String contractId, String nodeId, Planned planned, String employee, Instant at,
+        long version, boolean actionable) { return true; }
     @Override public Map<String, TaskLink> tasks(String contractId) { return links; }
     @Override public List<TaskNode> taskNodes(Set<String> ids) { return List.of(); }
     @Override public void linkTask(String id, String nodeId, TaskLink task) { links.put(nodeId, task); }

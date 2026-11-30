@@ -132,14 +132,20 @@ defineExpose({dirty,leave})
   <section class="project-execution" aria-label="项目执行引导">
     <p v-if="loading" role="status">正在读取执行计划…</p><ElAlert v-if="error" type="error" :title="error" :closable="false" show-icon />
     <template v-if="view">
-      <div class="execution-summary"><strong>{{states[view.state]}}</strong><ElProgress :percentage="view.progress" :stroke-width="8" /><ElCheckbox v-model="historical" :disabled="!view.canManage||saving" @change="dirty=true">补录过往项目</ElCheckbox></div>
+      <div class="execution-summary"><strong>项目进度 · {{states[view.state]}}</strong><ElProgress :percentage="view.progress" :stroke-width="6" /><ElCheckbox v-model="historical" :disabled="!view.canManage||saving" @change="dirty=true">补录过往项目</ElCheckbox></div>
       <div class="execution-layout">
-        <nav class="execution-stage-list" aria-label="项目阶段"><ol class="execution-steps"><li v-for="(step,index) in steps" :key="step.id"><button type="button" :aria-current="selected===step.id?'step':undefined" @click="selectStage(step.id)"><span>{{index+1}}</span><strong>{{step.title}}</strong><ElTag effect="plain" size="small">{{labels[step.state]}}</ElTag></button></li></ol>
+        <nav class="execution-stage-list" aria-label="项目阶段">
+          <header><strong>项目阶段</strong><small>{{ steps.length }} 个阶段</small></header>
+          <ol class="execution-steps"><li v-for="(step,index) in steps" :key="step.id"><button type="button" :aria-current="selected===step.id?'step':undefined" @click="selectStage(step.id)">
+            <span>{{index+1}}</span><strong>{{step.title}}</strong><small :data-state="step.state">{{labels[step.state]}}</small>
+          </button></li></ol>
           <ElButton v-if="view.canManage" link :disabled="saving || loading" @click="add">新增项目阶段</ElButton>
         </nav>
         <div v-if="current" class="execution-detail">
           <ProjectExecutionGuide :key="readGeneration" :plan-version="view.plan.version" :step="current" :guide="view.phaseGuides?.[current.id]" :project-id="projectId" :owner="ownerName"
-            :saved-stage="view.plan.steps.some(step=>step.id===current?.id)" :active="active" :can-edit="view.canManage" :saving="saving || loading" @adopt="adoptDraft" />
+            :saved-stage="view.plan.steps.some(step=>step.id===current?.id)" :active="active" :can-edit="view.canManage" :saving="saving || loading" @adopt="adoptDraft">
+            <template v-if="$slots.contracts" #contracts><slot name="contracts" /></template>
+          </ProjectExecutionGuide>
           <section class="execution-editor" aria-label="阶段办理记录" @input="dirty=true">
           <h3 ref="recordHeading" tabindex="-1">办理记录</h3>
           <ElButton v-if="view.canManage && !view.plan.steps.some(step=>step.id===current?.id)" link :disabled="saving" @click="discardNewStage">撤销新增阶段</ElButton>
@@ -163,12 +169,20 @@ defineExpose({dirty,leave})
 .execution-summary .el-progress { flex: 1; max-width: 380px; min-width: 100px; }
 .execution-summary .el-checkbox { margin-left: auto; }
 .execution-layout { display: grid; grid-template-columns: clamp(176px,22%,235px) minmax(0,1fr); gap: 16px; }
-.execution-stage-list { align-self: start; gap: 3px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-canvas); }
+.execution-stage-list { align-self: start; gap: 4px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.execution-stage-list > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 4px 10px; }
+.execution-stage-list header small, .execution-summary strong { color: var(--muted); font-size: 12px; }
 .execution-stage-list > :deep(.el-button) { justify-self: start; margin: 3px 6px; font-size: 12px; }
 .execution-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
-.execution-steps button { display: flex; align-items: center; width: 100%; gap: 8px; padding: 8px 6px; text-align: left; font: inherit; font-size: 13px; color: var(--text); border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
-.execution-steps button[aria-current=step] { color: var(--brand); background: var(--brand-soft); box-shadow: inset 3px 0 var(--success); }
-.execution-steps button > span { min-width: 15px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.execution-steps button { display: grid; grid-template-columns: 24px minmax(0,1fr); align-items: start; width: 100%; gap: 3px 8px; padding: 9px 6px; text-align: left; font: inherit; font-size: 13px; color: var(--text); border: 1px solid transparent; border-bottom-color: var(--line); border-radius: 5px; background: transparent; cursor: pointer; }
+.execution-steps button[aria-current=step] { color: var(--brand); border-color: var(--el-color-primary-light-5); background: var(--brand-soft); }
+.execution-steps button > span { display: grid; place-items: center; grid-row: 1 / 3; min-height: 24px; font-weight: 600; border-radius: 5px; background: var(--surface-quiet); font-variant-numeric: tabular-nums; }
+.execution-steps button small { grid-column: 2; color: var(--muted); }
+.execution-steps button small::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; border: 1px solid currentColor; }
+.execution-steps small[data-state="IN_PROGRESS"] { color: var(--brand); }
+.execution-steps small[data-state="DONE"] { color: var(--success); }
+.execution-steps small[data-state="BLOCKED"] { color: var(--warning); }
+.execution-steps small:is([data-state="IN_PROGRESS"],[data-state="DONE"],[data-state="BLOCKED"])::before { background: currentColor; }
 .execution-steps strong { flex: 1; font-weight: 550; }
 .execution-editor { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .execution-editor h3, .execution-editor > .el-button, .execution-editor .execution-record-text { grid-column: 1 / -1; }

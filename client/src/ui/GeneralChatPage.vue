@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElButton, ElMessage } from 'element-plus'
 import { generalConversations, type GeneralConversation, type NewGeneralTurn } from '../api/general-conversations'
-import { errorMessage } from '../api/workstation'
+import { errorMessage, WorkstationError } from '../api/workstation'
 import { viewer, withSession } from '../application/session'
 import AgentComposer from '../agent/AgentComposer.vue'
 import SpeechPlayback from '../agent/SpeechPlayback.vue'
@@ -26,15 +26,45 @@ import { resourceActions } from '../application/resources'
 import ChatActionCard from '../agent/ChatActionCard.vue'
 import ContractProjectCard from '../agent/ContractProjectCard.vue'
 import { confirmationIntent, unverifiedBusinessClaim } from '../application/chat-confirmation'
+import { projectTranscript } from '../application/dsh-transcript.mjs'
+import type { WorkstationProjection } from '../api/pending-input'
+import PendingQuestionPanel from '../agent/PendingQuestionPanel.vue'
 import ReplyProgress from '../agent/ReplyProgress.vue'
 
 const route = useRoute(), router = useRouter()
 const workspace = inject(workspaceSlotsKey)
 const routeId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const current = shallowRef<GeneralConversation>()
+const pendingInput = shallowRef<WorkstationProjection | null>(null)
+const pendingError = ref('')
+const transcript = computed(() => projectTranscript(current.value?.turns || [], turn => turn.prompt,
+  turn => turn.projection?.turnId === turn.id ? turn.projection.answer : turn.response, turn => turn.sessionEvents))
+let pendingRead = 0
+async function refreshPending(id: string) {
+  const request = ++pendingRead
+  pendingInput.value = null
+  pendingError.value = ''
+  try {
+    const projection = await withSession(() => generalConversations.pending(id))
+    if (!disposed && request === pendingRead && current.value?.id === id && projection?.turnId === current.value.turns.at(-1)?.id) pendingInput.value = projection
+  } catch (failure) {
+    if (!disposed && request === pendingRead && current.value?.id === id) pendingError.value = errorMessage(failure)
+  }
+}
+async function answerPending(value: string, expectedId?: string) {
+  if (sending.value || !pendingInput.value?.question || (expectedId && expectedId !== pendingInput.value.turnId)) throw new Error('待答问题已更新')
+  await send(value, [], '', expectedId)
+  if (sendError.value) throw new Error(sendError.value)
+}
 const prompt = ref(''), pendingPrompt = ref(''), unsaved = shallowRef<NewGeneralTurn>()
 const sending = ref(false), loading = ref(false)
-const readError = ref(''), sendError = ref('')
+const readError = ref(''), sendFailure = shallowRef<unknown>()
+const sendError = computed(() => sendFailure.value ? errorMessage(sendFailure.value) : '')
+const modelAccessDenied = computed(() => {
+  const error = sendFailure.value
+  return error instanceof WorkstationError && error.code === 'INTENT_NOT_AUTHORIZED' ? error : undefined
+})
+const navigationLinks = computed(() => workspace?.navigationLinks.value ?? [])
 const composer = ref<InstanceType<typeof AgentComposer>>(), history = ref<HTMLElement>()
 const organizing = ref(false)
 const references=ref<ResourceRef[]>([]),shareProject=ref(''),sharing=useProjectSharing()
@@ -71,10 +101,11 @@ const location = (id = '') => ({ name: 'general-chat', params: { id } })
 const emptyChat = computed(() => !routeId.value && !current.value && !route.query.project && !loading.value && !sending.value && !readError.value && !sendError.value)
 
 function reset() {
+  pendingRead++; pendingInput.value = null; pendingError.value = ''
   pendingCardScroll = ''
   reply.fail();reply.text='';reply.audioState=''
   current.value = undefined; prompt.value = ''; pendingPrompt.value = ''; unsaved.value = undefined
-  sendError.value = ''; readError.value = ''
+  sendFailure.value = undefined; readError.value = ''
   references.value=[];shareProject.value='';projectId.value='';stageName.value=''
   sharing.reset()
 }
@@ -107,8 +138,18 @@ async function load(id: string) {
     const item = await withSession(() => generalConversations.read(id))
     if (!disposed && sequence === loadSequence) {
       current.value = item
+      void refreshPending(id)
       projectId.value = organization.projectId || ''
       references.value=organization.projectId?[{kind:'PROJECT',id:organization.projectId}]:[]
+      const draft = workspace?.blockedChatDrafts.get(id)
+      if (draft && draft.employeeId === viewer.value?.employeeId && draft.previousTurnId === item.turns.at(-1)?.id) {
+        prompt.value = draft.text
+        references.value = [...draft.references]
+        shareProject.value = draft.shareProject
+        await nextTick()
+        if (disposed || sequence !== loadSequence || viewer.value?.employeeId !== draft.employeeId) return
+        composer.value?.restoreDraftAttachments(draft.attachments)
+      } else if (draft) workspace?.blockedChatDrafts.delete(id)
       if (projectId.value && stageId.value) {
         const execution = await projectActions.execution(projectId.value).catch(() => undefined)
         if (disposed || sequence !== loadSequence) return
@@ -139,6 +180,16 @@ function cardLoaded(id: string) {
 async function canNavigate() {
   if (!viewer.value) return true
   if (sending.value) { ElMessage.info('请等待本轮对话完成'); return false }
+  const item = current.value
+  const draft = item && workspace?.blockedChatDrafts.get(item.id)
+  if (workspace && item && draft && draft.employeeId === viewer.value.employeeId) {
+    const attachments = composer.value?.draftAttachments() ?? []
+    if (prompt.value.trim() || attachments.length) {
+      workspace.blockedChatDrafts.set(item.id, {
+        ...draft, text: prompt.value, attachments, references: [...references.value], shareProject: shareProject.value,
+      })
+    } else workspace.blockedChatDrafts.delete(item.id)
+  }
   if (!unsaved.value) return true
   try {
     await confirmAction('本轮回复尚未保存。离开后将丢失这条回复。', '离开对话', {
@@ -165,31 +216,33 @@ async function storeReply() {
   if (disposed || current.value?.id !== item.id) return
   current.value = { ...item, updatedAt: stored.createdAt, turns: [...item.turns, stored] }
   unsaved.value = undefined
+  pendingRead++; pendingInput.value = null; pendingError.value = ''
   refreshRecentConversations()
   if(turn.shareProjectId)await sharing.share(turn.shareProjectId,turn.prompt,turn.response,turn.references||[])
 }
 async function retrySave() {
   if (sending.value || !unsaved.value) return
-  sending.value = true; sendError.value = ''
+  sending.value = true; sendFailure.value = undefined
   try { await storeReply() }
-  catch (error) { sendError.value = errorMessage(error) }
+  catch (error) { sendFailure.value = error }
   finally { sending.value = false }
 }
-async function send(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value) {
+async function send(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value,expectedPreviousTurnId?:string) {
   const text = message ?? prompt.value.trim()
+  const employeeId = viewer.value?.employeeId
   const associatedProjectId=typeof route.query.project==='string'?route.query.project:sharedProjectId
   if (!text || sending.value || loading.value || readError.value || unsaved.value) return
   const last=current.value?.turns.at(-1)
   const actionable = last?.parts?.filter(part => part.actionDraft) ?? []
   const choices = last?.actionDraft ? [last] : actionable
   const pending = choices.filter(part => confirmationIntent(text,part))
-  if(pending.length > 1){sendError.value='这条答复里有多项待确认事项，请选择对应办理卡。';return}
+  if(pending.length > 1){sendFailure.value=new Error('这条答复里有多项待确认事项，请选择对应办理卡。');return}
   const target = pending[0]
   const intent=confirmationIntent(text,target)
   if(intent && target){
     const card=actionCards.get(target.id)
-    if(!card){sendError.value='请重开对话，读取工作站办理卡后再确认。';return}
-    sendError.value='';prompt.value=''
+    if(!card){sendFailure.value=new Error('请重开对话，读取工作站办理卡后再确认。');return}
+    sendFailure.value=undefined;prompt.value=''
     if(intent==='review' || !card.confirm){card.review();return}
     sending.value=true
     try{await card.confirm()}finally{sending.value=false}
@@ -198,7 +251,7 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
   const selectedStage=typeof route.query.stage==='string'?route.query.stage:undefined
   pendingCardScroll = ''
   followReply = nearBottom()
-  sending.value = true; sendError.value = ''; pendingPrompt.value = text; prompt.value = '';reply.begin()
+  sending.value = true; sendFailure.value = undefined; pendingPrompt.value = text; prompt.value = '';reply.begin()
   try {
     if (!current.value) {
       const item = await withSession(() => generalConversations.create(conversationTitle(text)))
@@ -212,9 +265,11 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
     }
     const id = current.value.id
     await scrollDown(true)
-    const answer = await withSession(() => generalConversations.ask(id, text,contextReferences,event=>{if(!disposed){reply.receive(event);void scrollDown(true)}},selectedStage))
+    const hasExplicitReferences = contextReferences.some(ref => ref.kind !== 'PROJECT' || ref.id !== projectId.value)
+    const answer = await withSession(() => generalConversations.ask(id, text,contextReferences,event=>{if(!disposed){reply.receive(event);void scrollDown(true)}},selectedStage,expectedPreviousTurnId,hasExplicitReferences))
     if (disposed) return
-    reply.complete(answer.response)
+    workspace?.blockedChatDrafts.delete(id)
+    reply.complete('committedTurn' in answer ? answer.committedTurn.projection?.answer ?? answer.response : answer.response)
     if ('committedTurn' in answer) {
       const turn = answer.committedTurn
       const item = current.value
@@ -223,6 +278,9 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
         if (linkCard) pendingCardScroll = linkCard.id
         current.value = { ...item, updatedAt: turn.createdAt, turns: [...item.turns, turn] }
       }
+      pendingRead++; pendingError.value = ''
+      pendingInput.value = turn.projection?.turnId === turn.id ? turn.projection : null
+      if (turn.projectionUnavailable) void refreshPending(id)
       pendingPrompt.value = ''
       refreshRecentConversations()
       if (sharedProjectId && turn.references?.length) await sharing.share(sharedProjectId, turn.prompt, turn.response, turn.references)
@@ -233,9 +291,16 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
     await storeReply()
   } catch (error) {
     reply.fail()
-    if (!disposed) {
-      sendError.value = errorMessage(error)
-      if (!unsaved.value) prompt.value = text
+    if (!disposed && employeeId === viewer.value?.employeeId) {
+      sendFailure.value = error
+      if (!unsaved.value && !expectedPreviousTurnId) prompt.value = text
+      if (workspace && employeeId && modelAccessDenied.value && current.value && !expectedPreviousTurnId && !unsaved.value) {
+        workspace.blockedChatDrafts.set(current.value.id, {
+          employeeId, previousTurnId: current.value.turns.at(-1)?.id,
+          text, attachments: [], references: [...contextReferences], shareProject: sharedProjectId,
+        })
+      }
+      if (expectedPreviousTurnId && current.value) void refreshPending(current.value.id)
     }
   } finally {
     pendingPrompt.value = ''; sending.value = false
@@ -257,31 +322,48 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
       <p v-if="loading" role="status">正在读取对话…</p>
       <p v-else-if="readError" role="alert">{{ readError }} <ElButton link @click="load(routeId)">重试</ElButton></p>
       <p v-if="current?.hiddenTurns" role="status">有 {{current.hiddenTurns}} 轮对话引用的资料目前不可访问，相关内容暂不显示。</p>
-      <template v-for="turn in current?.turns" :key="turn.id">
-        <AgentMessage role="user"><UserMessage class="general-question" :text="turn.prompt" /></AgentMessage>
+      <template v-for="{source: turn, prompt: userText, answer} in transcript" :key="turn.id">
+        <AgentMessage role="user"><UserMessage class="general-question" :text="userText" /></AgentMessage>
         <AgentMessage role="assistant">
           <ContractProjectCard v-if="turn.actionDraft?.kind==='CONTRACT_PROJECT'" :ref="card=>registerCard(turn.id,card)"
             :draft="turn.actionDraft" :conversation-id="routeId" :turn-id="turn.id" @loaded="cardLoaded(turn.id)" />
           <ChatActionCard v-else-if="turn.actionDraft" :ref="card=>registerCard(turn.id,card)" :draft="turn.actionDraft" :request-id="turn.id" />
-          <section v-else-if="unverifiedBusinessClaim(turn)" class="unverified-turn" aria-label="历史答复缺少工作站回执"><strong>历史答复缺少工作站回执</strong><p>办理结果需到对应业务记录核对。</p><details><summary>查看当时的答复</summary><MessageMarkdown :text="turn.response" /></details></section>
-          <MessageMarkdown v-else :text="turn.response" />
+          <section v-else-if="unverifiedBusinessClaim(turn)" class="unverified-turn" aria-label="历史答复缺少工作站回执"><strong>历史答复缺少工作站回执</strong><p>办理结果需到对应业务记录核对。</p><details><summary>查看当时的答复</summary><MessageMarkdown :text="answer" /></details></section>
+          <MessageMarkdown v-else :text="answer" />
           <template v-for="part in turn.parts" :key="part.id">
             <ContractProjectCard v-if="part.actionDraft?.kind==='CONTRACT_PROJECT'" :ref="card=>registerCard(part.id,card)"
               :draft="part.actionDraft" :conversation-id="routeId" :turn-id="part.id" @loaded="cardLoaded(part.id)" />
             <ChatActionCard v-else-if="part.actionDraft" :ref="card=>registerCard(part.id,card)" :draft="part.actionDraft" :request-id="part.id" />
           </template>
-          <ReferenceSources :references="turn.references" /><SpeechPlayback v-if="!turn.actionDraft && !unverifiedBusinessClaim(turn) && (turn.id!==current?.turns.at(-1)?.id || sending || !reply.audioState || reply.audioState==='stopped' || reply.audioError)" :context-key="current?.id" :text="turn.response" :disabled="sending" />
+          <ReferenceSources :references="turn.references" /><SpeechPlayback v-if="!turn.actionDraft && !unverifiedBusinessClaim(turn) && (turn.id!==current?.turns.at(-1)?.id || sending || !reply.audioState || reply.audioState==='stopped' || reply.audioError)" :context-key="current?.id" :text="answer" :disabled="sending" />
         </AgentMessage>
       </template>
       <AgentMessage v-if="pendingPrompt || unsaved" role="user"><UserMessage class="general-question" :text="pendingPrompt || unsaved?.prompt || ''" /></AgentMessage>
       <AgentMessage v-if="unsaved" role="assistant"><MessageMarkdown :text="unsaved.response" /></AgentMessage>
       <AgentMessage v-else-if="pendingPrompt || (sendError && reply.text)" role="assistant"><ReplyProgress :text="reply.text" :status="reply.status" :active="reply.active" :audio-state="reply.audioState" :audio-error="reply.audioError" :paused="reply.paused" @toggle-audio="reply.toggleAudio" @stop-audio="reply.stopAudio" @replay-audio="reply.replayAudio" /></AgentMessage>
       <ReplyProgress v-if="!pendingPrompt && !sendError && reply.audioState" text="" :status="reply.status" :active="false" :audio-state="reply.audioState" :audio-error="reply.audioError" :paused="reply.paused" @toggle-audio="reply.toggleAudio" @stop-audio="reply.stopAudio" @replay-audio="reply.replayAudio" />
-      <p v-if="sendError" class="general-error" role="alert">{{ unsaved ? '回复尚未保存。' : '' }}{{ sendError }}
+      <section v-if="modelAccessDenied" class="model-access" aria-label="模型使用权限">
+        <div role="alert">
+          <strong>当前账号未获授权使用公司的默认模型</strong>
+          <p>请联系管理员，在“大模型配置”的“员工授权”中为你的账号开通默认模型后重新发送。</p>
+        </div>
+        <template v-if="navigationLinks.length">
+          <p>你可以直接打开以下工作台入口。</p>
+          <nav aria-label="当前可用的工作台入口">
+            <RouterLink v-for="link in navigationLinks" :key="link.label" :to="link.to">{{ link.label }}</RouterLink>
+          </nav>
+        </template>
+        <p v-else>当前账号暂无可打开的工作台入口。</p>
+        <small v-if="modelAccessDenied.requestId">请求编号 {{ modelAccessDenied.requestId }}</small>
+      </section>
+      <p v-else-if="sendError" class="general-error" role="alert">{{ unsaved ? '回复尚未保存。' : '' }}{{ sendError }}
         <ElButton v-if="unsaved" link :disabled="sending" @click="retrySave">重试保存</ElButton>
       </p>
     </div>
     <p v-if="sharing.warning.value" class="general-error" role="alert">{{sharing.warning.value}}<ElButton link :loading="sharing.sharing.value" @click="sharing.retry">重试项目共享</ElButton></p>
+    <PendingQuestionPanel v-if="!sending && !unsaved && current && pendingInput?.question" :session-id="current.id"
+      :question="pendingInput.question" :submit="answerPending" />
+    <p v-if="pendingError && current" role="alert">待答问题读取失败。<ElButton link @click="refreshPending(current.id)">重试</ElButton></p>
     <AgentComposer ref="composer" v-model="prompt" v-model:references="references" v-model:share-project="shareProject" :busy="sending" :disabled="sending || loading || !!readError || !!unsaved"
       :speech-context="[current?.title,...(current?.turns.slice(-2)||[]).map(turn=>turn.prompt)].join('\n').slice(-2800)" :context-key="current?.id" :max-length="16000" label="普通消息" :placeholder="emptyChat ? '输入问题，或引用项目、合同和资料…' : '输入消息…'" @send="send" />
     <ConversationOrganizer v-if="organizing && current" kind="GENERAL" :subject-id="current.id" :title="current.title" @close="organizing = false" @saved="organizing = false; refreshRecentConversations()" />
@@ -303,5 +385,10 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
 .unverified-turn p,.unverified-turn summary { color:var(--muted); margin:6px 0; }
 .unverified-turn summary { cursor:pointer; }
 .general-error { color: var(--el-color-danger); }
+.model-access { padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.model-access p { margin: 6px 0; }
+.model-access nav { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.model-access small { display: block; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.model-access a { color: var(--el-color-primary); text-decoration: underline; text-underline-offset: 3px; }
 </style>
 

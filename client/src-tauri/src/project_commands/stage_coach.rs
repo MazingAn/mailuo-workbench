@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 mod draft;
+mod history;
 
 const INSTRUCTIONS: &str = r#"你是项目阶段经办助手。只读当前授权的阶段、资料和经办人已发出的原话。手册是方法，模板例子和你此前的追问都不能作为事实。回答本轮问题，包括对经办状态、下一步和交接的具体询问。已知情况不再追问。提醒经办人自行采用、保存，绝不声称已经落表。
 先区分来件的原约定、经办人最新反馈、仍缺的决定或实证。保留数量、单位、编号、角色、限制、否定和先后条件。没有完成凭据的事项保留原有不确定性。约定、计划和备选方案按原文表达。不补造时限、数量、签字人或既成结果。
@@ -36,6 +37,8 @@ struct History {
     question: String,
     next_question: String,
     context_key: String,
+    history_id: Option<String>,
+    answer: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -64,6 +67,8 @@ fn request(input: Value) -> Result<Request, ApiError> {
             !fits(&turn.question, 16000)
                 || !fits(&turn.next_question, 1000)
                 || !fits(&turn.context_key, 64)
+                || turn.history_id.as_deref().is_some_and(|id| !fits(id,64))
+                || turn.answer.as_deref().is_some_and(|answer| !fits(answer,16000))
         })
         || !fits(&draft.title, 160)
         || !matches!(
@@ -1709,6 +1714,7 @@ fn history_scope(generation: u64, context: &Value) -> String {
     documents.sort_by_key(|doc| doc["id"].as_str());
     let scope = json!([
         generation,
+        context["readerId"],
         context["facts"]["projectId"],
         context["facts"]["selectedStep"]["id"],
         context["materialsReadable"],
@@ -1717,12 +1723,9 @@ fn history_scope(generation: u64, context: &Value) -> String {
     format!("{:x}", Sha256::digest(scope.to_string().as_bytes()))
 }
 
-fn history(input: Vec<History>, key: &str) -> Vec<Value> {
-    input
-        .into_iter()
-        .filter(|turn| turn.context_key == key)
-        .map(|turn| json!({"prompt":turn.question,"response":turn.next_question}))
-        .collect()
+fn stage_session(server: &str, reader: &str, project: &str, step: &str) -> String {
+    let identity = json!([server, reader, project, step]);
+    format!("project-stage-{:x}", Sha256::digest(identity.to_string().as_bytes()))
 }
 
 pub(super) async fn ask(
@@ -1743,7 +1746,9 @@ pub(super) async fn ask(
         return Err(ApiError::new(502, "工作站未返回当前阶段的授权资料"));
     }
     let key = history_scope(generation, &context);
-    let turns = history(input.history, &key);
+    let reader = context["readerId"].as_str().filter(|id| !id.is_empty())
+        .ok_or_else(|| ApiError::new(502,"工作站未确认阶段对话的当前员工"))?;
+    let turns = history::seed(input.history, &key);
     let model: Value = JavaApi::json(
         api.get_for_session("/api/v1/me/models/default", generation)
             .await?,
@@ -1753,6 +1758,7 @@ pub(super) async fn ask(
         .as_str()
         .ok_or_else(|| ApiError::new(502, "工作站未返回默认模型"))?;
     let mut model_context = context.clone();
+    if let Some(fields) = model_context.as_object_mut() { fields.remove("readerId"); }
     model_context["formDraft"] = json!(input.draft);
     if let Some(guide) = model_context["facts"]["templateGuide"].as_object_mut() {
         guide.remove("example");
@@ -1773,12 +1779,14 @@ pub(super) async fn ask(
     let mut sink = ReplySink::new(None, false);
     let (raw, _) = readonly_reply(
         api,
+        &stage_session(api.server_address(), reader, project, step),
         route,
         input.question.trim(),
         &turns,
         generation,
         &model_context,
         Some(INSTRUCTIONS),
+        &format!("/api/v1/projects/{project}/execution/stages/{step}/coach-completions"),
         &mut sink,
     )
     .await?;
@@ -1789,7 +1797,9 @@ pub(super) async fn ask(
         ));
     }
     model_context["usePreviousRequest"] = json!(input.intent == Some(Intent::RecordHistory));
-    parse_reply(&raw, &model_context, &key, input.question.trim(), &turns)
+    let mut result = parse_reply(&raw, &model_context, &key, input.question.trim(), &turns)?;
+    result["historyId"] = json!(history::receipt(&key, input.question.trim(), &result)?);
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -2340,18 +2350,27 @@ mod tests {
 
     #[test]
     fn excludes_questions_from_a_different_stage_snapshot_after_revocation() {
+        let receipt = history::receipt("current","current",&json!({"answer":"可核对的答复","nextQuestion":"?"})).ok().unwrap();
         let turn = |scope: &str| History {
             question: scope.into(),
             next_question: "?".into(),
             context_key: scope.into(),
+            history_id: Some(receipt.clone()),
+            answer: Some("可核对的答复".into()),
         };
-        let prior = history(vec![turn("previous-scope"), turn("current")], "current");
-        assert_eq!(prior, vec![json!({"prompt":"current","response":"?"})]);
+        let prior = history::seed(vec![turn("previous-scope"), turn("current")], "current");
+        assert_eq!(prior, vec![json!({"prompt":"current","response":"可核对的答复\n?"})]);
+        let mut altered = turn("current");
+        altered.question = "另一个项目的口述".into();
+        assert!(history::seed(vec![altered], "current").is_empty());
+        let mut altered = turn("current");
+        altered.answer = Some("未曾答复的业务内容".into());
+        assert!(history::seed(vec![altered], "current").is_empty());
     }
 
     #[test]
     fn saving_progress_retains_followup_but_not_after_access_resources_or_login_change() {
-        let before = json!({"facts":{"projectId":"p","planVersion":2,"selectedStep":{"id":"phase-1","state":"TODO"}},
+        let before = json!({"readerId":"reader","facts":{"projectId":"p","planVersion":2,"selectedStep":{"id":"phase-1","state":"TODO"}},
             "materialsReadable":true, "sources":[{"id":"a","version":1,"excerpt":"现场记录"},{"id":"b","version":2}]});
         let key = history_scope(7, &before);
         let mut saved = before.clone();
@@ -2363,6 +2382,7 @@ mod tests {
         assert_eq!(history_scope(7, &saved), key);
         assert_ne!(history_scope(8, &saved), key);
         for (pointer, changed) in [
+            ("/readerId",json!("colleague")),
             ("/facts/projectId", json!("other")),
             ("/facts/selectedStep/id", json!("phase-2")),
             ("/materialsReadable", json!(false)),

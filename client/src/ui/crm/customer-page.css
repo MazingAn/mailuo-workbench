@@ -48,10 +48,12 @@
   flex: none;
   align-items: center;
   flex-wrap: wrap;
-  max-width: 560px;
-  margin-bottom: var(--space-4);
+  width: 100%;
+  padding-block: 0 var(--space-3);
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
 }
-.crm-list-filters .admin-search { flex: 1 1 220px; }
+.crm-list-filters .admin-search { flex: 1 1 220px; max-width: 420px; }
 .crm-list-filters .admin-department { flex: 0 1 160px; }
 .crm-page .crm-pagination { padding-inline: 0; }
 .crm-number-cell { --record-label: '客户编号'; }
@@ -69,12 +71,12 @@
 .crm-profile-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
   margin: 0;
-  padding: 1px;
-  background: var(--line);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
-.crm-profile-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); background: var(--surface); }
+.crm-profile-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); background: var(--surface); box-shadow: 0 1px var(--line); }
 .crm-profile-facts :is(dt, dd) { margin: 0; padding: 10px var(--space-3); overflow-wrap: anywhere; }
 .crm-profile-facts dt { color: var(--muted); background: var(--el-fill-color-lighter); }
 .crm-profile-facts dd { min-width: 0; }

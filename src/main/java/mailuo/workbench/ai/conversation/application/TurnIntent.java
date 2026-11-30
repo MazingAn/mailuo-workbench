@@ -58,8 +58,27 @@ public final class TurnIntent {
   }
 
   public record Mention(String kind, String literal) {}
-  public record Context(String previousCapability, String previousSubject, List<String> referenceKinds, List<Mention> mentions) {
-    public Context { referenceKinds = List.copyOf(referenceKinds); mentions = List.copyOf(mentions); }
+  public enum TargetSource { SELF, CURRENT, PREVIOUS }
+  public record Target(TargetSource source, String kind, String anchoredLiteral) {
+    public Target(TargetSource source,String kind) { this(source,kind,""); }
+    public static final java.util.Set<String> KINDS = java.util.Set.of("EMPLOYEE", "PROJECT", "CONTRACT", "CUSTOMER");
+    public Target {
+      if (source == null || kind == null || !KINDS.contains(kind) || source == TargetSource.SELF && !kind.equals("EMPLOYEE")) throw new Unavailable();
+      if (anchoredLiteral==null || anchoredLiteral.length()>200 || anchoredLiteral.chars().anyMatch(Character::isISOControl))
+        throw new Unavailable();
+    }
+  }
+  public record Context(String previousCapability, String previousSubject, List<String> referenceKinds, List<Mention> mentions,
+                        List<String> currentTargetKinds, List<String> previousTargetKinds, boolean awaitingInput) {
+    public Context(String capability,String subject,List<String> kinds,List<Mention> mentions,
+                   List<String> currentTargetKinds,List<String> previousTargetKinds) {
+      this(capability,subject,kinds,mentions,currentTargetKinds,previousTargetKinds,false);
+    }
+    public Context(String capability,String subject,List<String> kinds,List<Mention> mentions) {
+      this(capability,subject,kinds,mentions,List.of(),List.of());
+    }
+    public Context { referenceKinds = List.copyOf(referenceKinds); mentions = List.copyOf(mentions);
+      currentTargetKinds=List.copyOf(currentTargetKinds); previousTargetKinds=List.copyOf(previousTargetKinds); }
     public Context(String capability, String subject, List<String> kinds) { this(capability, subject, kinds, List.of()); }
   }
   public enum Gap { OBJECT, FILTER, METRIC, SOURCE, RELATION, OPERATION }
@@ -105,17 +124,23 @@ public final class TurnIntent {
           || scope == ContractScope.PREVIOUS && (!orderText.isEmpty() || !query.period().isEmpty())) throw new Unavailable();
     }
   }
-  public record Diagnostic(Gap reason,String fragment,List<String> candidateIds) {
+  public record Diagnostic(Gap reason,String fragment,List<String> candidateIds,String inputKind) {
+    public Diagnostic(Gap reason,String fragment,List<String> candidateIds) { this(reason,fragment,candidateIds,null); }
     public Diagnostic {
       if (reason == null || fragment == null || fragment.length() > 100 || fragment.chars().anyMatch(Character::isISOControl))
         throw new Unavailable();
+      if (inputKind!=null && (reason!=Gap.OBJECT || !Target.KINDS.contains(inputKind))) throw new Unavailable();
       candidateIds=List.copyOf(candidateIds);
       if (candidateIds.size()>3 || candidateIds.stream().distinct().count()!=candidateIds.size()) throw new Unavailable();
     }
   }
   public record Step(String clause, String capability, String subject, ContractRegisterQuestion columns,
                      BusinessCapabilities.Definition definition,Diagnostic diagnostic,ContractSelection contractSelection,Binding binding,
-                     RecordProjection recordProjection) {
+                     RecordProjection recordProjection, Target target) {
+    public Step(String clause,String capability,String subject,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
+                Diagnostic diagnostic,ContractSelection selection,Binding binding,RecordProjection projection) {
+      this(clause,capability,subject,columns,definition,diagnostic,selection,binding,projection,null);
+    }
     public Step(String clause,String capability,String subject,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
                 Diagnostic diagnostic,ContractSelection selection,Binding binding) { this(clause,capability,subject,columns,definition,diagnostic,selection,binding,null); }
     public Step(String clause,String capability,String subject,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
@@ -134,13 +159,17 @@ public final class TurnIntent {
       if (contractSelection != null && ((!clause.contains(contractSelection.scopeText())
           && !(binding!=null && binding.use()==BindingUse.SUBJECT_LITERAL && subject.equals(contractSelection.scopeText()))) || !clause.contains(contractSelection.orderText())))
         throw new Unavailable();
-      new Decision(capability, subject, List.of(), columns,definition,diagnostic,contractSelection,binding,recordProjection);
+      new Decision(capability, subject, List.of(), columns,definition,diagnostic,contractSelection,binding,recordProjection,target);
     }
-    public Decision decision() { return new Decision(capability,subject,List.of(),columns,definition,diagnostic,contractSelection,binding,recordProjection); }
+    public Decision decision() { return new Decision(capability,subject,List.of(),columns,definition,diagnostic,contractSelection,binding,recordProjection,target); }
   }
   public record Decision(String capability, String subject, List<Step> steps, ContractRegisterQuestion columns,
                          BusinessCapabilities.Definition definition,Diagnostic diagnostic,ContractSelection contractSelection,Binding binding,
-                         RecordProjection recordProjection) {
+                         RecordProjection recordProjection, Target target) {
+    public Decision(String capability,String subject,List<Step> steps,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
+                    Diagnostic diagnostic,ContractSelection selection,Binding binding,RecordProjection projection) {
+      this(capability,subject,steps,columns,definition,diagnostic,selection,binding,projection,null);
+    }
     public Decision(String capability,String subject,List<Step> steps,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
                     Diagnostic diagnostic,ContractSelection selection,Binding binding) { this(capability,subject,steps,columns,definition,diagnostic,selection,binding,null); }
     public Decision(String capability,String subject,List<Step> steps,ContractRegisterQuestion columns,BusinessCapabilities.Definition definition,
@@ -155,6 +184,8 @@ public final class TurnIntent {
     public Decision(String capability, String subject) { this(capability, subject, List.of(), null); }
     public Decision {
       var type = definition == null ? Capability.find(capability).orElseThrow(Unavailable::new) : Capability.REGISTERED;
+      if (target != null && (!"".equals(subject) || binding != null || contractSelection != null
+          || type == Capability.REGISTERED && !definition.targetKinds().contains(target.kind()))) throw new Unavailable();
       if (diagnostic != null && type != Capability.CLARIFY && type != Capability.UNSUPPORTED) throw new Unavailable();
       if (type == Capability.REGISTERED && (definition == null || !definition.id().equals(capability)
           || Capability.find(capability).isPresent())) throw new Unavailable();
@@ -183,13 +214,40 @@ public final class TurnIntent {
     Capability type() { return definition == null ? Capability.find(capability).orElseThrow() : Capability.REGISTERED; }
   }
   public static boolean covers(String prompt, List<Step> steps) { return TurnClauses.covers(prompt,steps); }
+  public static boolean covers(String prompt, String clause) { return TurnClauses.covers(prompt,clause); }
 
-  public interface Interpreter { Decision interpret(Actor actor, String prompt, Context context); }
+  public record InferenceRequest(String modelId, String system, String user, int maxTokens) {}
+  public enum ObjectSourceChoice { LITERAL, PREVIOUS, ASK }
+  public record ObjectSourceReview(String prompt, String literal, String capability, String kind) {}
+  @FunctionalInterface public interface Exchange {
+    String complete(InferenceRequest request);
+    default void requireReviewed() {}
+    default boolean hasRemainingAttempt() { return true; }
+    default boolean recordsAttempt(int attempt) { return true; }
+    default java.util.UUID negotiationId() { return null; }
+  }
+  public static final class InferenceRequired extends RuntimeException {
+    private final InferenceRequest request;
+    public InferenceRequired(InferenceRequest request) { super(null, null, false, false); this.request = request; }
+    public InferenceRequest request() { return request; }
+  }
+  public static final class InferenceChanged extends IllegalStateException {
+    public InferenceChanged() { super("本轮意图依据或对话已变化，请重新发送。"); }
+  }
+  public interface Interpreter {
+    Decision interpret(Actor actor, String prompt, Context context);
+    default Decision interpret(Actor actor, String prompt, Context context, Exchange exchange) {
+      throw new Unavailable(Failure.UNAVAILABLE);
+    }
+    default ObjectSourceChoice reviewObjectSource(Actor actor, ObjectSourceReview review, Exchange exchange) {
+      return ObjectSourceChoice.LITERAL;
+    }
+  }
   public interface Resources { Summary lookup(Actor actor, String kind, String subject); }
   public enum Failure {
-    DAILY_QUOTA("当前员工的当日模型额度不足。"),
-    NOT_AUTHORIZED("当前账号未获授权使用公司的默认模型。"),
-    NO_DEFAULT("公司工作站当前没有可用的默认模型。"),
+    DAILY_QUOTA("当前账号的当日模型额度不足。请次日重试，或联系管理员在「大模型配置」的「员工授权」中核对每日令牌额度。"),
+    NOT_AUTHORIZED("当前账号未获授权使用公司的默认模型。请联系管理员，在「大模型配置」中为你的账号开通该模型的「员工授权」，再重新发送。"),
+    NO_DEFAULT("公司工作站当前没有可用的默认模型。请联系管理员在「大模型配置」中启用模型，并在启用多个模型时设置全局默认。"),
     TIMEOUT("公司模型在时限内未完成意图分析。"),
     INTERRUPTED("本轮意图分析已中断。"),
     UNAVAILABLE("公司模型暂时不可用。"),
@@ -207,7 +265,13 @@ public final class TurnIntent {
     public String publicMessage() { return reason.publicMessage(); }
   }
   public static final class InvalidProposal extends Unavailable {
-    public InvalidProposal() { super(Failure.INVALID_PLAN); }
+    private final MissingObject missing;
+    public InvalidProposal() { this(null); }
+    public InvalidProposal(MissingObject missing) { super(Failure.INVALID_PLAN); this.missing=missing; }
+    public MissingObject missing() { return missing; }
+  }
+  public record MissingObject(String kind,List<String> literals) {
+    public MissingObject { literals=List.copyOf(literals); }
   }
   public static final class Clarify extends RuntimeException {
     public Clarify(String message) { super(message); }

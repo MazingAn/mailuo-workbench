@@ -109,6 +109,12 @@ public final class CustomerInterviewActions {
         .map(p -> receipt(actor, p, p.interviewId()));
   }
 
+  public Optional<Receipt> forInterview(Actor actor, String customerId, String interviewId) {
+    interviewCustomer(actor, customerId);
+    return actions.confirmedInterview(actor.employeeId(), customerId, interviewId)
+        .map(plan -> receipt(actor, plan, interviewId));
+  }
+
   public List<TaskSource> taskSources(Actor actor, List<String> taskIds) {
     if (taskIds == null || taskIds.size() > 100 || taskIds.stream().anyMatch(
         id -> id == null || id.isBlank() || id.length() > 256))

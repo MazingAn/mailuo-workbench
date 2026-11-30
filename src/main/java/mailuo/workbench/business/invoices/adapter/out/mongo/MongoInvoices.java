@@ -33,6 +33,8 @@ public final class MongoInvoices implements InvoiceStore,DirectoryReferenceGuard
     if(data.invoiceNumber()!=null&&data.seller()!=null){
       String key=Normalizer.normalize(data.direction()+"|"+Objects.requireNonNullElse(data.invoiceCode(),"")+"|"+data.invoiceNumber()+"|"+data.seller(),Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("\\s+","");doc.append("dedupeKey",key);
     }
+    if (row.status() == mailuo.workbench.business.invoices.api.InvoiceFile.Status.VOIDED)
+      MongoFinanceLedger.protectVoid(doc,row.id());
     return doc;
   }
   private Stored read(Document document){return json.readValue(document.getString("data"),Stored.class);}
@@ -47,7 +49,12 @@ public final class MongoInvoices implements InvoiceStore,DirectoryReferenceGuard
   }
   public boolean save(Stored stored,long expected){
     try{if(expected==0){rows.insertOne(document(stored));return true;}return rows.replaceOne(and(eq("_id",stored.invoice().id()),eq("version",expected)),document(stored)).getMatchedCount()==1;}
-    catch(MongoWriteException conflict){if(conflict.getError().getCategory()==ErrorCategory.DUPLICATE_KEY)return false;throw conflict;}
+    catch(MongoWriteException conflict){
+      if(conflict.getError().getCategory()!=ErrorCategory.DUPLICATE_KEY)throw conflict;
+      if(stored.invoice().status()==mailuo.workbench.business.invoices.api.InvoiceFile.Status.VOIDED)
+        throw new IllegalStateException("发票已有资金核销记录，不能作废");
+      return false;
+    }
   }
   public void checkPersonDeletion(String id){if(rows.find(eq("peopleIds",id)).projection(new Document("_id",1)).first()!=null)throw new IllegalStateException("人员仍被发票登记记录引用");}
   public void checkOrganizationDeletion(String id){if(rows.find(eq("organizationId",id)).projection(new Document("_id",1)).first()!=null)throw new IllegalStateException("部门仍有发票资料");}

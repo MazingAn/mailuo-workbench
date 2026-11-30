@@ -23,7 +23,7 @@ public final class MongoProjects implements ProjectStore, DirectoryReferenceGuar
     this.json = json;
     projects = database.getCollection("projects").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
     projects.createIndex(Indexes.compoundIndex(Indexes.ascending("organizationId"), Indexes.descending("updatedAt", "_id")));
-    projects.createIndex(Indexes.ascending("ownerId"));
+    projects.createIndex(Indexes.ascending("ownerId", "_id"));
     projects.createIndex(Indexes.ascending("customerId"));
     projects.createIndex(Indexes.ascending("contractIds"));
     projects.createIndex(Indexes.ascending("nameKey", "_id"));
@@ -105,6 +105,10 @@ public final class MongoProjects implements ProjectStore, DirectoryReferenceGuar
   @Override public List<Project> namedAfter(List<String> names, String after, int limit) {
     var keys = names.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList();
     return projects.find(and(in("nameKey", keys), gt("_id", after))).sort(Indexes.ascending("_id"))
+        .limit(limit).map(this::read).into(new java.util.ArrayList<>());
+  }
+  @Override public List<Project> ownedAfter(String ownerId, String after, int limit) {
+    return projects.find(and(eq("ownerId", ownerId), gt("_id", after))).sort(Indexes.ascending("_id"))
         .limit(limit).map(this::read).into(new java.util.ArrayList<>());
   }
   @Override public void checkPersonDeletion(String id) {

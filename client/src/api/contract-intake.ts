@@ -1,6 +1,7 @@
 import { Channel } from '@tauri-apps/api/core'
 import { command } from './workstation'
 import {replyCommand,type ReplyEvent} from './reply-stream'
+import type { PendingQuestion } from './pending-input'
 import type { ResourceRef } from './resources'
 
 export interface IntakeClause {
@@ -190,6 +191,7 @@ export type ContractDraftChange = ContractValueChange & (
 )
 
 export interface ContractHarnessTurn {
+  pendingQuestion?: PendingQuestion | null
   id: number
   question: string
   answer: string
@@ -239,7 +241,7 @@ export const intakeApi = {
   enrichWorkingDraft: (draftId: string, retryId: string, pages: number[], onProgress: (value: ContractExtractionProgress) => void) =>
     command<AgentContractPreview | null>('enrich_contract_with_harness', { draftId, retryId, pages, progress: new Channel(onProgress) }),
   harnessHistory: (draftId: string) => command<ContractHarnessTurn[]>('read_contract_harness_history', { draftId }),
-  askHarness: (draftId: string, question: string, references:ResourceRef[]=[],progress?:(event:ReplyEvent)=>void) => replyCommand<ContractHarnessTurn>('ask_contract_harness', { draftId, question,references },progress),
+  askHarness: (draftId: string, question: string, references:ResourceRef[]=[],progress?:(event:ReplyEvent)=>void,expectedQuestionId?:string) => replyCommand<ContractHarnessTurn>('ask_contract_harness', { draftId, question,references,expectedQuestionId },progress),
   registerWorkingDraft: (id: string, input: WorkingDraftRegistration) =>
     command<IntakeRecord>('register_contract_working_draft', { id, input }),
   record: (input: IntakeRecord & {

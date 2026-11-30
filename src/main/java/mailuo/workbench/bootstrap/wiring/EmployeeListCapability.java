@@ -24,9 +24,10 @@ final class EmployeeListCapability implements BusinessCapabilities.Module, Resou
   private final Query query;
 
   EmployeeListCapability(String id, String domain, String description, String kind, String title, boolean keyword,
-      Query query, String... directNames) {
+      List<String> resultFields, Query query, String... directNames) {
     this.definition = new Definition(id, domain, description, keyword,
-        keyword ? List.of("可选 subject，使用原文中的单一检索词") : List.of(), List.of(), Mode.READ, List.of(directNames));
+        keyword ? List.of("可选 subject，使用原文中的单一检索词") : List.of(), List.of(), Mode.READ,
+        List.of(directNames), List.of(), resultFields);
     this.kind = kind;
     this.title = title;
     this.keyword = keyword;

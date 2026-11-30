@@ -43,8 +43,10 @@ class EmployeeIdentitySourceMongoTests {
     editor.ensurePerson("QA-042", "黎小组", profile(EmployeeProfile.EmploymentStatus.ACTIVE));
     editor.startAppointment("QA-042", "planner", clock.instant().minusSeconds(60));
     editor.ensureOrganization(new Organization("branch", "协调一组", null, null, "QA-042"));
-    source = new DirectoryAnswerSource(new WorkplaceDirectory(store, () -> Set.copyOf(protectedAccounts), clock));
-    resources = new ResourceContexts(List.of(source), clock);
+    var directory = new WorkplaceDirectory(store, () -> Set.copyOf(protectedAccounts), clock);
+    source = new DirectoryAnswerSource(directory);
+    var employee = new ResourceContextConfiguration().employeeResourceProvider(directory, tools.jackson.databind.json.JsonMapper.builder().build());
+    resources = new ResourceContexts(List.of(source, employee), clock);
   }
 
   @AfterEach void clean() {
@@ -197,6 +199,175 @@ class EmployeeIdentitySourceMongoTests {
     assertNull(confirmed.awaitingCapability());
   }
 
+  private GeneralTurns reopenTurns(TurnIntent.Interpreter interpreter) {
+    var chats = new AgentConversations(new MongoAgentConversations(db), clock);
+    var verifier = new FinalizeTurn(null, chats, source, resources);
+    return new GeneralTurns(chats, new TurnPlanner(new PrepareTurn(null), interpreter, null, resources, verifier), verifier, clock);
+  }
+
+  private String startNumericChoice() {
+    editor.ensurePerson("10", "王臣");
+    editor.ensurePerson("11", "其他人");
+    var chats = new AgentConversations(new MongoAgentConversations(db), clock);
+    var chat = chats.create(reader.employeeId(), "多轮员工核对");
+    var turns = reopenTurns((actor, prompt, context) -> new TurnIntent.Decision("employee.identity", "王晨"));
+    var first = turns.prepare(reader, chat.id(), "查一下员工王晨的工作岗位", List.of(), 5);
+    var saved = turns.publish(reader, chat.id(), first.turnId(), List.of(), List.of(new DirectoryQuestion.EmployeeHint("王晨", "10", "王臣")));
+    assertEquals("employee.identity", saved.awaitingCapability());
+    return chat.id();
+  }
+
+  private GeneralTurns localFollowups() {
+    return reopenTurns((actor, prompt, context) -> { throw new AssertionError("已提供候选的确认应由工作站核对：" + prompt); });
+  }
+
+  @Test void unclearReplyAndReopenKeepOnlyTheOfferedEmployeeUntilNumberIsConfirmed() {
+    var chat = startNumericChoice();
+    var turns = localFollowups();
+    for (var reply : List.of("查的是员工编号是的王晨。", "11")) {
+      var ask = turns.prepare(reader, chat, reply, List.of(), 5);
+      var waiting = turns.publish(reader, chat, ask.turnId());
+      assertEquals("employee.identity", waiting.awaitingCapability());
+      assertTrue(waiting.response().contains("10"));
+      assertFalse(waiting.response().contains("其他人"));
+      assertEquals(2, waiting.references().size());
+      turns = localFollowups(); // New planner and store objects simulate reopening the persisted conversation.
+    }
+    var select = turns.prepare(reader, chat, "10", List.of(), 5);
+    var result = turns.publish(reader, chat, select.turnId());
+    assertTrue(result.response().contains("在职员工王臣（员工编号 10）"));
+    assertNull(result.awaitingCapability());
+  }
+
+  @Test void visibilityChangeBetweenConfirmationAndPublicationClosesTheSelection() {
+    var chat = startNumericChoice();
+    var turns = localFollowups();
+    var select = turns.prepare(reader, chat, "员工编号是 10。", List.of(), 5);
+    protectedAccounts.add("10");
+    var result = turns.publish(reader, chat, select.turnId());
+    assertFalse(result.response().contains("王臣"));
+    assertNull(result.awaitingCapability());
+    assertTrue(result.references().isEmpty());
+    protectedAccounts.remove("10");
+    assertTrue(localFollowups().pendingInput(reader, chat).isEmpty());
+  }
+
+  @Test void simultaneousPreparedRepliesCannotRestoreTheChoiceAfterCancellation() {
+    var chat = startNumericChoice();
+    var turns = localFollowups();
+    var stale = turns.prepare(reader, chat, "10", List.of(), 5);
+    var cancel = turns.prepare(reader, chat, "取消", List.of(), 5);
+    var saved = turns.publish(reader, chat, cancel.turnId());
+    assertEquals(saved, turns.publish(reader, chat, cancel.turnId()));
+    assertThrows(IllegalStateException.class, () -> turns.publish(reader, chat, stale.turnId()));
+  }
+
+  @Test void desktopMaySelectClarifyOrCancelWithoutRewritingTheUsersWords() {
+    String chat = startNumericChoice();
+    var turns = localFollowups();
+    var initial = turns.pendingInput(reader, chat).orElseThrow();
+    assertEquals("王晨", initial.requestedSubject());
+    String unclear = "你再把能够核对的选项说一遍";
+    var clarify = turns.prepare(reader, chat, unclear, List.of(), 6, List.of(), initial.turnId(), null, GeneralTurns.PendingAction.CLARIFY);
+    var asked = turns.publish(reader, chat, clarify.turnId());
+    assertEquals(unclear, asked.prompt());
+    assertEquals("employee.identity", asked.awaitingCapability());
+    String choice = "我选工号10";
+    var select = turns.prepare(reader, chat, choice, List.of(), 6, List.of(), asked.id(), "10", null);
+    var answer = turns.publish(reader, chat, select.turnId());
+    assertTrue(answer.response().contains("在职员工王臣"));
+    assertEquals(choice, answer.prompt());
+    String next = startNumericChoice();
+    var pending = turns.pendingInput(reader, next).orElseThrow();
+    var cancel = turns.prepare(reader, next, "先放一放，我暂时不找人了", List.of(), 6, List.of(),
+        pending.turnId(), null, GeneralTurns.PendingAction.CANCEL);
+    assertNull(turns.publish(reader, next, cancel.turnId()).awaitingCapability());
+    assertTrue(turns.pendingInput(reader, next).isEmpty());
+  }
+
+  @Test void pendingInputHttpReturnsVerifiedOptionsAndRejectsStaleOrUnlistedClicks() throws Exception {
+    var chat = startNumericChoice();
+    var turns = localFollowups();
+    var controller = new mailuo.workbench.bootstrap.http.GeneralTurnController(Actor::new, turns);
+    var http = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+        .setControllerAdvice(new mailuo.workbench.bootstrap.http.WorkstationErrors()).build();
+    var base = "/api/v1/agent/conversations/" + chat;
+    var token = "Bearer " + reader.employeeId();
+    var get = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(base + "/pending-input");
+    var response = http.perform(get.header("Authorization", token)).andReturn().getResponse();
+    assertEquals(200, response.getStatus());
+    var json = tools.jackson.databind.json.JsonMapper.builder().build();
+    var pending = json.readTree(response.getContentAsByteArray());
+    assertEquals("employee.identity", pending.get("capability").asString());
+    assertEquals("王臣", pending.get("choices").get(0).get("label").asString());
+    assertEquals("10", pending.get("choices").get(0).get("value").asString());
+    String previous = pending.get("turnId").asString();
+    assertEquals(404, http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(base + "/pending-input")
+        .header("Authorization", "Bearer other")).andReturn().getResponse().getStatus());
+    protectedAccounts.add("10");
+    assertEquals(204, http.perform(get).andReturn().getResponse().getStatus());
+    protectedAccounts.remove("10");
+    var api = new org.springframework.mock.web.MockHttpServletRequest();
+    api.addHeader("Authorization", token);
+    assertThrows(IllegalStateException.class, () -> controller.prepare(api, chat,
+        new mailuo.workbench.bootstrap.http.GeneralTurnController.Input("11", List.of(), 5, List.of(), previous)));
+    var valid = controller.prepare(api, chat,
+        new mailuo.workbench.bootstrap.http.GeneralTurnController.Input("10", List.of(), 5, List.of(), previous));
+    assertTrue(controller.publish(api, chat, valid.turnId(), null).response().contains("在职员工王臣"));
+    assertEquals(204, http.perform(get).andReturn().getResponse().getStatus());
+    var expired = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(base + "/general-turn/prepare")
+        .header("Authorization", token).contentType("application/json")
+        .content(json.writeValueAsBytes(Map.of("prompt", "10", "protocol", 5, "expectedPreviousTurnId", previous)));
+    assertEquals(409, http.perform(expired).andReturn().getResponse().getStatus());
+  }
+
+  @Test void reopenedLegacyChatRecoversAcrossUnsourcedRepliesButNeverAcrossAnotherTask() {
+    var chat = startNumericChoice();
+    var chats = new AgentConversations(new MongoAgentConversations(db), clock);
+    chats.append(reader.employeeId(), chat, UUID.randomUUID().toString(), null, "查的是员工编号是的王晨。",
+        "请具体提供要核对的员工编号。", null);
+    var tail = chats.append(reader.employeeId(), chat, UUID.randomUUID().toString(), null, "10", "你想了解什么？", null);
+    var turns = localFollowups();
+    assertEquals(tail.id(), turns.pendingInput(reader, chat).orElseThrow().turnId());
+    var retry = turns.prepare(reader, chat, "10", List.of(), 5);
+    assertTrue(turns.publish(reader, chat, retry.turnId()).response().contains("在职员工王臣"));
+    var changed = startNumericChoice();
+    chats.append(reader.employeeId(), changed, UUID.randomUUID().toString(), null, "讲个故事", "很久以前……", "legacy-model");
+    var fresh = reopenTurns((actor, prompt, context) -> new TurnIntent.Decision("conversation.general", ""));
+    assertNotEquals("employee.identity", fresh.prepare(reader, changed, "10", List.of(), 5).capability());
+  }
+
+  @Test void exactHomonymChoiceRequiresAnIdFromTheDisplayedGroup() {
+    editor.ensurePerson("11", "其他人");
+    editor.ensurePerson("10", "黎小组");
+    var chats = new AgentConversations(new MongoAgentConversations(db), clock);
+    var chat = chats.create(reader.employeeId(), "同名核对");
+    var turns = reopenTurns((actor, prompt, context) -> new TurnIntent.Decision("employee.identity", "黎小组"));
+    var lookup = turns.prepare(reader, chat.id(), "核对员工黎小组", List.of(), 5);
+    assertEquals("employee.identity", turns.publish(reader, chat.id(), lookup.turnId()).awaitingCapability());
+    assertEquals(Set.of("10", "QA-042"), turns.pendingInput(reader, chat.id()).orElseThrow().choices().stream()
+        .map(GeneralTurns.Choice::value).collect(java.util.stream.Collectors.toSet()));
+    var unmatched = turns.prepare(reader, chat.id(), "11", List.of(), 5);
+    var waiting = turns.publish(reader, chat.id(), unmatched.turnId());
+    assertEquals("employee.identity", waiting.awaitingCapability());
+    assertFalse(waiting.response().contains("其他人"));
+    var select = turns.prepare(reader, chat.id(), "员工编号 QA-042", List.of(), 5);
+    assertTrue(turns.publish(reader, chat.id(), select.turnId()).response().contains("生产调度室"));
+  }
+
+  @ParameterizedTest @ValueSource(strings = {"取消", "公司有多少员工？"})
+  void cancellationOrAnotherTopicEndsTheCandidateChoice(String change) {
+    var chat = startNumericChoice();
+    var turns = localFollowups();
+    var next = turns.prepare(reader, chat, change, List.of(), 5);
+    assertNull(turns.publish(reader, chat, next.turnId()).awaitingCapability());
+    var another = reopenTurns((actor, prompt, context) -> {
+      assertNotEquals("employee.identity", context.previousCapability());
+      return new TurnIntent.Decision("conversation.general", "");
+    });
+    assertNotEquals("employee.identity", another.prepare(reader, chat, "10", List.of(), 5).capability());
+  }
+
   @Test void mixedLookupsUseOnlyEmployeeHintsBoundToEachOriginalClause() {
     editor.ensurePerson("QA-ALT", "唐沐");
     String one = "核对员工唐木", two = "另外请查员工黎小组的岗位";
@@ -230,6 +401,111 @@ class EmployeeIdentitySourceMongoTests {
     var fresh = source.answer(reader, DirectoryQuestion.person("黎小组"));
     assertTrue(fresh.text().contains("生产计划岗"));
     assertEquals(fresh, source.resolve(reader, fresh.label().reference().id()));
+  }
+
+  @Test void selfFollowsTheRequestActorAndPreviousRequiresOneVerifiedEmployeeFromThisChat() {
+    editor.ensurePerson("ID-COLLISION", reader.employeeId());
+    var chats = new AgentConversations(new MongoAgentConversations(db),clock);
+    var chat = chats.create(reader.employeeId(),"会话对象");
+    var verifier = new FinalizeTurn(null,chats,source,resources);
+    var choice = new java.util.concurrent.atomic.AtomicReference<>(TurnIntent.TargetSource.SELF);
+    var planner = new TurnPlanner(new PrepareTurn(null),(a,p,c) ->
+        new TurnIntent.Decision("employee.identity","",List.of(),null,null,null,null,null,null,
+          new TurnIntent.Target(choice.get(),"EMPLOYEE")),null,resources,verifier);
+    var turns = new GeneralTurns(chats,planner,verifier,clock);
+    String selfQuestion = "你知道我是谁吗？";
+    var plan=turns.prepare(reader,chat.id(),selfQuestion,List.of(),5);
+    var self=turns.publish(reader,chat.id(),plan.turnId());
+    assertTrue(self.response().contains("在职员工核对员工（员工编号 EMP-R）"));
+    assertFalse(self.response().contains("ID-COLLISION"));
+    assertEquals(1,self.references().size());
+    choice.set(TurnIntent.TargetSource.CURRENT);
+    var selectedRef = new mailuo.workbench.ai.conversation.api.ResourceContext.Ref("EMPLOYEE","QA-042");
+    var explicit = turns.prepare(reader,chat.id(),"核对选中的这位",List.of(selectedRef),5);
+    assertTrue(turns.publish(reader,chat.id(),explicit.turnId()).response().contains("在职员工黎小组"));
+    choice.set(TurnIntent.TargetSource.SELF);
+    turns.publish(reader,chat.id(),turns.prepare(reader,chat.id(),selfQuestion,List.of(),5).turnId());
+    for (String scene:List.of("CONTRACT_INTAKE","CONTRACT_FOLLOW_UP")) {
+      var scoped=planner.planScoped(new Actor("QA-042"),selfQuestion,List.of(),scene,List.of());
+      assertTrue(scoped.reply().contains("在职员工黎小组"));
+      assertFalse(scoped.reply().contains("EMP-R"));
+    }
+    choice.set(TurnIntent.TargetSource.PREVIOUS);
+    chats.append(reader.employeeId(),chat.id(),UUID.randomUUID().toString(),null,"谢谢","不客气","desktop");
+    var next=turns.prepare(reader,chat.id(),"再核实刚才那一位",List.of(),5);
+    assertTrue(turns.publish(reader,chat.id(),next.turnId()).response().contains("EMP-R"));
+    var fresh=chats.create(reader.employeeId(),"新会话");
+    var none=turns.prepare(reader,fresh.id(),"再核实刚才那一位",List.of(),5);
+    assertTrue(turns.publish(reader,fresh.id(),none.turnId()).references().isEmpty());
+    var pendingChat=startNumericChoice();
+    var unconfirmed=turns.prepare(reader,pendingChat,"他在哪个岗位",List.of(),5);
+    assertTrue(turns.publish(reader,pendingChat,unconfirmed.turnId()).references().isEmpty());
+    var blocked=turns.prepare(reader,chat.id(),"再核实刚才那一位",List.of(),5);
+    protectedAccounts.add(reader.employeeId());
+    assertTrue(turns.publish(reader,chat.id(),blocked.turnId()).references().isEmpty());
+  }
+
+  @ParameterizedTest @ValueSource(strings = {"CONTRACT_INTAKE", "CONTRACT_FOLLOW_UP"})
+  void contractEmployeeFollowupUsesOnlyThisReadersLastVerifiedSelection(String scene) {
+    editor.ensurePerson("10", "王臣", profile(EmployeeProfile.EmploymentStatus.ACTIVE));
+    editor.ensurePerson("19", "王沉", profile(EmployeeProfile.EmploymentStatus.ACTIVE));
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    var planner = new TurnPlanner(new PrepareTurn(null), (actor, prompt, context) -> {
+      calls.incrementAndGet();
+      return new TurnIntent.Decision("employee.identity", "王晨");
+    }, null, resources, new FinalizeTurn(null, null, source, resources));
+    var configuration = new AgentConversationConfiguration();
+    byte[] testKey = new byte[32];
+    String workstationKey = Base64.getEncoder().encodeToString(testKey);
+    var turns = configuration.scopedTurns(planner, workstationKey);
+    var scope = new ScopedTurns.Scope(reader, scene, "sample", true);
+    var asked = turns.plan(scope, "你知道王晨是谁吗", List.of(), List.of(), null);
+    assertEquals("王晨", asked.parts().getFirst().employeeLiteral());
+    var listed = turns.employee(scope, "王晨", List.of(
+        new DirectoryQuestion.EmployeeHint("王晨", "19", "王沉"),
+        new DirectoryQuestion.EmployeeHint("王晨", "10", "王臣")));
+    assertNotNull(listed.employeeContinuation());
+    int before = calls.get();
+    var repeated = turns.plan(scope, "查的是员工编号是的王晨", List.of(), listed.references(), listed.employeeContinuation());
+    assertNotNull(repeated.employeeContinuation(), repeated.reply());
+    assertEquals(listed.employeeContinuation().references(), repeated.employeeContinuation().references());
+    var selected = turns.plan(scope, "10", List.of(), repeated.references(), repeated.employeeContinuation());
+    assertTrue(selected.reply().contains("王臣（员工编号 10）"), selected.reply());
+    assertNull(selected.employeeContinuation());
+    assertEquals(before, calls.get());
+
+    var pending = repeated.employeeContinuation();
+    var restarted = new AgentConversationConfiguration().scopedTurns(planner, workstationKey);
+    assertEquals(turns.pendingInput(scope, pending), restarted.pendingInput(scope, pending));
+    assertEquals(selected.reply(), restarted.plan(scope, "10", List.of(), repeated.references(), pending).reply());
+    testKey[0] = 1;
+    var otherWorkstation = configuration.scopedTurns(planner, Base64.getEncoder().encodeToString(testKey));
+    assertNull(otherWorkstation.pendingInput(scope, pending));
+    assertTrue(otherWorkstation.plan(scope, "10", List.of(), repeated.references(), pending).reply().contains("已失效"));
+    for (var other : List.of(new ScopedTurns.Scope(new Actor("other"), scene, "sample", true),
+        new ScopedTurns.Scope(reader, scene, "another", true), new ScopedTurns.Scope(reader, scene, "sample", false),
+        new ScopedTurns.Scope(reader, scene.equals("CONTRACT_INTAKE") ? "CONTRACT_FOLLOW_UP" : "CONTRACT_INTAKE", "sample", true))) {
+      var rejected = turns.plan(other, "10", List.of(), repeated.references(), pending);
+      assertTrue(rejected.reply().contains("已失效"));
+      assertTrue(rejected.references().isEmpty());
+    }
+    var reopened = turns.pendingInput(scope, pending);
+    assertEquals(List.of("19","10"), reopened.choices().stream().map(GeneralTurns.Choice::value).toList());
+    var clicked = new ScopedTurns.Selection(reopened.turnId(), "10", ScopedTurns.Action.SELECT);
+    var unclear = new ScopedTurns.Selection(reopened.turnId(),null, ScopedTurns.Action.CLARIFY);
+    assertNotNull(turns.plan(scope,"我问的是刚才的",List.of(),repeated.references(),pending,unclear).employeeContinuation());
+    var cancel = new ScopedTurns.Selection(reopened.turnId(),null,ScopedTurns.Action.CANCEL);
+    assertNull(turns.plan(scope,"暂时不核对",List.of(),repeated.references(),pending,cancel).employeeContinuation());
+    assertEquals(selected.reply(), turns.plan(scope, "我选编号10", List.of(), repeated.references(), pending, clicked).reply());
+    assertThrows(IllegalStateException.class, () -> turns.plan(scope, "10", List.of(), repeated.references(), listed.employeeContinuation(), clicked));
+    var reordered = new ScopedTurns.EmployeeContinuation(pending.references().reversed(), pending.signature(), pending.turnId());
+    assertTrue(turns.plan(scope, "10", List.of(), repeated.references(), reordered).reply().contains("已失效"));
+    protectedAccounts.add("10");
+    assertNull(restarted.pendingInput(scope, pending));
+    assertNull(turns.pendingInput(scope, pending));
+    var revoked = turns.plan(scope, "10", List.of(), repeated.references(), pending);
+    assertFalse(revoked.reply().contains("王臣"), revoked.reply());
+    assertNull(revoked.employeeContinuation());
   }
 
   @ParameterizedTest @ValueSource(strings = {"CONTRACT_INTAKE", "CONTRACT_FOLLOW_UP"})

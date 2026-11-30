@@ -69,13 +69,14 @@ public final class AccessController {
       String roleId,
       AccessGrant.Scope scope,
       Set<String> organizationIds,
-      Instant effectiveUntil) {}
+      Instant effectiveUntil,
+      UUID requestId) {}
 
   @PostMapping("/grants")
-  public void grant(HttpServletRequest r, @RequestBody Grant body) {
+  public GrantId grant(HttpServletRequest r, @RequestBody Grant body) {
     var actor = actor(r);
     directory.requireOrdinaryPerson(body.personId());
-    access.grant(
+    return new GrantId(access.grant(
         actor,
         new AccessGrant(
             UUID.randomUUID(),
@@ -84,7 +85,7 @@ public final class AccessController {
             body.scope(),
             body.organizationIds(),
             actor.employeeId(),
-            body.effectiveUntil()));
+            body.effectiveUntil()), body.requestId()));
   }
 
   public record GrantId(UUID id) {}

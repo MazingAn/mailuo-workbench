@@ -7,6 +7,7 @@ export const canManageModels = (account: Viewer) => account.permissions.includes
 export const loadCompanyModels = () => withSession(modelsApi.companyRoutes)
 export const completeCompanyModel = (route: string, messages: ModelMessage[], maxTokens?: number) =>
   withSession(() => modelsApi.complete(route, messages, maxTokens))
+export const loadCompanyUsage = (from: string, to: string) => withSession(() => modelsApi.usage(from, to))
 export const loadModelSettings = () => withSession(modelsApi.settings)
 export const discoverProviderModels = (providerId: string, apiKey: string | null) =>
   withSession(() => modelsApi.discover(providerId, apiKey))

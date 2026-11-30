@@ -19,6 +19,7 @@ import mailuo.workbench.business.contracts.api.ContractIntake;
 import mailuo.workbench.business.contracts.api.ContractIntake.Clause;
 import mailuo.workbench.business.contracts.api.ContractLifecycle;
 import mailuo.workbench.business.contracts.port.out.ContractFollowUpStore;
+import mailuo.workbench.business.contracts.port.out.ContractFollowUpStore.NodeDates;
 import mailuo.workbench.business.contracts.port.out.ContractFollowUpStore.TaskLink;
 import mailuo.workbench.business.contracts.port.out.ContractFollowUpStore.TaskNode;
 import mailuo.workbench.platform.identity.api.AccessDenied;
@@ -74,7 +75,7 @@ public final class ContractFollowUps {
               scope.allNodes() || link != null && tasks.isOwner(link.taskId(), actor.employeeId()), node.dueRule(),
               node.agreedOn(), node.expectedOn(), scope.allNodes() || node.deadlineChange() == null
                   ? node.deadlineChange() : node.deadlineChange().withoutAcceptanceEvidence(),
-              scope.allNodes() ? node.prerequisiteNodeId() : null);
+              scope.allNodes() ? node.prerequisiteNodeId() : null, node.version());
         }).toList();
     var material = contract.draft();
     var details = material.intake();
@@ -146,7 +147,8 @@ public final class ContractFollowUps {
     }
     if (actual == null || LocalDate.parse(actual.actualOn()).isAfter(date))
       throw new IllegalArgumentException("实际发生日期不能晚于今天");
-    store.recordActual(contractId, node.id(), actual, actor.employeeId(), clock.instant());
+    if (!store.recordActual(contractId, node.id(), actual, actor.employeeId(), clock.instant(), node.version()))
+      return plan(actor, contractId);
     // 财务只能看到已发布版；仅关闭实际发生节点及由本次登记确认了日期的关联提醒。
     var links = store.tasks(contractId);
     for (var updated : currentNodes(scope.contract(), date)) {
@@ -160,10 +162,11 @@ public final class ContractFollowUps {
 
   public Plan recordPlan(Actor actor, String contractId, String nodeId, Planned planned) {
     var scope = access.followUp(actor, contractId);
-    if (!scope.allNodes() || currentNodes(scope.contract(), today()).stream().noneMatch(node -> node.id().equals(nodeId)
-        && actionable(node) && (node.kind() == Kind.DELIVERY || node.kind() == Kind.PAYMENT)))
-      throw new ContractManagement.Missing();
-    store.recordPlan(contractId, nodeId, planned, actor.employeeId(), clock.instant());
+    if (!scope.allNodes()) throw new ContractManagement.Missing();
+    var node = currentNodes(scope.contract(), today()).stream().filter(item -> item.id().equals(nodeId)
+        && (item.kind() == Kind.DELIVERY || item.kind() == Kind.PAYMENT)).findFirst().orElseThrow(ContractManagement.Missing::new);
+    if (!store.recordPlan(contractId, nodeId, planned, actor.employeeId(), clock.instant(), node.version(), actionable(node)))
+      return plan(actor, contractId);
     var previous = store.tasks(contractId).get(nodeId);
     if (previous != null && !sameReason(previous.period(), planned.plannedOn() + "-advance")) resolve(previous);
     return plan(actor, contractId);
@@ -265,11 +268,11 @@ public final class ContractFollowUps {
 
   private ReminderSchedule reminderSchedule(State contract, LocalDate date) {
     var id = contract.record().id();
-    var plans = store.planned(id);
-    var nodes = nodes(contract, store.actuals(id), plans, date);
+    var dates = store.dates(id);
+    var nodes = nodes(contract, dates, date);
     var unfinished = nodes.stream().filter(node -> node.actualOn() == null).map(Node::id).collect(Collectors.toSet());
     // 预计或按上游计划推算的日期仍等候前置事实；经办人明确确认的跟进计划可独立派发。
-    var waiting = nodes.stream().filter(node -> !plans.containsKey(node.id()) && node.prerequisiteNodeId() != null
+    var waiting = nodes.stream().filter(node -> dates.getOrDefault(node.id(), NodeDates.EMPTY).planned() == null && node.prerequisiteNodeId() != null
         && unfinished.contains(node.prerequisiteNodeId())).map(Node::id).collect(Collectors.toSet());
     return new ReminderSchedule(nodes, waiting);
   }
@@ -289,19 +292,19 @@ public final class ContractFollowUps {
   }
 
   private List<Node> currentNodes(State contract, LocalDate date) {
-    return nodes(contract, store.actuals(contract.record().id()), store.planned(contract.record().id()), date);
+    return nodes(contract, store.dates(contract.record().id()), date);
   }
 
-  static List<Node> nodes(State contract, Map<String, Actual> actuals, Map<String, Planned> plans, LocalDate today) {
+  static List<Node> nodes(State contract, Map<String, NodeDates> dates, LocalDate today) {
     var lifecycle = contract.lifecycle();
     var details = contract.draft().intake();
     if (details == null) return List.of();
-    var milestones = applyActual(details.milestones(), Kind.DELIVERY, actuals);
-    var payments = applyActual(details.payments(), Kind.PAYMENT, actuals);
+    var milestones = applyActual(details.milestones(), Kind.DELIVERY, dates);
+    var payments = applyActual(details.payments(), Kind.PAYMENT, dates);
     var schedule = ContractTimeline.calculate(new ContractIntake.Schedule(lifecycle.signedOn(), milestones, payments));
     var result = new ArrayList<Node>();
-    add(result, schedule.milestones(), details.milestones(), milestones, Kind.DELIVERY, lifecycle.status(), actuals, plans, today);
-    add(result, schedule.payments(), details.payments(), milestones, Kind.PAYMENT, lifecycle.status(), actuals, plans, today);
+    add(result, schedule.milestones(), details.milestones(), milestones, Kind.DELIVERY, lifecycle.status(), dates, today);
+    add(result, schedule.payments(), details.payments(), milestones, Kind.PAYMENT, lifecycle.status(), dates, today);
     if (lifecycle.status() == ContractLifecycle.Status.COMPLETED || lifecycle.status() == ContractLifecycle.Status.TERMINATED) {
       var event = lifecycle.history().isEmpty() ? null : lifecycle.history().getLast();
       var label = lifecycle.status() == ContractLifecycle.Status.COMPLETED ? "合同完结确认" : "合同终止确认";
@@ -314,33 +317,34 @@ public final class ContractFollowUps {
     return List.copyOf(result);
   }
 
-  private static List<Clause> applyActual(List<Clause> rows, Kind kind, Map<String, Actual> actuals) {
+  private static List<Clause> applyActual(List<Clause> rows, Kind kind, Map<String, NodeDates> dates) {
     return rows.stream().map(row -> {
-      var actual = actuals.get(nodeId(kind, row));
+      var actual = dates.getOrDefault(nodeId(kind, row), NodeDates.EMPTY).actual();
       return actual == null ? row : new Clause(row.text(), row.due(), row.source(), row.plannedOn(), actual.actualOn(), null,
           row.extensionMonths(), row.expectedOn());
     }).toList();
   }
 
   private static void add(List<Node> result, List<Clause> rows, List<Clause> registered, List<Clause> milestones,
-      Kind kind, ContractLifecycle.Status lifecycle, Map<String, Actual> actuals, Map<String, Planned> plans, LocalDate today) {
+      Kind kind, ContractLifecycle.Status lifecycle, Map<String, NodeDates> dates, LocalDate today) {
     for (int index = 0; index < rows.size(); index++) {
       var row = rows.get(index);
       var original = registered.get(index);
       var id = nodeId(kind, row);
-      var plan = plans.get(id);
-      var actual = actuals.get(id);
+      var saved = dates.getOrDefault(id, NodeDates.EMPTY);
+      var plan = saved.planned();
+      var actual = saved.actual();
       var schedule = plan == null ? row : new Clause(row.text(), row.due(), plan.evidence(), plan.plannedOn(), row.actualOn(), row.actualSource());
       var self = kind == Kind.DELIVERY ? milestones.get(index) : null;
       var prerequisite = ContractTimeline.uniquePrerequisite(original, milestones, self);
       var anchor = row.plannedOn() == null ? null : ContractTimeline.actualAcceptanceBasis(original, milestones, self);
-      var anchorActual = anchor == null ? null : actuals.get(nodeId(Kind.DELIVERY, anchor));
+      var anchorActual = anchor == null ? null : dates.getOrDefault(nodeId(Kind.DELIVERY, anchor), NodeDates.EMPTY).actual();
       var deadlineChange = anchor == null ? null : new DeadlineChange(original.plannedOn(), row.plannedOn(),
           anchor.actualOn(), anchorActual == null ? anchor.actualSource() : anchorActual.evidence(), row.source());
       result.add(new Node(id, kind, row.text(), schedule.plannedOn(), row.actualOn(), schedule.source(),
           actual == null ? row.actualSource() : actual.evidence(), state(schedule, lifecycle, today), null, null, false,
           row.due(), row.plannedOn(), row.expectedOn(), deadlineChange,
-          prerequisite == null ? null : nodeId(Kind.DELIVERY, prerequisite)));
+          prerequisite == null ? null : nodeId(Kind.DELIVERY, prerequisite), saved.version()));
     }
   }
 

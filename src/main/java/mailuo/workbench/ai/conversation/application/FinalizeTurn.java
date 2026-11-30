@@ -45,6 +45,15 @@ public final class FinalizeTurn {
     catch (RuntimeException unavailable) { return false; }
   }
 
+  boolean matchesDepartment(Actor actor, String literal) {
+    return directory != null && directory.matchesDepartment(actor, literal);
+  }
+
+  List<DirectoryQuestion.EmployeeOption> employeeOptions(Actor actor, Turn last) {
+    return EmployeeSelection.active(last) ? EmployeeSelection.offered(actor, directory, last.references()) : List.of();
+  }
+  ContextTargets targets() { return new ContextTargets(resources, directory); }
+
   String missingEmployee(Actor actor, TurnPlanner.Route route, String clause) {
     var query = route.candidate() == null ? null : route.candidate().directory();
     if (query == null || query.kind() != DirectoryQuestion.Kind.PERSON || !clause.contains(query.subject())) return null;
@@ -57,6 +66,16 @@ public final class FinalizeTurn {
     }
   }
   public Verified verify(Actor actor, Candidate candidate) {
+    if (!candidate.targetEvidence().isEmpty() && !authorized(actor,candidate.targetEvidence()))
+      return new Verified("用于确定查询对象的依据已变化，请重新核对。", List.of(), "UNAVAILABLE");
+    var answer = verifyContent(actor,candidate);
+    if (candidate.targetEvidence().isEmpty() || answer.issue() != null) return answer;
+    var refs = new java.util.LinkedHashSet<>(answer.references());
+    refs.addAll(candidate.targetEvidence());
+    return new Verified(answer.text(),List.copyOf(refs),answer.issue(),answer.exactEmployeeMiss());
+  }
+  private Verified verifyContent(Actor actor, Candidate candidate) {
+    if (candidate.employeeSelection() != null) return candidate.employeeSelection().verify(actor, directory);
     if (!candidate.parts().isEmpty()) {
       var answers = candidate.parts().stream().map(part -> verifyPart(actor, part)).toList();
       String body = answers.stream().map(Verified::text)
@@ -120,12 +139,20 @@ public final class FinalizeTurn {
   }
 
   public Turn publish(Actor actor, String conversationId, String turnId, String prompt, Candidate candidate) {
+    return publish(actor, conversationId, turnId, prompt, candidate, null);
+  }
+  Turn publish(Actor actor, String conversationId, String turnId, String prompt, Candidate candidate, String precedingTurnId) {
     if (candidate.awaitingCapability() != null)
-      return conversations.appendClarification(actor.employeeId(), conversationId, turnId, prompt, candidate.text(), candidate.awaitingCapability());
+      return conversations.appendWork(actor.employeeId(),conversationId,turnId,null,prompt,candidate.text(),null,
+          List.of(),null,candidate.awaitingCapability(),List.of(),precedingTurnId);
     var answer = verify(actor, candidate);
+    if (candidate.employeeSelection() != null)
+      return conversations.appendWork(actor.employeeId(),conversationId,turnId,null,prompt,answer.text(),null,answer.references(),
+          null,"NEEDS_INPUT".equals(answer.issue()) ? TurnIntent.Capability.PERSON.id() : null,List.of(),candidate.employeeSelection().precedingTurnId(),
+          !"NEEDS_INPUT".equals(answer.issue()));
     if ("NEEDS_INPUT".equals(answer.issue()) && candidate.directory() != null && candidate.directory().kind() == DirectoryQuestion.Kind.PERSON)
       return conversations.appendWork(actor.employeeId(),conversationId,turnId,null,prompt,answer.text(),null,answer.references(),
-          null,TurnIntent.Capability.PERSON.id(),List.of());
-    return conversations.append(actor.employeeId(), conversationId, turnId, null, prompt, answer.text(), null, answer.references(), candidate.draft());
+          null,TurnIntent.Capability.PERSON.id(),List.of(),precedingTurnId);
+    return conversations.appendWork(actor.employeeId(), conversationId, turnId, null, prompt, answer.text(), null, answer.references(), candidate.draft(), null, List.of(), precedingTurnId);
   }
 }

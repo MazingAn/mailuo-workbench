@@ -14,7 +14,17 @@ public final class BusinessCapabilities {
   public enum Status { DONE, NEEDS_INPUT, UNSUPPORTED, DENIED, UNAVAILABLE, AWAITING_CONFIRMATION }
   private static final Pattern ID = Pattern.compile("[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*){1,4}");
   public record Definition(String id, String domain, String description, boolean acceptsSubject, List<String> parameters,
-                           List<String> referenceKinds, Mode mode, List<String> directNames) {
+                           List<String> referenceKinds, Mode mode, List<String> directNames, List<String> targetKinds,
+                           List<String> resultFields) {
+    public Definition(String id,String domain,String description,boolean acceptsSubject,List<String> parameters,
+                      List<String> referenceKinds,Mode mode,List<String> directNames,List<String> targetKinds) {
+      this(id,domain,description,acceptsSubject,parameters,referenceKinds,mode,directNames,targetKinds,List.of());
+    }
+    public boolean takesOneNamedObject() { return mode == Mode.READ && acceptsSubject && targetKinds.size() == 1; }
+    public Definition(String id,String domain,String description,boolean acceptsSubject,List<String> parameters,
+                      List<String> referenceKinds,Mode mode,List<String> directNames) {
+      this(id,domain,description,acceptsSubject,parameters,referenceKinds,mode,directNames,List.of());
+    }
     public Definition(String id,String domain,String description,boolean acceptsSubject,List<String> parameters,
                       List<String> referenceKinds,Mode mode) {
       this(id,domain,description,acceptsSubject,parameters,referenceKinds,mode,List.of());
@@ -23,12 +33,18 @@ public final class BusinessCapabilities {
       if (id == null || id.length() > 80 || !ID.matcher(id).matches() || domain == null || domain.isBlank()
           || description == null || description.isBlank()) throw new IllegalArgumentException("业务能力元数据不完整");
       parameters = List.copyOf(parameters); referenceKinds = List.copyOf(referenceKinds); directNames = List.copyOf(directNames);
+      targetKinds = List.copyOf(targetKinds);
+      resultFields = List.copyOf(resultFields);
+      if (!TurnIntent.Target.KINDS.containsAll(targetKinds)) throw new IllegalArgumentException("上下文对象类型无效");
       Objects.requireNonNull(mode);
       if (!directNames.isEmpty() && (mode != Mode.READ || acceptsSubject || !referenceKinds.isEmpty()
           || directNames.stream().anyMatch(String::isBlank))) throw new IllegalArgumentException("直达名称仅用于无参数的只读菜单");
     }
   }
-  public record Request(Actor actor, String clause, String subject, List<Ref> references, boolean inheritedLiteral) {
+  public record Request(Actor actor, String clause, String subject, List<Ref> references, boolean inheritedLiteral, Ref target) {
+    public Request(Actor actor,String clause,String subject,List<Ref> references,boolean inheritedLiteral) {
+      this(actor,clause,subject,references,inheritedLiteral,null);
+    }
     public Request(Actor actor,String clause,String subject,List<Ref> references) { this(actor,clause,subject,references,false); }
     public Request { Objects.requireNonNull(actor); Objects.requireNonNull(clause); Objects.requireNonNull(subject); references=List.copyOf(references); }
   }
@@ -52,7 +68,8 @@ public final class BusinessCapabilities {
   public record Registration(Definition definition, Handler handler) {
     public Registration { Objects.requireNonNull(definition); Objects.requireNonNull(handler); }
     public Result prepare(Request request) {
-      if (!definition.acceptsSubject() && !request.subject().isEmpty()
+      if (request.target() != null && (!definition.targetKinds().contains(request.target().kind()) || !request.subject().isEmpty())
+          || !definition.acceptsSubject() && !request.subject().isEmpty()
           || request.references().stream().anyMatch(ref -> !definition.referenceKinds().contains(ref.kind())))
         return Result.issue(Status.NEEDS_INPUT,"当前操作无法使用这些输入，请核对对象与引用范围。");
       try {
@@ -144,10 +161,35 @@ public final class BusinessCapabilities {
       case CONTRACT -> List.of("合同名称"); case CUSTOMER -> List.of("客户名称","登记身份","档案字段","资料分析","合同签约方来源");
       default -> List.of();
     };
-    return new Definition(cap.id(),domain,cap.description(),cap.acceptsSubject(),params,refs,mode);
+    var targets = switch (cap) {
+      case PERSON -> List.of("EMPLOYEE");
+      case PROJECT, CONTRACT, CUSTOMER -> refs;
+      default -> List.<String>of();
+    };
+    List<String> resultFields = switch (cap) {
+      case COUNT -> List.of("本公司可见在职员工人数");
+      case ROSTER -> List.of("本公司可见在职员工人数","在职员工姓名");
+      case DEPT_COUNT -> List.of("部门名称","部门在职员工人数");
+      case DEPT_ROSTER -> List.of("部门名称","部门在职员工人数","在职员工姓名");
+      case PERSON -> List.of("员工姓名","员工编号","主归属部门","当前岗位");
+      case MANAGER -> List.of("部门名称","部门负责人姓名");
+      case PROJECT -> List.of("项目名称","阶段状态","阶段计划日期","阶段实际日期");
+      case LATEST_ACTIVITY -> List.of("项目名称","执行阶段名称","阶段状态","最近实绩更新时间");
+      case AMOUNT -> List.of("项目名称","合同编号","合同登记金额","合同币种","合同登记版本");
+      case CONTRACT -> List.of("合同名称");
+      case LATEST_CONTRACT -> List.of("合同名称","合同编号","合同签订日期");
+      case HIGHEST_CONTRACT -> List.of("合同名称","合同编号","合同登记金额","合同币种");
+      case LINKED_PROJECTS -> List.of("项目名称");
+      case CUSTOMER -> List.of("客户标准名称","客户编号","客户类型","客户管理部门");
+      default -> List.of();
+    };
+    return new Definition(cap.id(),domain,cap.description(),cap.acceptsSubject(),params,refs,mode,List.of(),targets,resultFields);
   }
 
   private static final Pattern OPEN = Pattern.compile("^(?:(?:请|帮我|请帮我)?(?:打开|看看|看一下|查看|查一下|进入|显示))");
+  private static final String LIST_QUESTION = "(?:哪些|什么|哪几项|哪几条)";
+  private static final Pattern OWN_LIST = Pattern.compile("(?:请问)?(?:我(?:现在|目前|当前)?(?:都|还)?有" + LIST_QUESTION
+      + "(?<topic>.+?)|(?<name>我的.+?)(?:都|还)?有" + LIST_QUESTION + ")(?:呢|吗)?");
   private static String menuText(String text) {
     return Normalizer.normalize(text,Normalizer.Form.NFKC).strip().replaceFirst("[。.!！?？]+$","").strip();
   }
@@ -155,8 +197,10 @@ public final class BusinessCapabilities {
     if (question == null || question.length() > 120) return Optional.empty();
     String original = menuText(question);
     String name = OPEN.matcher(original).replaceFirst("").strip();
+    var list = OWN_LIST.matcher(name);
+    String listName = list.matches() ? (list.group("name") != null ? list.group("name") : "我的" + list.group("topic")) : "";
     var matches = operations.values().stream().filter(r -> r.definition().directNames().stream()
-        .map(BusinessCapabilities::menuText).anyMatch(alias -> alias.equals(original) || alias.equals(name))).limit(2).toList();
+        .map(BusinessCapabilities::menuText).anyMatch(alias -> alias.equals(original) || alias.equals(name) || alias.equals(listName))).limit(2).toList();
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
   }
 

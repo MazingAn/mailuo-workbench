@@ -32,11 +32,12 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import mailuo.workbench.platform.directory.domain.EmployeeProfile;
 import mailuo.workbench.platform.directory.port.out.DirectoryAdminStore;
+import mailuo.workbench.platform.directory.port.out.PositionWorkbenchStore;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 
 /** 目录持久化。任职和不可覆盖的修订历史保存在同一人员文档，使用版本条件原子更新。 */
-public final class MongoDirectory implements DirectoryAdminStore {
+public final class MongoDirectory implements DirectoryAdminStore, PositionWorkbenchStore {
   private final MongoCollection<Document> people;
   private final MongoCollection<Document> organizations;
   private final MongoCollection<Document> positions;
@@ -57,6 +58,24 @@ public final class MongoDirectory implements DirectoryAdminStore {
     people.createIndex(ascending("profile.homeOrganizationId"));
     people.createIndex(ascending("appointments.organizationId"));
     // 人员及其任职历史按 MongoDB 内建的唯一 _id 索引读取。
+  }
+
+  @Override
+  public Optional<Configuration> workbench(String positionId) {
+    var row = positions.find(eq("_id", required(positionId))).projection(include("workbench")).first();
+    if (row == null) throw new IllegalArgumentException("岗位不存在");
+    return Optional.ofNullable(row.get("workbench", Document.class))
+        .map(d -> new Configuration(d.getString("templateId"), d.getList("componentIds", String.class),
+            d.getLong("version")));
+  }
+
+  @Override
+  public void saveWorkbench(String positionId, long expectedVersion, Configuration replacement) {
+    var previous = expectedVersion == 0 ? eq("workbench", null) : eq("workbench.version", expectedVersion);
+    var row = new Document("templateId", replacement.templateId()).append("componentIds", replacement.componentIds())
+        .append("version", replacement.version());
+    if (positions.updateOne(and(eq("_id", required(positionId)), previous), set("workbench", row)).getMatchedCount() != 1)
+      throw new IllegalStateException("岗位工作台配置已变更，请重新打开后保存");
   }
 
   public java.util.Optional<EmployeeProfile> findEmployeeProfile(String personId) {

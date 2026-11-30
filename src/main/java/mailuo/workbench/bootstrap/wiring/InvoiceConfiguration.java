@@ -4,6 +4,9 @@ import com.mongodb.client.MongoDatabase;
 import java.time.Clock;
 import java.util.*;
 import mailuo.workbench.business.invoices.adapter.out.mongo.MongoInvoices;
+import mailuo.workbench.business.invoices.adapter.out.mongo.MongoFinanceLedger;
+import mailuo.workbench.business.invoices.application.CashReconciliation;
+import mailuo.workbench.business.invoices.application.BankStatementImports;
 import mailuo.workbench.business.invoices.api.InvoiceFile.Source;
 import mailuo.workbench.business.invoices.application.Invoices;
 import mailuo.workbench.business.invoices.port.out.*;
@@ -20,6 +23,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods=false)
 public class InvoiceConfiguration {
+  @Bean BankStatementImports bankStatementImports(StatementStore statements,FinanceStore finance,CashReconciliation cash,Clock clock) {
+    return new BankStatementImports(statements,finance,cash,clock);
+  }
+  @Bean MongoFinanceLedger financeLedger(MongoDatabase database,JsonMapper json){return new MongoFinanceLedger(database,json);}
+  @Bean CashReconciliation cashReconciliation(FinanceStore finance,InvoiceStore invoices,InvoiceSources sources,ResourceAccess access,Clock clock) {
+    return new CashReconciliation(finance,invoices,sources,access,clock.withZone(java.time.ZoneId.of("Asia/Shanghai")));
+  }
   @Bean MongoInvoices invoiceStore(MongoDatabase database,JsonMapper json){return new MongoInvoices(database,json);}
   @Bean InvoiceSources invoiceSources(DirectoryRoster directory,CrmCustomers customers,ContractManagement contracts,Projects projects){return new InvoiceSources(){
     public List<Department> departments(){return directory.allOrganizations().stream().map(org->new Department(org.id(),org.displayName())).toList();}

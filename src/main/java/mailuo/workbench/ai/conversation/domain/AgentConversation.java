@@ -21,10 +21,14 @@ public record AgentConversation(
   public record Turn(
       String id, String sopId, String prompt, String response, String modelId, Instant createdAt,
       List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references, ActionDraft actionDraft,
-      String awaitingCapability, List<Turn> parts) {
+      String awaitingCapability, List<Turn> parts, boolean inputClosed) {
     public Turn {
       references=references==null?List.of():List.copyOf(references);
       parts=parts==null?List.of():List.copyOf(parts);
+    }
+    public Turn(String id,String sopId,String prompt,String response,String modelId,Instant createdAt,
+        List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft actionDraft,String awaitingCapability,List<Turn> parts) {
+      this(id,sopId,prompt,response,modelId,createdAt,references,actionDraft,awaitingCapability,parts,false);
     }
     public Turn(String id,String sopId,String prompt,String response,String modelId,Instant createdAt,
         List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft actionDraft,String awaitingCapability) {
@@ -42,7 +46,8 @@ public record AgentConversation(
           && response.equals(other.response)
           && Objects.equals(modelId, other.modelId) && references.equals(other.references)
           && parts.size() == other.parts.size() && java.util.stream.IntStream.range(0,parts.size()).allMatch(i->parts.get(i).sameContent(other.parts.get(i)) && parts.get(i).id().equals(other.parts.get(i).id()))
-          && Objects.equals(actionDraft, other.actionDraft) && Objects.equals(awaitingCapability, other.awaitingCapability);
+          && Objects.equals(actionDraft, other.actionDraft) && Objects.equals(awaitingCapability, other.awaitingCapability)
+          && inputClosed == other.inputClosed;
     }
   }
 }

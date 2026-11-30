@@ -12,6 +12,7 @@ public interface ProjectStore {
   boolean replace(Project project, long expectedVersion);
   List<Project> page(String organizationId, int offset, int limit);
   List<Project> namedAfter(List<String> names, String after, int limit);
+  List<Project> ownedAfter(String ownerId, String after, int limit);
   List<Project> related(String customerId, String contractId, int offset, int limit);
   List<Project> potentialForContract(String customerId, String contractId, String afterId, int limit);
 

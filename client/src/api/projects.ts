@@ -44,7 +44,7 @@ export interface StageGuide { goal: string; actions: string[]; contact: string; 
 export interface ExecutionView { plan: { projectId: string; version: number; historical: boolean; steps: ExecutionStep[] }; state: string; progress: number; nextStepId: string | null; canManage: boolean; phaseGuides: Record<string, StageGuide> }
 export interface StageNoteInput { requestId: string; version: number; note: string }
 export interface StageNoteReceipt { requestId: string; projectId: string; stepId: string; stageTitle: string; version: number }
-export interface StageCoachHistory { question: string; nextQuestion: string; contextKey: string }
+export interface StageCoachHistory { question: string; nextQuestion: string; contextKey: string; historyId?: string; answer?: string }
 export interface StageCoachInput {
   question: string
   intent?: 'start' | 'record' | 'recordHistory'
@@ -53,7 +53,7 @@ export interface StageCoachInput {
 }
 export interface StageCoachReply {
   answer: string; nextQuestion: string; evidenceDraft: string | null; noteDraft: string | null
-  contextKey: string; sources: {id: string; title: string; quote?: string}[]
+  contextKey: string; historyId?: string; sources: {id: string; title: string; quote?: string}[]
 }
 export interface ProjectMaterial { id:string;projectId:string;version:number;filename:string;title:string;section:string;summary:string|null;excerpt:string;tags:string[];extractionNote:string|null;uploadedBy:string;uploadedAt:string }
 export interface ProjectMaterialDetail extends ProjectMaterial { sourceContract?: NonNullable<KnowledgeSpace['sourceContract']> }

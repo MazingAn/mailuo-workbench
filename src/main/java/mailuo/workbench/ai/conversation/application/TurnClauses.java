@@ -53,6 +53,13 @@ final class TurnClauses {
     return CONNECTOR.matcher(original.substring(pos)).matches();
   }
 
+  static boolean covers(String original, String clause) {
+    if (clause.isBlank()) return false;
+    int start=original.indexOf(clause);
+    return start>=0 && CONNECTOR.matcher(original.substring(0,start)).matches()
+        && CONNECTOR.matcher(original.substring(start+clause.length())).matches();
+  }
+
   static List<String> independent(String original) {
     if (original.length() > 1200 || original.matches("(?s).*[《「“\\\"].*") || DEPENDENT.matcher(original).find()) return List.of();
     var pieces = new ArrayList<String>();

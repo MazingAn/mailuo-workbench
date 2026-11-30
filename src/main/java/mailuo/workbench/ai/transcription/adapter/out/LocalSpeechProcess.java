@@ -93,6 +93,13 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
     return execute(request, frames);
   }
   private Map<String,Object> execute(Request request, java.util.function.Consumer<Map<String,Object>> frames) {
+    return execute(request, frames, null, null);
+  }
+  @Override public Map<String,Object> transcribeMeeting(Request recording, UUID scope, UUID chunkId) {
+    if (!"recognize".equals(recording.operation())) throw new IllegalArgumentException("会议录音操作无效");
+    return execute(recording, null, Objects.requireNonNull(scope), Objects.requireNonNull(chunkId));
+  }
+  private Map<String,Object> execute(Request request, Consumer<Map<String,Object>> frames, UUID scope, UUID chunkId) {
     if (request.operation().equals("status")) return status();
     if (request.operation().equals("cancel")) return Map.of("cancelled",cancel(request.text()));
     if (closed || command.isEmpty()) throw new SpeechProcessing.Unavailable("服务器尚未配置可用的离线语音引擎");
@@ -128,7 +135,12 @@ public final class LocalSpeechProcess implements SpeechProcessing, AutoCloseable
           });
         }
         state=request.operation().startsWith("warmup")?"warming":"busy"; active=job;
-        write(new Request(request.operation(),request.audio(),request.text(),job.id,request.context(),request.voice()));
+        if (scope == null) {
+          write(new Request(request.operation(),request.audio(),request.text(),job.id,request.context(),request.voice()));
+        } else {
+          write(Map.of("operation","recognize-meeting","audio",request.audio(),"requestId",job.id,
+              "context",Objects.requireNonNullElse(request.context(),""),"scope",scope,"chunkId",chunkId));
+        }
         var reader=input;
         job.response=reads.submit(()->readResponse(job,reader,frames));
         job.started=true;

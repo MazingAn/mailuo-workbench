@@ -1,4 +1,4 @@
-import type { AccessRole, ContractCheck, GrantScope, Viewer } from '../api/contracts'
+import type { AccessRole, ContractCheck, GrantInput, GrantScope, Viewer } from '../api/contracts'
 import { workstation } from '../api/workstation'
 import { dateTimeInstant } from './appointment-time'
 import { withSession } from './session'
@@ -32,12 +32,15 @@ export async function saveRole(role: AccessRole) {
 export const listGrants = (personId: string) => withSession(() => workstation.accessGrants(personId))
 export const revokeGrant = (id: string) => withSession(() => workstation.revokeAccessGrant(id))
 
-export async function grantRole(draft: { personId: string; roleId: string; scope: GrantScope; organizationIds: string[]; expiry: string }) {
+export function grantInput(draft: { personId: string; roleId: string; scope: GrantScope; organizationIds: string[]; expiry: string }): GrantInput {
   const personId = draft.personId.trim()
   if (!personId) throw new Error('请选择员工或输入员工编号')
   if (!draft.roleId) throw new Error('请选择角色')
-  const organizationIds = isDepartmentScope(draft.scope) ? [...new Set(draft.organizationIds.map(id => id.trim()).filter(Boolean))] : []
+  const organizationIds = isDepartmentScope(draft.scope) ? [...new Set(draft.organizationIds.map(id => id.trim()).filter(Boolean))].sort() : []
   if (isDepartmentScope(draft.scope) && !organizationIds.length) throw new Error('请选择至少一个授权部门')
   const effectiveUntil = draft.expiry.trim() ? dateTimeInstant(draft.expiry, '授权到期时间') : null
-  await withSession(() => workstation.createAccessGrant({ personId, roleId: draft.roleId, scope: draft.scope, organizationIds, effectiveUntil }))
+  return { personId, roleId: draft.roleId, scope: draft.scope, organizationIds, effectiveUntil }
 }
+
+export const grantRole = (input: GrantInput, requestId: string) =>
+  withSession(() => workstation.createAccessGrant({ ...input, requestId }))

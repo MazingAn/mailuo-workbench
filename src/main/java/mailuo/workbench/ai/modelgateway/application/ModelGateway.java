@@ -4,6 +4,9 @@ import java.net.URI;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import mailuo.workbench.ai.modelgateway.api.MeetingInference;
+import mailuo.workbench.ai.modelgateway.api.ModelAccounting;
+import mailuo.workbench.ai.modelgateway.api.ModelAccounting.*;
 import mailuo.workbench.ai.modelgateway.port.out.ModelProvider;
 import mailuo.workbench.ai.modelgateway.domain.ModelCatalog;
 import mailuo.workbench.ai.modelgateway.domain.ModelRoute;
@@ -15,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 企业统一转发入口，管理供应商配置、授权、额度及调用记录；受控客户端按授权领取模型连接。 */
-public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.ModelExecution {
+public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.ModelExecution, MeetingInference {
   private final ModelStore store;
   private final DirectoryQuery directory;
   private final ResourceAccess access;
@@ -178,6 +181,29 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
     return store.usage(person, days);
   }
 
+  public Report companyUsage(Actor actor, java.time.LocalDate from, java.time.LocalDate to) {
+    access.require(actor,"models.manage",null,null);
+    var range = new Range(from,to);
+    var rows = store.companyUsage(range);
+    var names = directory.personNames(rows.stream().map(Row::personId).distinct().toList());
+    return new Report(range.from(),range.to(),ModelAccounting.ZONE.getId(),
+        rows.stream().map(row -> row.named(names.getOrDefault(row.personId(),row.personId()))).toList());
+  }
+
+  public Reservation reserveDesktopContract(Actor actor,String scope,boolean extraction,DirectRequest request) {
+    var previous = store.priorDirect(actor.employeeId(),scope,request);
+    if (previous.isPresent()) return previous.get();
+    var route = authorizedDefault(actor);
+    if (!route.id().equals(request.routeId()) || request.routeVersion() != route.version())
+      throw new IllegalStateException("模型路由已变化，请重新领取连接");
+    int output = outputLimit(route,catalog.thinking(route),extraction);
+    return store.reserveDirect(actor.employeeId(),scope,request,route,
+        request.inputBytes() + request.messageCount() * 16L + output,actor.superAdmin(),catalog.hasConfiguredPrice(route));
+  }
+  public void acceptDesktopReceipt(Actor actor,String scope,UUID call,Receipt receipt) {
+    store.receipt(actor.employeeId(),scope,call,receipt);
+  }
+
   public String selectedDefault(Actor actor) {
     access.require(actor, "models.manage", null, null);
     return store.defaultRoute().orElse(null);
@@ -195,9 +221,13 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
     return new DefaultModel(route.id(), route.name());
   }
 
-  private ModelRoute authorizedDefault(Actor actor) {
-    var route = findDefault(availableRoutes().filter(ModelRoute::enabled).toList())
+  private ModelRoute companyDefault() {
+    return findDefault(availableRoutes().filter(ModelRoute::enabled).toList())
         .orElseThrow(() -> new Blocked(Block.NO_DEFAULT,"请在公司工作站启用全局模型，并在有多个模型时指定默认路由"));
+  }
+
+  private ModelRoute authorizedDefault(Actor actor) {
+    var route = companyDefault();
     if (!actor.superAdmin() && store.allowances(actor.employeeId()).stream()
         .noneMatch(allowance -> allowance.enabled() && allowance.routeId().equals(route.id())))
       throw new Blocked(Block.NOT_AUTHORIZED,"当前员工未获授权使用公司的默认模型");
@@ -211,10 +241,14 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
       throw new IllegalStateException("客户端直连的模型地址需要使用 HTTPS");
     var options = json.createObjectNode();
     var thinking = catalog.thinking(route);
-    int output = extraction && thinking != ModelCatalog.Thinking.LOW && thinking != ModelCatalog.Thinking.LOW_EFFORT_ONLY
-        ? Math.min(5000, route.maxOutput()) : route.maxOutput();
+    int output = outputLimit(route,thinking,extraction);
     responseOptions(options, route, thinking, output);
     return new DesktopModel(route.id(), route.version(), route.model(), endpoint.toString(), route.apiKey(), options);
+  }
+
+  private static int outputLimit(ModelRoute route,ModelCatalog.Thinking thinking,boolean extraction) {
+    return extraction && thinking != ModelCatalog.Thinking.LOW && thinking != ModelCatalog.Thinking.LOW_EFFORT_ONLY
+        ? Math.min(5000,route.maxOutput()) : route.maxOutput();
   }
 
   private void responseOptions(tools.jackson.databind.node.ObjectNode payload, ModelRoute route,
@@ -249,22 +283,29 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
   }
 
   public String extract(Actor actor, DefaultModel model, String system, String input) {
-    return extract(actor, model, system, input, null);
+    return extract(actor,model,system,input,PersonalWork.GENERAL_CHAT);
+  }
+  @Override public String extract(Actor actor, DefaultModel model, String system, String input, PersonalWork work) {
+    return extract(actor, model.id(), system, input, null, null, Objects.requireNonNull(work));
+  }
+
+  @Override public String extractMeeting(Actor actor, Operation operation, String system, String input) {
+    return extract(actor, companyDefault().id(), system, input, null, Objects.requireNonNull(operation), null);
   }
 
   public String transcribeDocumentPage(Actor actor, DefaultModel model, String system, String input, byte[] jpeg) {
     if (jpeg == null || jpeg.length == 0 || jpeg.length > 4_000_000)
       throw new IllegalArgumentException("合同单页图像无法用于视觉复核");
-    return extract(actor, model, system, input, jpeg);
+    return extract(actor, model.id(), system, input, jpeg, null, PersonalWork.CONTRACT);
   }
 
-  private String extract(Actor actor, DefaultModel model, String system, String input, byte[] jpeg) {
+  private String extract(Actor actor, String routeId, String system, String input, byte[] jpeg, Operation operation, PersonalWork work) {
     var request = json.createObjectNode();
-    request.put("model", model.id());
+    request.put("model", routeId);
     var messages = request.putArray("messages");
     messages.addObject().put("role", "system").put("content", system);
     messages.addObject().put("role", "user").put("content", input);
-    var choice = complete(actor, request, true, jpeg).path("choices").path(0);
+    var choice = complete(actor, request, true, jpeg, null, false, operation,work).path("choices").path(0);
     var text = choice.path("message").path("content").asText("");
     if (text.isBlank() || "length".equals(choice.path("finish_reason").asText()))
       throw new IllegalStateException("全局模型未返回完整的提取结果");
@@ -272,20 +313,29 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
   }
 
   public JsonNode complete(Actor actor, JsonNode request) {
-    return complete(actor, request, false, null);
+    return complete(actor,request,PersonalWork.GENERAL_CHAT);
+  }
+  public JsonNode complete(Actor actor, JsonNode request, PersonalWork work) {
+    return complete(actor,request,false,null,null,false,null,Objects.requireNonNull(work));
   }
 
   public JsonNode completeIntent(Actor actor, JsonNode request) {
-    return complete(actor,request,false,null,null,true);
+    return completeIntent(actor,request,PersonalWork.GENERAL_INTENT);
+  }
+  public JsonNode completeIntent(Actor actor, JsonNode request, PersonalWork work) {
+    try {
+      return complete(actor,request,false,null,null,true,null,Objects.requireNonNull(work));
+    } catch (mailuo.workbench.platform.identity.api.AccessDenied revoked) {
+      // The allowance can be revoked between default-model selection and reservation.
+      throw new Blocked(Block.NOT_AUTHORIZED, "当前员工未获授权使用公司的默认模型");
+    }
   }
 
-  private JsonNode complete(Actor actor, JsonNode request, boolean extracting, byte[] pageImage) {
-    return complete(actor,request,extracting,pageImage,null,false);
-  }
   public JsonNode stream(Actor actor,JsonNode request,java.util.function.Consumer<JsonNode> frames){
-    return complete(actor,request,false,null,java.util.Objects.requireNonNull(frames),false);
+    return complete(actor,request,false,null,java.util.Objects.requireNonNull(frames),false,null,PersonalWork.GENERAL_CHAT);
   }
-  private JsonNode complete(Actor actor,JsonNode request,boolean extracting,byte[] pageImage,java.util.function.Consumer<JsonNode> frames,boolean intent){
+  private JsonNode complete(Actor actor,JsonNode request,boolean extracting,byte[] pageImage,
+      java.util.function.Consumer<JsonNode> frames,boolean intent,Operation operation,PersonalWork work){
     if ((request.hasNonNull("tools") && !request.path("tools").isEmpty())
         || (request.hasNonNull("functions") && !request.path("functions").isEmpty()))
       throw new IllegalArgumentException("基础模型入口仅接收文字，不开放工具调用");
@@ -334,15 +384,13 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
       messages.add(message);
     }
     if (bytes > 131072) throw new IllegalArgumentException("本次文字超过 128KB，请分段处理");
-    int defaultOutput = extracting && thinking != ModelCatalog.Thinking.LOW && !lowEffortOnly ? 5000 : route.maxOutput();
+    int defaultOutput = outputLimit(route,thinking,extracting);
     int output = Math.min(request.path("max_tokens").asInt(defaultOutput), route.maxOutput());
     if (output < 1) throw new IllegalArgumentException("输出上限无效");
-    var call =
-        store.reserve(
-            actor.employeeId(),
-            route,
-            (long) bytes + messages.size() * 16L + output + (pageImage == null ? 0 : 8192),
-            actor.superAdmin());
+    long reserveTokens = (long) bytes + messages.size() * 16L + output + (pageImage == null ? 0 : 8192);
+    var call = operation == null
+        ? store.reserve(actor.employeeId(), route, reserveTokens, actor.superAdmin(),work)
+        : store.reserveMeeting(actor.employeeId(), route, reserveTokens, operation);
     try {
       var payload = json.createObjectNode().put("model", route.model()).put("stream", frames!=null);
       payload.set("messages", json.valueToTree(messages));

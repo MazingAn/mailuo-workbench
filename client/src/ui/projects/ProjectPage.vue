@@ -13,6 +13,7 @@ import ProjectEditor from './ProjectEditor.vue'
 import ProjectContracts from './ProjectContracts.vue'
 import ProjectContractSummary from './ProjectContractSummary.vue'
 import ProjectExecution from './ProjectExecution.vue'
+import ProjectDesignWork from './ProjectDesignWork.vue'
 import ProjectMaterials from './ProjectMaterials.vue'
 import ProjectRetrospective from './ProjectRetrospective.vue'
 import ProjectDiscussion from './ProjectDiscussion.vue'
@@ -27,11 +28,18 @@ const query = ref(''), status = ref(''), knowledge = shallowRef<KnowledgeSpace>(
 const showUnfilled = ref(false)
 const editor = ref<InstanceType<typeof ProjectEditor>>()
 const executionPanel = ref<InstanceType<typeof ProjectExecution>>()
+const designPanel = ref<InstanceType<typeof ProjectDesignWork>>()
+const designMode = computed(() => route.query.rdRole === 'developer' ? 'developer' : 'architect')
+const targetTask = computed(() => typeof route.query.task === 'string' ? route.query.task : undefined)
+function projectQuery() {
+  const { rdRole, designTool } = route.query
+  return rdRole === 'architect' || rdRole === 'developer' ? { rdRole, designTool, step:'design' } : {}
+}
 const id = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const archiveContract = computed(() => typeof route.query.archiveContract === 'string' ? route.query.archiveContract : undefined)
 const initialSection = computed(() => typeof route.query.section === 'string' ? route.query.section : undefined)
 const initialStage = computed(() => typeof route.query.stage === 'string' ? route.query.stage : undefined)
-const sections = ['execution', 'information', 'contracts', 'invoices', 'knowledge', 'retrospective', 'discussion']
+const sections = ['execution', 'design', 'information', 'contracts', 'invoices', 'knowledge', 'retrospective', 'discussion']
 const tab = computed({
   get() {
     const step = route.query.step
@@ -98,10 +106,11 @@ async function load() {
 }
 async function saved(result: ProjectView) {
   view.value = result; editing.value = false
-  if (isNew.value) await router.replace({ name: 'project-detail', params: { id: result.project.id }, query: {step:'execution'} })
+  if (isNew.value) await router.replace({ name: 'project-detail', params: { id: result.project.id }, query: {step:'execution',...projectQuery()} })
 }
 async function mayLeave() {
   if (!viewer.value) return true
+  if (tab.value === 'design' && designPanel.value && !await designPanel.value.leave()) return false
   if (editor.value?.busy) return false
   if (!editor.value?.hasChanges) return true
   try { await confirmAction('离开后，本次未保存的项目修改将丢失。', '放弃项目修改', { type: 'warning' }); return true } catch { return false }
@@ -112,10 +121,12 @@ async function cancel() {
   editing.value = false
 }
 async function editProject() {
+  if (designPanel.value && !await designPanel.value.leave()) return
   if (executionPanel.value && !await executionPanel.value.leave()) return
   editing.value = true
 }
 async function refreshPage() {
+  if (designPanel.value && !await designPanel.value.leave()) return
   if (executionPanel.value && !await executionPanel.value.leave()) return
   await load()
 }
@@ -147,9 +158,9 @@ onBeforeRouteUpdate(mayLeave)
   <section class="project-page admin-theme" aria-label="项目管理">
     <AdminPageToolbar :title="title" title-id="project-title" :icon="FolderKanban" :count="context && !loading && !id && !isNew ? projects.length : undefined">
       <template #actions>
-        <ElButton v-if="id || isNew" @click="router.push({ name: 'projects' })">返回项目列表</ElButton>
+        <ElButton v-if="id || isNew" @click="router.push({ name: 'projects', query:projectQuery() })">返回项目列表</ElButton>
         <ElButton v-if="id && view && !editing" title="进入项目对话" @click="router.push({name:'general-chat',query:{project:id,fromTab:tab,fromStage:initialStage}})">讨论项目</ElButton>
-        <ElButton v-if="!id && !isNew && context?.organizations.some(o => o.canManage)" type="primary" @click="router.push({ name: 'project-new' })">新建项目</ElButton>
+        <ElButton v-if="!id && !isNew && context?.organizations.some(o => o.canManage)" type="primary" @click="router.push({ name: 'project-new', query:projectQuery() })">新建项目</ElButton>
         <ElButton v-if="id && manageable && !editing" type="primary" @click="editProject">编辑项目</ElButton>
         <ElButton v-if="!isNew && !editing" :loading="loading" @click="refreshPage">刷新</ElButton>
       </template>
@@ -167,8 +178,16 @@ onBeforeRouteUpdate(mayLeave)
         </dl>
         <ElTabs v-model="tab" aria-label="项目栏目">
           <ElTabPane label="执行引导" name="execution" lazy>
-            <ProjectContractSummary v-if="view.contractSummaries?.length" class="project-execution-contract" compact :view="view" :active="tab === 'execution'" @updated="view = $event" />
-            <ProjectExecution ref="executionPanel" :key="view.project.id" :project-id="view.project.id" :organization-id="view.project.information.organizationId" :active="tab === 'execution'" :initial-stage="initialStage" />
+            <ProjectExecution ref="executionPanel" :key="view.project.id" :project-id="view.project.id" :organization-id="view.project.information.organizationId" :active="tab === 'execution'" :initial-stage="initialStage">
+              <template v-if="view.contractSummaries?.length" #contracts>
+                <ProjectContractSummary class="project-execution-contract" compact :view="view" :active="tab === 'execution'" @updated="view = $event">
+                  <template #heading-actions><ElButton link type="primary" aria-label="查看全部关联合同" @click="tab = 'contracts'">查看全部</ElButton></template>
+                </ProjectContractSummary>
+              </template>
+            </ProjectExecution>
+          </ElTabPane>
+          <ElTabPane label="设计与任务" name="design" lazy>
+            <ProjectDesignWork ref="designPanel" :key="view.project.id" :project-id="view.project.id" :active="tab === 'design'" :initial-mode="designMode" :initial-task="targetTask" />
           </ElTabPane>
           <ElTabPane label="项目信息" name="information">
             <ElAlert v-if="view.missingRequired.length" type="info" :closable="false" :title="'尚待补充 ' + view.missingRequired.length + ' 个必填项，可继续编辑草稿'" />
@@ -191,6 +210,7 @@ onBeforeRouteUpdate(mayLeave)
           <ElTabPane label="关联合同" name="contracts" lazy><ProjectContracts :view="view" :active="tab === 'contracts'" :can-manage="manageable" @updated="view = $event" /></ElTabPane>
           <ElTabPane v-if="viewer?.permissions.includes('invoices.read')" label="发票与财务" name="invoices" lazy><InvoiceLinksPanel :project-id="view.project.id" /></ElTabPane>
           <ElTabPane label="项目知识库" name="knowledge">
+            <ElButton link type="primary" @click="tab='design'">查看项目技术文档</ElButton>
             <ElAlert v-if="knowledgeError" :title="knowledgeError" type="error" :closable="false" />
             <ProjectMaterials v-if="knowledge" :key="view.project.id" :project-id="view.project.id" :space="knowledge" :can-manage="knowledge.canUpload"
               :initial-section="initialSection" :project-name="view.project.information.name" @archive-ended="finishArchive" />
@@ -207,7 +227,7 @@ onBeforeRouteUpdate(mayLeave)
         <ElTable class="admin-table business-record-table" :data="filtered" row-key="id" :empty-text="query || status ? '没有符合筛选条件的项目' : '暂无可访问的项目'">
           <ElTableColumn label="项目名称" class-name="record-title" min-width="200"><template #default="{ row }"><div class="project-list-name">
             <span class="project-list-icon"><FolderKanban :size="18" aria-hidden="true" /></span><div>
-              <ElButton link type="primary" @click="router.push({ name: 'project-detail', params: { id: row.id } })">{{ row.name }}</ElButton>
+              <ElButton link type="primary" @click="router.push({ name: 'project-detail', params: { id: row.id }, query:projectQuery() })">{{ row.name }}</ElButton>
               <small v-if="updatedOn(row.updatedAt)">更新于 {{ updatedOn(row.updatedAt) }}</small>
             </div></div></template></ElTableColumn>
           <ElTableColumn label="模板" class-name="record-field project-template-cell" min-width="160"><template #default="{ row }">{{ templates.find(t => t.id === row.templateId)?.name || row.templateId }}</template></ElTableColumn>

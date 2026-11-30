@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { BookOpen, Download, FileText, FileUp, Folder, FolderOpen, LibraryBig, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { ElAlert, ElButton, ElInput, ElMessage, ElOption, ElSelect } from 'element-plus'
 import type { KnowledgeSpace, ProjectMaterial, ProjectMaterialDetail } from '../../api/projects'
-import { projectActions } from '../../application/projects'
+import { projectActions, projectFileIssue } from '../../application/projects'
 import { errorMessage } from '../../api/workstation'
 import AdminDrawer from '../primitives/AdminDrawer.vue'
 
@@ -13,6 +13,9 @@ const archiveSource = shallowRef(props.space.sourceContract)
 const initialSection = props.space.sections.find(s => s.code === (archiveSource.value ? 'closure' : props.initialSection))?.code || ''
 const rows = shallowRef<ProjectMaterial[]>([])
 const chosen = shallowRef<File>()
+const receipt = shallowRef<ProjectMaterial>()
+const fileIssue = computed(() => chosen.value ? projectFileIssue(chosen.value) : '')
+const missing = computed(() => !chosen.value ? '请选择要归档的原件' : !title.value.trim() ? '请填写资料标题' : !section.value ? '请选择知识分区' : '')
 const selected = shallowRef<ProjectMaterialDetail>(), detailError = ref('')
 const open = ref(false), composing = ref(!!archiveSource.value && props.canManage), busy = ref(false), loading = ref(false)
 const loadError = ref(''), actionError = ref('')
@@ -44,6 +47,7 @@ onMounted(load)
 
 async function toggleComposer() {
   composing.value = !composing.value
+  receipt.value = undefined
   actionError.value = ''
   if (composing.value && !chosen.value && !title.value && !summary.value && !tags.value && !sectionEdited.value) {
     section.value = archiveSource.value ? initialSection : active.value || props.space.sections[0]?.code || ''
@@ -53,6 +57,7 @@ async function toggleComposer() {
   else composerToggle.value?.focus()
 }
 function selectFile(event: Event) {
+  actionError.value = ''
   const previous = chosen.value?.name.replace(/\.[^.]+$/, '')
   chosen.value = (event.target as HTMLInputElement).files?.[0]
   if (chosen.value && (!title.value || title.value === previous)) title.value = chosen.value.name.replace(/\.[^.]+$/, '')
@@ -74,7 +79,7 @@ async function cancelUpload() {
   await toggleComposer()
 }
 async function upload() {
-  if (!chosen.value || busy.value || !title.value.trim() || !section.value) return
+  if (!chosen.value || busy.value || fileIssue.value || missing.value) return
   busy.value = true
   actionError.value = ''
   try {
@@ -96,7 +101,7 @@ async function upload() {
     await load()
     await nextTick()
     composerToggle.value?.focus()
-    ElMessage.success('项目资料已保存，原件完整保留')
+    receipt.value = saved
   } catch (failure) { actionError.value = errorMessage(failure) }
   finally { busy.value = false }
 }
@@ -153,25 +158,30 @@ async function download(row: ProjectMaterial) {
           </button>
         </div>
       </header>
+      <div v-if="receipt && (!active || active === receipt.section)" class="material-receipt">
+        <span role="status">已保存到{{ sectionName(receipt.section) }} · <strong>{{ receipt.title }}</strong></span>
+        <ElButton link type="primary" @click="showDetail(receipt)">查看已存资料</ElButton>
+      </div>
       <ElAlert v-if="loadError || (!composing && actionError)" :title="loadError || actionError" type="error" :closable="false" show-icon />
       <form v-if="canManage" v-show="composing" id="project-material-composer" class="material-upload" aria-label="补充项目资料" @submit.prevent="upload">
         <p v-if="archiveSource" class="archive-origin">归档项目 · {{ projectName }}<br />来源合同 · {{ archiveSource.number }} {{ archiveSource.title }}</p>
-        <label class="file-choice">
+        <label class="file-choice" :class="{'is-invalid':fileIssue}">
           <FileUp aria-hidden="true" />
           <span><strong>{{ chosen?.name || '选择项目资料文件' }}</strong><small>{{ chosen ? '点击可更换文件' : '支持文档、表格、图片或日志，单份最多 20 MB' }}</small></span>
-          <input ref="picker" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.xlsx,.png,.jpg,.jpeg" aria-label="选择项目资料文件" :disabled="busy" @change="selectFile" />
+          <input ref="picker" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.xlsx,.png,.jpg,.jpeg" aria-label="选择项目资料文件" :aria-invalid="!!fileIssue" :aria-describedby="fileIssue?'material-file-error':undefined" :disabled="busy" @change="selectFile" />
         </label>
+        <p v-if="fileIssue" id="material-file-error" role="alert">{{ fileIssue }}</p>
         <div class="material-fields">
-          <label>资料标题<ElInput v-model="title" aria-label="项目资料标题" :disabled="busy" /></label>
-          <label>知识分区<ElSelect v-model="section" aria-label="资料知识分区" :disabled="busy" placeholder="请选择本项目的验收归档分区" @change="sectionEdited = true">
+          <label>资料标题 · 必填<ElInput v-model="title" aria-label="项目资料标题" :disabled="busy" /></label>
+          <label>知识分区 · 必填<ElSelect v-model="section" aria-label="资料知识分区" :disabled="busy" placeholder="请选择本项目的验收归档分区" @change="sectionEdited = true">
             <ElOption v-for="part in space.sections" :key="part.code" :value="part.code" :label="part.name" /></ElSelect></label>
           <label class="material-wide">人工摘要<ElInput v-model="summary" type="textarea" :rows="2" aria-label="项目资料摘要" :disabled="busy" placeholder="扫描件、图片和表格请补充摘要，说明需要核对的内容" /></label>
-          <label class="material-wide">标签<ElInput v-model="tags" aria-label="项目资料标签" :disabled="busy" placeholder="多个标签用逗号分隔" /></label>
+          <label class="material-wide">标签 · 选填<ElInput v-model="tags" aria-label="项目资料标签" :disabled="busy" placeholder="多个标签用逗号分隔" /></label>
         </div>
         <ElAlert v-if="actionError" :title="actionError" type="error" :closable="false" show-icon />
-        <footer><small>每次上传独立保存原件。</small><div class="material-submit-actions">
+        <footer><small role="status">{{ fileIssue ? '' : missing || ('归档至 ' + sectionName(section)) }}</small><div class="material-submit-actions">
           <ElButton :disabled="busy" @click="cancelUpload">取消</ElButton>
-          <ElButton type="primary" native-type="submit" :disabled="!chosen || !title.trim() || !section" :loading="busy">上传到项目</ElButton>
+          <ElButton type="primary" native-type="submit" :disabled="!!fileIssue || !!missing" :loading="busy">上传到项目</ElButton>
         </div></footer>
       </form>
       <p v-if="loading && !rows.length" class="material-empty" role="status">正在读取项目资料…</p>
@@ -208,6 +218,9 @@ async function download(row: ProjectMaterial) {
   </section>
 </template>
 <style scoped>
+.material-receipt {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px;margin:0 16px 12px;padding:8px 12px;border-inline-start:3px solid var(--el-color-success);background:var(--el-color-success-light-9);font-size:13px;overflow-wrap:anywhere}
+.file-choice.is-invalid {border-color:var(--el-color-danger)}
+#material-file-error {margin:5px 0;color:var(--el-color-danger);font-size:13px}
 .project-materials { display: grid; grid-template-columns: clamp(150px,18%,190px) minmax(0,1fr); gap: 14px; align-items: start; margin: 2px 0 16px; }
 .knowledge-nav { min-width: 0; padding: 12px 7px 8px; background: var(--surface-canvas); border: 1px solid var(--line); border-radius: 8px; }
 .knowledge-nav h2 { display: flex; align-items: center; gap: 7px; margin: 0 8px 14px; font-size: 13px; color: var(--muted); }
@@ -215,7 +228,7 @@ async function download(row: ProjectMaterial) {
 .knowledge-nav-items { display: grid; gap: 3px; }
 .knowledge-nav-items button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 37px; padding: 8px 10px; text-align: start; color: var(--text); background: transparent; border: 0; border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px; }
 .knowledge-nav-items button:hover { background: var(--surface-hover); }
-.knowledge-nav-items button[aria-current] { color: var(--brand); background: var(--brand-soft); font-weight: 650; box-shadow: inset 3px 0 var(--success); }
+.knowledge-nav-items button[aria-current] { color: var(--brand); background: var(--brand-soft); font-weight: 650; box-shadow: inset 3px 0 var(--brand); }
 .knowledge-nav-items button span { overflow-wrap: anywhere; }
 .knowledge-nav-items button small { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .material-shelf { min-width: 0; border: 1px solid var(--line); border-radius: 12px; }
@@ -230,7 +243,7 @@ async function download(row: ProjectMaterial) {
 .shelf-actions .shelf-add { padding: 5px 12px; border: 1px solid var(--brand); color: var(--surface); background: var(--brand); }
 .shelf-actions .shelf-add:hover:not(:disabled) { background: var(--el-color-primary-dark-2); }
 .shelf-actions button:disabled { cursor: default; opacity: .6; }
-.knowledge-nav-items button:focus-visible, .shelf-actions button:focus-visible, .file-choice:focus-within { outline: 2px solid var(--success); outline-offset: 2px; }
+.knowledge-nav-items button:focus-visible, .shelf-actions button:focus-visible, .file-choice:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .material-shelf > .el-alert { width: auto; margin: 0 16px 12px; }
 .material-upload { margin: 0 16px 16px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-canvas); }
 .archive-origin { margin: 0 0 12px; color: var(--text); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
@@ -258,14 +271,14 @@ async function download(row: ProjectMaterial) {
 .material-name > div { min-width: 0; overflow-wrap: anywhere; }
 .material-name strong { font-weight: 600; }
 .material-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: var(--text); }
-.material-file-icon { display: grid; place-items: center; width: 33px; height: 38px; flex: none; border-radius: 6px; background: var(--brand-soft); color: var(--success); }
+.material-file-icon { display: grid; place-items: center; width: 33px; height: 38px; flex: none; border-radius: 6px; background: var(--brand-soft); color: var(--brand); }
 .material-file-icon svg { width: 18px; }
 .material-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .material-tags > span { color: var(--muted); background: var(--surface-quiet); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
 .material-row-actions { gap: 4px 8px; }
 .material-row-actions :deep(.el-button) { margin: 0; font-size: 12px; }
 .material-empty { display: grid; place-content: center; justify-items: center; gap: 6px; min-height: 108px; border-top: 1px solid var(--line); color: var(--muted); margin: 0; font-size: 13px; }
-.material-empty > svg { width: 32px; height: 32px; color: var(--success); stroke-width: 1.4; }
+.material-empty > svg { width: 32px; height: 32px; color: var(--brand); stroke-width: 1.4; }
 .material-empty strong { font-weight: 500; }
 .material-preview h3 { margin: 22px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
 .material-preview p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }

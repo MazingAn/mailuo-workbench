@@ -4,13 +4,14 @@ import { ElAlert, ElOption, ElSelect } from 'element-plus'
 import AdminDialog from '../primitives/AdminDialog.vue'
 import ContractActualEditor from './ContractActualEditor.vue'
 import type { FollowUpActualAction, FollowUpPlan } from '../../api/contract-follow-up'
-import { loadFollowUp, updateFollowUpDate } from '../../application/contract-follow-up'
+import { createFollowUpDateSubmission, loadFollowUp } from '../../application/contract-follow-up'
 import { manualActualEvidencePrefix } from '../../application/contract-intake'
 import { errorMessage } from '../../api/workstation'
 
 const props = defineProps<{ contractId: string; nodeId?: string; proposal?: FollowUpActualAction }>()
 const emit = defineEmits<{ close: []; changed: [plan: FollowUpPlan, nodeId: string]; busy: [value: boolean] }>()
 const plan = ref<FollowUpPlan>(), selected = ref(''), loading = ref(true), saving = ref(false), error = ref('')
+const submitDate = createFollowUpDateSubmission()
 const eligible = computed(() => (plan.value?.nodes ?? []).filter(node => node.canEditActual
   && node.state !== 'STOPPED' && ['PAYMENT', 'DELIVERY'].includes(node.kind)))
 const node = computed(() => eligible.value.find(node => node.id === selected.value))
@@ -39,7 +40,7 @@ async function save(date: string, evidence: string) {
   saving.value = true; error.value = ''; emit('busy', true)
   try {
     const nodeId = node.value.id
-    const updated = await updateFollowUpDate(props.contractId, nodeId, false, date, evidence)
+    const updated = await submitDate(props.contractId, node.value, false, date, evidence)
     emit('changed', updated, nodeId); emit('close')
   } catch (failure) { error.value = errorMessage(failure) }
   finally { saving.value = false; emit('busy', false) }

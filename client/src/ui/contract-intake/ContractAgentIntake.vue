@@ -11,6 +11,8 @@ import AgentMessage from '../../agent/AgentMessage.vue'
 import MessageMarkdown from '../../agent/MessageMarkdown.vue'
 import UserMessage from '../../agent/UserMessage.vue'
 import SpeechPlayback from '../../agent/SpeechPlayback.vue'
+import { projectTranscript } from '../../application/dsh-transcript.mjs'
+import PendingQuestionPanel from '../../agent/PendingQuestionPanel.vue'
 import ReplyProgress from '../../agent/ReplyProgress.vue'
 import {useReplyStream} from '../../application/reply-stream'
 import ReferenceSources from '../../agent/ReferenceSources.vue'
@@ -33,7 +35,7 @@ import ContractExtractionStatus from './ContractExtractionStatus.vue'
 import './contract-chat.css'
 import './contract-workspace.css'
 import { workspaceSlotsKey } from '../workspace-slots'
-import { activeConversation, organizationFor, refreshConversationOrganization, readConversationOrganization, startContractConversation, recordConversationActivity } from '../../application/conversation-organization'
+import { activeConversation, organizationFor, refreshConversationOrganization, readConversationOrganization, saveConversationOrganization, startContractConversation, recordConversationActivity } from '../../application/conversation-organization'
 import ConversationOrganizer from '../history/ConversationOrganizer.vue'
 import ContractFollowUpChat from './ContractFollowUpChat.vue'
 
@@ -86,6 +88,13 @@ const pendingNodes = ref(0)
 const pendingQuestion = ref('')
 const replyStream=reactive(useReplyStream())
 const turns = ref<ContractHarnessTurn[]>([])
+const transcript = computed(() => projectTranscript(turns.value, row => row.question, row => row.answer))
+const latestQuestion = computed(() => turns.value.at(-1)?.pendingQuestion)
+async function answerPending(value: string, expectedId?: string) {
+  if (busyNavigation.value || !latestQuestion.value || (expectedId && expectedId !== latestQuestion.value.id)) throw new Error('待答问题已更新')
+  await sendQuestion(value, [], '', expectedId)
+  if (chatError.value) throw new Error(chatError.value)
+}
 const reviewFolded = ref(false)
 const reviewMain = ref<HTMLElement>()
 const reviewCard = ref<InstanceType<typeof ContractAgentResult>>()
@@ -314,18 +323,29 @@ async function newConversation() {
   if (!busyNavigation.value) await router.push({ name: 'general-chat' })
 }
 
-async function openDraft(id: string) {
+const deletedDraftId = ref('')
+async function openDraft(id: string, restore = false) {
   if (busyNavigation.value || id === current.value?.id) return
   opening.value = true
   try {
     if (current.value && !receipt.value && !await persist()) return
     const organization = await readConversationOrganization('CONTRACT_DRAFT', id)
-    if (organization.state === 'DELETED') throw new Error('这条记录已删除，可到对话历史或合同台账的已删除列表恢复')
     if (organization.kind === 'CONTRACT_FOLLOW_UP' && props.presentation === 'agent') {
       opening.value = false
       await router.replace({ name: 'contract-follow-up-chat', params: { contractId: organization.subjectId } })
       return
     }
+    if (organization.state === 'DELETED') {
+      if (props.presentation !== 'agent') throw new Error('这条记录已删除，可到合同台账的已删除列表恢复。')
+      if (!restore || id !== deletedDraftId.value) {
+        deletedDraftId.value = id
+        error.value = ''
+        return
+      }
+      await saveConversationOrganization(organization.kind, id, { version: organization.version,
+        category: organization.category, projectId: organization.projectId, state: 'ACTIVE' })
+    }
+    deletedDraftId.value = ''
     const job = await loadWorkingContract(id)
     if (!disposed) {
       if (props.presentation === 'agent') await startContractConversation(id)
@@ -468,7 +488,7 @@ async function loadHistory(id: string) {
   } finally { if (!disposed && current.value?.id === id) historyLoading.value = false }
 }
 
-async function sendQuestion(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value) {
+async function sendQuestion(message?: string,contextReferences:ResourceRef[]=references.value,sharedProjectId=shareProject.value,expectedQuestionId?:string) {
   const id = current.value?.id
   const text = message ?? question.value.trim()
   if (!id || !text || busyNavigation.value || historyLoading.value || receipt.value) return
@@ -480,7 +500,7 @@ async function sendQuestion(message?: string,contextReferences:ResourceRef[]=ref
     question.value = ''
     reviewFolded.value = true
     void scrollToLatest()
-    const reply = await askContractHarness(id, text,contextReferences,event=>{if(!disposed&&current.value?.id===id){replyStream.receive(event);void scrollToLatest()}})
+    const reply = await askContractHarness(id, text,contextReferences,event=>{if(!disposed&&current.value?.id===id){replyStream.receive(event);void scrollToLatest()}},expectedQuestionId)
     replyStream.complete(reply.answer)
     if (!disposed && current.value?.id === id) turns.value.push(reply)
     if(sharedProjectId)await sharing.share(sharedProjectId,text,reply.answer,reply.references||contextReferences)
@@ -490,7 +510,8 @@ async function sendQuestion(message?: string,contextReferences:ResourceRef[]=ref
     if (disposed || current.value?.id !== id) return
     replyStream.fail()
     chatError.value = errorMessage(failure)
-    question.value = text
+    if (expectedQuestionId) { turns.value = []; await loadHistory(id) }
+    else question.value = text
   } finally { pendingQuestion.value = ''; void scrollToLatest() }
 }
 
@@ -700,8 +721,12 @@ async function register() {
         <div class="contract-working-actions"><AgentFilePicker v-if="!hasOriginal && !receipt" :disabled="busyNavigation" accept=".pdf,.docx,.txt" @select="file => upload(file)" /><ElButton :disabled="busyNavigation" @click="emit('switchMode', 'agent')">继续对话</ElButton></div>
       </header>
       <ElButton v-if="current && contextMatches" text :disabled="busyNavigation" @click="organizing = true">整理合同对话</ElButton>
+      <div v-if="presentation === 'agent' && deletedDraftId && (!requestedDraftId || deletedDraftId === requestedDraftId)" class="chat-card-actions">
+        <span role="status">这条合同录入对话已删除。</span>
+        <ElButton :loading="opening" @click="openDraft(deletedDraftId, true)">恢复合同录入对话</ElButton>
+      </div>
       <ElAlert v-if="!contextMatches && error" type="error" :title="error" :closable="false" />
-      <p v-else-if="!contextMatches" role="status">正在读取这份合同事项…</p>
+      <p v-else-if="!contextMatches && deletedDraftId !== requestedDraftId" role="status">正在读取这份合同事项…</p>
       <div v-show="contextMatches" class="contract-conversation-flow">
       <ElAlert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <div v-if="!fields" class="chat-welcome">
@@ -805,11 +830,11 @@ async function register() {
           <ElAlert :title="historyError" type="warning" show-icon :closable="false" />
           <ElButton size="small" text @click="current && loadHistory(current.id)">重新读取对话</ElButton>
         </div>
-        <template v-for="turn in presentation === 'agent' && !receipt ? turns : []" :key="turn.id">
-          <AgentMessage role="user"><UserMessage class="contract-message-text" :text="turn.question" /></AgentMessage>
+        <template v-for="{source: turn, prompt: userText, answer} in presentation === 'agent' && !receipt ? transcript : []" :key="turn.id">
+          <AgentMessage role="user"><UserMessage class="contract-message-text" :text="userText" /></AgentMessage>
           <AgentMessage role="assistant">
-            <MessageMarkdown class="contract-message-text" :text="turn.answer" />
-            <SpeechPlayback v-if="!receipt && (turn.id!==turns.at(-1)?.id || replyStream.active || !replyStream.audioState || replyStream.audioState==='stopped' || replyStream.audioError)" :draft-id="current?.id" :text="turn.answer" :disabled="busyNavigation || !active" />
+            <MessageMarkdown class="contract-message-text" :text="answer" />
+            <SpeechPlayback v-if="!receipt && (turn.id!==turns.at(-1)?.id || replyStream.active || !replyStream.audioState || replyStream.audioState==='stopped' || replyStream.audioError)" :draft-id="current?.id" :text="answer" :disabled="busyNavigation || !active" />
             <ReferenceSources :references="turn.references" />
             <p v-if="turn.rejected" class="contract-conversation-status">本轮变更未通过校验，录入内容没有修改。</p>
             <ContractDraftChangeCard v-if="turn.changes.length" :changes="turn.changes" :review="receipt ? undefined : fields.review"
@@ -849,6 +874,7 @@ async function register() {
         <button type="button" :disabled="busyNavigation" @click="useSuggestion('我想修改质保金的支付期限，请先说明原约定并等我给出新的期限。')">修改质保金期限<ArrowUpRight aria-hidden="true" /></button>
         <button type="button" :disabled="busyNavigation" @click="useSuggestion('请核对合同中的付款节点、比例和日期。')">核对付款节点<ArrowUpRight aria-hidden="true" /></button>
       </div>
+      <PendingQuestionPanel v-if="latestQuestion && current && !receipt && !busyNavigation && !historyLoading && active" :session-id="current.id" :question="latestQuestion" :submit="answerPending" />
       <AgentComposer ref="composer" v-model="question" v-model:references="references" v-model:share-project="shareProject" :disabled="!current || reading || uploading || opening || historyLoading || registering"
         :speech-context="['合同录入对话',...turns.slice(-2).map(turn=>turn.question)].join('\n').slice(-2800)" :context-key="current?.id" :busy="!!pendingQuestion" :max-length="16000"
         :placeholder="current && !reading ? '询问合同，或说明要修改哪项录入内容' : '原件读取完成后可继续对话'" @send="sendQuestion">

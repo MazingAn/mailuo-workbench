@@ -171,7 +171,7 @@ pub(crate) fn customer_path(id: &str) -> Result<String, ApiError> {
         && id.len() <= 128
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     if !valid {
-        return Err(ApiError { status: 400, message: "客户编号格式无效".into(), request_id: None });
+        return Err(ApiError::new(400, "客户编号格式无效"));
     }
     Ok(format!("/api/v1/crm/customers/{id}"))
 }

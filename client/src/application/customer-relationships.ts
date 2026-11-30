@@ -8,4 +8,6 @@ export const customerRelationshipActions={
   interview:(id:string,itemId:string)=>withSession(()=>customerRelationshipApi.interview(id,itemId)),
   task:(itemId:string)=>withSession(()=>customerRelationshipApi.task(itemId)),
   record:(...args:Parameters<typeof customerRelationshipApi.record>)=>withSession(()=>customerRelationshipApi.record(...args)),
+  confirm:(...args:Parameters<typeof customerRelationshipApi.confirm>)=>withSession(()=>customerRelationshipApi.confirm(...args)),
+  links:(...args:Parameters<typeof customerRelationshipApi.links>)=>withSession(()=>customerRelationshipApi.links(...args)),
 }

@@ -12,14 +12,21 @@ use tokio_util::io::ReaderStream;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiError {
+    #[serde(skip_serializing_if = "hide_ui_problem_code")]
+    pub(crate) code: Option<String>,
     pub status: u16,
     pub message: String,
     pub request_id: Option<String>,
 }
 
+fn hide_ui_problem_code(code: &Option<String>) -> bool {
+    code.as_deref() != Some("INTENT_NOT_AUTHORIZED")
+}
+
 impl ApiError {
     pub(crate) fn new(status: u16, message: impl Into<String>) -> Self {
         Self {
+            code: None,
             status,
             message: message.into(),
             request_id: None,
@@ -50,10 +57,10 @@ pub struct JavaApi {
     session: Mutex<Session>,
 }
 
-fn public_intent_error(code: Option<&str>) -> bool {
+fn public_service_error(code: Option<&str>) -> bool {
     matches!(code, Some("INTENT_DAILY_QUOTA" | "INTENT_NOT_AUTHORIZED" | "INTENT_NO_DEFAULT"
         | "INTENT_TIMEOUT" | "INTENT_INTERRUPTED" | "INTENT_UNAVAILABLE"
-        | "INTENT_INVALID_PLAN" | "INTENT_INVALID_CONTEXT"))
+        | "INTENT_INVALID_PLAN" | "INTENT_INVALID_CONTEXT" | "MEETING_MODEL_UNAVAILABLE"))
 }
 
 impl JavaApi {
@@ -120,23 +127,23 @@ impl JavaApi {
             .get("x-request-id")
             .and_then(|header| header.to_str().ok())
             .map(str::to_owned);
-        let message = if (400..500).contains(&status) || status == 503 {
+        let problem = if (400..500).contains(&status) || status == 503 {
             response
                 .json::<Problem>()
                 .await
                 .ok()
-                .filter(|problem| status != 503 || public_intent_error(problem.code.as_deref()))
-                .and_then(|problem| problem.message)
-                .filter(|message| !message.trim().is_empty())
+                .filter(|problem| status != 503 || public_service_error(problem.code.as_deref()))
         } else {
             None
         };
-        let message = message.unwrap_or_else(|| match status {
+        let code = problem.as_ref().and_then(|p|p.code.clone());
+        let message = problem.and_then(|p|p.message).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| match status {
             401 => "请登录公司工作站".into(),
             403 => "当前账号没有操作权限".into(),
             _ => format!("工作站请求失败（{status}）"),
         });
         Err(ApiError {
+            code,
             status,
             message,
             request_id,
@@ -289,6 +296,10 @@ impl JavaApi {
         self.authenticated(self.upload_client.post(self.endpoint(path)).json(body)).await
     }
 
+    pub(crate) async fn post_completion_for_attempt(&self, path: &str, attempt: u64, body: &impl Serialize, generation: u64) -> Result<Response, ApiError> {
+        self.authenticated_for(self.upload_client.post(self.endpoint(path)).query(&[("attempt", attempt)]).json(body), Some(generation)).await
+    }
+
     pub(crate) async fn post_long_for_session(
         &self, path: &str, body: &impl Serialize, generation: u64,
     ) -> Result<Response, ApiError> {
@@ -417,11 +428,21 @@ impl JavaApi {
 #[cfg(test)]
 mod transport_tests {
     #[test]
+    fn only_model_access_denial_exposes_a_problem_code_to_the_ui() {
+        for code in [Some("INTENT_NOT_AUTHORIZED"), Some("FORBIDDEN"), Some("CONFLICT"), Some("INTENT_DAILY_QUOTA"), None] {
+            let mut error = super::ApiError::new(403, "request refused");
+            error.code = code.map(str::to_owned);
+            let payload = serde_json::to_value(error).unwrap();
+            assert_eq!(payload.get("code").and_then(|v| v.as_str()), code.filter(|c| *c == "INTENT_NOT_AUTHORIZED"));
+        }
+    }
+
+    #[test]
     fn quota_and_timeout_explain_distinct_failures_without_exposing_upstream_messages() {
-        assert!(super::public_intent_error(Some("INTENT_DAILY_QUOTA")));
-        assert!(super::public_intent_error(Some("INTENT_TIMEOUT")));
-        assert!(!super::public_intent_error(Some("INTENT_PROVIDER_INTERNAL")));
-        assert!(!super::public_intent_error(None));
+        assert!(super::public_service_error(Some("INTENT_DAILY_QUOTA")));
+        assert!(super::public_service_error(Some("INTENT_TIMEOUT")));
+        assert!(!super::public_service_error(Some("INTENT_PROVIDER_INTERNAL")));
+        assert!(!super::public_service_error(None));
     }
 
     use super::*;

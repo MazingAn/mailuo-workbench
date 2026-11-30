@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 // 实际 DSH 源码、AgentLoop、ToolRuntime、JSONL 存储；供应商边界使用确定性测试回包。
-test('native DSH loops through local tools, resumes memory and never submits business data', { timeout: 60_000 }, async () => {
+test('native DSH loops through local tools, resumes memory and never submits business data', { timeout: 60_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'mailuo-dsh-native-'))
   const bundle = join(root, 'contract-intake-harness.mjs')
   const build = spawnSync(process.execPath, [fileURLToPath(new URL('./build-contract-intake.mjs', import.meta.url)), bundle], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
@@ -31,6 +31,65 @@ test('native DSH loops through local tools, resumes memory and never submits bus
   const proposal = { answer: '已准备修改，等你核对。', section: 'payments', changes: [{ group: 'payments', row: 1, field: 'due', value: '验收后6年' }] }
   const toolReply = (id, name, args) => ({ type: 'model-result', text: '先核对本轮草稿。', toolCalls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
   try {
+    const pending = {turnId:'pending-10',capability:'employee.identity',question:'请选择要核对的员工编号。',
+      choices:[{value:'19',label:'王臣'},{value:'10',label:'王臣'}]}
+    const turn = {id:pending.turnId,prompt:'你知道王晨是谁吗',response:'请核对工作通讯录的候选。',awaitingCapability:'employee.identity'}
+    await t.test('published business turns retain their authorized answer and expose only the matching native question', async () => {
+      send({type:'project-published',turn,pending})
+      assert.deepEqual(await receive(), {type:'published-projection',projection:{turnId:turn.id,origin:'workstation',
+        answer:turn.response,question:{id:turn.id,question:'请选择要核对的员工编号。',multiSelect:false,
+          options:[{label:'19',description:'王臣'},{label:'10',description:'王臣'}]}}})
+      const other = {id:'directory-count',response:'当前在职员工有 19 人。'}
+      send({type:'project-published',turn:other,pending})
+      assert.deepEqual(await receive(), {type:'published-projection',projection:{turnId:other.id,
+        origin:'workstation',answer:other.response,question:null}})
+    })
+    await t.test('the DSH user-questions service admits one offered value or defers the input', async () => {
+      for (const prompt of ['10',' 10 ']) {
+        send({type:'preprocess-pending',pending,prompt})
+        assert.deepEqual(await receive(), {type:'pending-decision',selection:{turnId:turn.id,value:'10'}})
+      }
+      for (const prompt of ['查的是员工编号是的王晨','王臣','20','不是10，是19','算了','10号合同多少钱']) {
+        send({type:'preprocess-pending',pending,prompt})
+        assert.deepEqual(await receive(), {type:'pending-decision',selection:null})
+      }
+      send({type:'preprocess-pending',pending:null,prompt:'10'})
+      assert.deepEqual(await receive(), {type:'pending-decision',selection:null})
+      send({type:'preprocess-pending',pending:{...pending,choices:[pending.choices[1],pending.choices[1]]},prompt:'10'})
+      assert.deepEqual(await receive(), {type:'pending-decision',selection:null})
+    })
+    await t.test('an open question delegates free text to DSH, preserving scope and requiring an explicit valid selection', async () => {
+      for (const [input,raw,action] of [
+        ['我还是说刚才那个人','{"action":"CLARIFY"}','CLARIFY'],
+        ['10','{"action":"SELECT","value":"10"}','SELECT'],
+        ['我选员工编号是10','{"action":"SELECT","value":"10"}','SELECT'],
+        ['请核对这个人','{"action":"SELECT","value":"10"}','CLARIFY'],
+        ['换个话题查项目','{"action":"NEW"}','NEW'],
+      ]) {
+        send({...base,type:'interpret-pending',input,pending})
+        const call = await receive()
+        assert.equal(call.type,'conversation-model')
+        assert.deepEqual(call.tools,[])
+        assert.doesNotMatch(call.messages[1].content,/王臣|19/)
+        send({type:'model-result',text:raw})
+        const result=await receive()
+        assert.equal(result.type,'pending-interpretation')
+        assert.equal(result.decision.action,action)
+        assert.equal(result.decision.turnId,pending.turnId)
+      }
+    })
+    await t.test('the intent agent forwards only the granted model messages and commits its proposal', async () => {
+      const system = '请从已授权能力中选择一项，返回 JSON。'
+      const input = '{"question":"有待确认的事项吗","capabilities":["tasks.mine"]}'
+      send({ ...base, type:'intent', system, input })
+      const call = await receive()
+      assert.equal(call.type, 'conversation-model')
+      assert.deepEqual(call.tools, [])
+      assert.deepEqual(call.messages.map(m=>[m.role,m.content.trim()]), [['system',system],['user',input]])
+      const text = '{"capability":"tasks.mine"}'
+      send({type:'model-result',text})
+      assert.deepEqual(await receive(),{type:'result',text})
+    })
     send({ ...base, session: 'general-chat', type: 'general', input: '请解释什么是复利' })
     const general = await receive()
     assert.equal(general.type, 'conversation-model')
@@ -41,6 +100,43 @@ test('native DSH loops through local tools, resumes memory and never submits bus
     const generalText = '**复利**是把利息计入下期本金。'
     send({ type: 'model-result', text: generalText })
     assert.deepEqual(await receive(), { type: 'result', text: generalText })
+    const transcript = [{ prompt: '我们把这次复盘叫松果。', response: '我记下了松果。' },
+      { prompt: '谁整理？', response: '本次演练由小林整理。' }]
+    await t.test('reopening restores the complete authorized display session in order, with stable identities', async () => {
+      const createdAt='2026-11-28T01:02:03Z'
+      const history=transcript.map((row,i)=>({...row,id:'row-'+i,createdAt}))
+      for(let open=0;open<2;open++){
+        send({...base,type:'restore-conversation',history})
+        for(const row of history){
+          const restored=await receive()
+          assert.equal(restored.id,row.id)
+          assert.deepEqual(restored.events.map(e=>e.type),['turn/start','step/start','user/message','assistant/message','step/end','turn/end'])
+          const user=restored.events[2].data,assistant=restored.events[3].data.message
+          assert.deepEqual([user.id,user.content[0].text,assistant.id,assistant.content[0].text],
+            [row.id+':user',row.prompt,row.id+':assistant',row.response])
+          assert.ok(restored.events.every(event=>event.time===Date.parse(createdAt)))
+        }
+        assert.deepEqual(await receive(),{type:'session-restored',session:base.session,count:2})
+      }
+    })
+    send({ ...base, session: 'ordinary-A', type: 'general', history: transcript, input: '名字呢？' })
+    const projected = await receive()
+    assert.equal(projected.type, 'conversation-model')
+    assert.deepEqual(projected.tools, [])
+    assert.deepEqual(projected.messages.filter(m => !['system', 'developer'].includes(m.role)), [
+      ...transcript.flatMap(({ prompt, response }) => [{ role: 'user', content: prompt }, { role: 'assistant', content: response }]),
+      { role: 'user', content: '名字呢？' }])
+    send({ type: 'model-result', text: '松果。' })
+    assert.deepEqual(await receive(), { type: 'result', text: '松果。' })
+    // Different chat, or a retry after the authorized server snapshot changes.
+    for (const session of ['ordinary-B', 'ordinary-A']) {
+      send({ ...base, session, type: 'general', history: [], input: '新问题' })
+      const fresh = await receive()
+      assert.equal(fresh.type, 'conversation-model')
+      assert.deepEqual(fresh.messages.filter(m => m.role !== 'system' && m.role !== 'developer'), [{ role: 'user', content: '新问题' }])
+      send({ type: 'model-result', text: '新的答复。' })
+      assert.equal((await receive()).type, 'result')
+    }
     send({ ...base, type: 'chat', input: JSON.stringify({ question: '质保金改为验收后6年', contract }) })
     const first = await receive()
     assert.equal(first.type, 'conversation-model')
@@ -101,6 +197,40 @@ test('native DSH loops through local tools, resumes memory and never submits bus
     assert.deepEqual(readonly.turn.actions,[])
     send({ ...base, type:'previous-sources' })
     assert.deepEqual(await receive(), {type:'sources',references:[]}, '翻译后不从历史回复继承名单主题')
+    const staff = { ...base, session: 'employee-confirmation-contract' }
+    const ordered = ['p/王晨#proof','p/19#proof','p/10#proof'].map(id => ({kind:'WORKPLACE_DIRECTORY',id}))
+    const employeeContinuation = {references:ordered, signature:'a'.repeat(64), turnId:'contract-pending-turn'}
+    const pendingInput = {turnId:employeeContinuation.turnId,capability:'employee.identity',
+      choices:[{value:'19',label:'王沉'},{value:'10',label:'王臣'}],requestedSubject:'王晨'}
+    const displayed = [...ordered].reverse()
+    for (const question of ['你知道王晨是谁吗', '查的是员工编号是的王晨']) {
+      send({...staff,type:'workstation-answer',input:JSON.stringify({question,references:displayed,employeeContinuation,pendingInput}),
+        reply:'请核对所列员工编号。'})
+      const committed = (await receive()).turn
+      assert.equal(committed.origin, 'workstation')
+      assert.deepEqual(committed.pendingQuestion.options, [{label:'19',description:'王沉'},{label:'10',description:'王臣'}])
+      send({...staff,type:'history'})
+      const reopened = await receive()
+      assert.deepEqual(reopened.employeeContinuation,employeeContinuation)
+      assert.equal(reopened.turns.at(-1).pendingQuestion,undefined,'历史需工作站复验后才显示员工选项')
+      send({...staff,type:'previous-sources'})
+      assert.deepEqual(await receive(),{type:'sources',references:displayed,employeeContinuation},
+        '回执始终使用服务端签发的候选顺序')
+    }
+    const contextReceipt = {references:[ordered[2]],signature:'b'.repeat(64),turnId:'confirmed-person'}
+    send({...staff,type:'workstation-answer',input:JSON.stringify({question:'10',references:[ordered[2]],contextReceipt}),
+      reply:'已核对员工编号 10。'})
+    assert.equal((await receive()).turn.origin,'workstation')
+    send({...staff,type:'previous-sources'})
+    assert.deepEqual(await receive(),{type:'sources',references:[ordered[2]],contextReceipt},'确认后对象回执与待选项分开')
+    send({...staff,type:'chat',actor:{employeeId:'E17',displayName:'顾玲'},input:JSON.stringify({question:'谢谢',readOnly:true,queryOnly:true})})
+    const acknowledged = await receive()
+    assert.match(acknowledged.messages[0].content,/顾玲/)
+    assert.doesNotMatch(JSON.stringify(acknowledged.messages),new RegExp(contextReceipt.signature))
+    send({type:'model-result',text:JSON.stringify({answer:'不客气。',changes:[]})})
+    assert.equal((await receive()).turn.answer,'不客气。')
+    send({...staff,type:'previous-sources'})
+    assert.deepEqual(await receive(),{type:'sources',references:[],contextReceipt},'寒暄不把发言人当成上次查询对象')
     // The recovery catalog includes real dialogue sessions, never extraction jobs or general chat.
     const recoveryId = '00000000-0000-0000-0000-000000000123'
     send({ ...base, session: recoveryId + '-conversation', type: 'chat', input: JSON.stringify({ question: '历史会话索引检查', contract }) })

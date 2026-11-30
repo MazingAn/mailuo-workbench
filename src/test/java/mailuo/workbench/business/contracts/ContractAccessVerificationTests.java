@@ -107,7 +107,7 @@ class ContractAccessVerificationTests {
           Set.of("finance".equals(personId) ? "business" : "other"), "admin", null));
     }
     public void saveRole(AccessRole role) { throw new AssertionError("unexpected write"); }
-    public void grant(AccessGrant grant) { throw new AssertionError("unexpected write"); }
+    public UUID grant(AccessGrant grant, UUID requestId) { throw new AssertionError("unexpected write"); }
     public void revoke(UUID id) { throw new AssertionError("unexpected write"); }
   }
 

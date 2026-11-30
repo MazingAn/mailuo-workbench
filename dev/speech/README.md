@@ -32,6 +32,12 @@ ASR和TTS使用服务器离线千问引擎；本机已配置常驻CUDA千问4B�
 
 ## 模型与运行环境
 
+会议录音使用 `POST /api/v1/meetings/{id}/transcribe`。Java 在推理前后核验参会资格和会议状态。每个录音块携带 `chunkId`、WAV 和术语上下文，返回相对当前块的毫秒起止、原始转写和可空的匿名声组 UUID。Pyannote 判定静音、单人和重叠区间，CAM++ 提取单人发言特征并跨块比对。多人同时发言、匹配模糊时可保留未确定的文本。员工身份由会议侧人工确认。
+
+特征质心与幂等结果仅存于工作进程内存。按员工和会议隔离，最多保留 16 个最近使用的范围，每个范围最多 4096 个录音块和 100 个声组。收到请求时淘汰闲置超过两小时的范围。范围淘汰或进程重启后会生成新的随机组编号。相同范围内重复提交相同块及录音会重放结果，复用编号提交不同录音会报冲突。
+
+两个既有 ONNX 权重放在 `E:/AI/models/Mailuo/speech/speaker-verification`，文件名及完整校验值见 `check-models.py`。导出的 CAM++ 存在同名异版，本机使用 28,281,164 字节版本。ONNX Runtime 使用 CPU，ASR 沿用现有设备配置。上游权重见 [CAM++ 固定版本](https://huggingface.co/csukuangfj/speaker-embedding-models/blob/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx) 和 [Pyannote 分段模型](https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/blob/main/model.onnx)。
+
 权重统一位于 `E:/AI/models`，缓存统一 `E:/AI/cache/huggingface`。已复用TTS约4.5GB和4B GGUF约2.5GB，只新增ASR约1.88GB权重。三个模型都核对SHA-256；ASR下载清单保存在模型目录，`check-models.py` 可只读复核。
 
 | 能力 | 本机环境 | 设备默认值 |

@@ -189,12 +189,14 @@ async fn extract(
 ) -> Result<Value, ApiError> {
     let (raw, _) = readonly_reply(
         api,
+        "action-draft",
         model,
         prompt,
         &[],
         generation,
         context,
         Some(instruction),
+        "/api/v1/model/action-draft/completions",
         &mut ReplySink::new(None, false),
     )
     .await?;

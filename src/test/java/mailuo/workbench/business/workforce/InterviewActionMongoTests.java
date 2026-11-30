@@ -104,6 +104,7 @@ class InterviewActionMongoTests {
         var interrupted = new InterviewActionStore() {
           public List<InterviewTask> confirmedForTasks(Set<String> ids) { return journal.confirmedForTasks(ids); }
           public Optional<Plan> find(String employee, String request) { return journal.find(employee, request); }
+          public Optional<Plan> confirmedInterview(String employee, String customer, String id) { return journal.confirmedInterview(employee, customer, id); }
           public Plan reserve(String employee, String request, Plan plan) { return journal.reserve(employee, request, plan); }
           public void finish(String employee, String request, String id) { throw new IllegalStateException("模拟写回执前断线"); }
         };
@@ -123,6 +124,9 @@ class InterviewActionMongoTests {
         }
         assertEquals(1, receipts.size());
         var receipt = receipts.iterator().next();
+        assertEquals(receipt, actions.forInterview(manager, PERSON, receipt.interviewId()).orElseThrow());
+        assertTrue(actions.forInterview(colleague, PERSON, receipt.interviewId()).isEmpty());
+        assertTrue(actions.forInterview(manager, COMPANY, receipt.interviewId()).isEmpty());
         assertEquals(receipt, actions.saved(manager, PERSON, "req-1").orElseThrow());
         assertTrue(actions.saved(colleague, PERSON, "req-1").isEmpty());
         assertTrue(actions.saved(manager, COMPANY, "req-1").isEmpty());
@@ -177,6 +181,7 @@ class InterviewActionMongoTests {
         assertEquals(PERSON, crm.requireReadable(readOnly, PERSON).id());
         assertTrue(actions.taskSources(readOnly, mixed).isEmpty()); // 仍持有待办且能读客户档案，缺访谈权限。
         assertThrows(CustomerDirectory.Missing.class, () -> actions.saved(manager, PERSON, "req-1"));
+        assertThrows(CustomerDirectory.Missing.class, () -> actions.forInterview(manager, PERSON, receipt.interviewId()));
         assertThrows(CustomerDirectory.Missing.class, () -> actions.confirm(manager, PERSON, input));
       } finally {
         db.drop();

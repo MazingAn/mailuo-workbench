@@ -134,6 +134,8 @@ class EmployeeListCapabilitiesMongoTests {
     tasks.create(WorkTask.create("other","他人的待办",null,"other","other","dept",Instant.EPOCH));
     var direct = registry.direct("请打开我的待办").orElseThrow();
     var result = direct.prepare(new Request(employee,"请打开我的待办","",List.of()));
+    var spoken = registry.direct("我有哪些待办").orElseThrow();
+    assertEquals(result,spoken.prepare(new Request(employee,"我有哪些待办","",List.of())));
     assertTrue(result.text().contains("回访客户"));
     assertFalse(result.text().contains("他人的待办"));
     assertEquals(result.text(),sources.resolve(employee,result.references()).resources().getFirst().text());

@@ -22,6 +22,10 @@ class TurnMentionsTests {
   final Label near = label("PROJECT","d","岚河巡检二期","另一项目");
 
   TurnMentions mentions(Label... labels) {
+    return new TurnMentions(contexts(labels));
+  }
+
+  private ResourceContexts contexts(Label... labels) {
     var providers = new ArrayList<ResourceProvider>();
     for (String kind : List.of("PROJECT","CONTRACT","CUSTOMER")) providers.add(new ResourceProvider() {
       public String kind() { return kind; }
@@ -40,8 +44,79 @@ class TurnMentionsTests {
         return Arrays.stream(labels).filter(l -> ref.equals(l.reference())).findFirst().orElseThrow(AgentConversations.Missing::new);
       }
       public Summary resolve(Actor a,String id) { return fail("发现实体不读正文"); }
+      public void authorize(Actor a,String id) { describe(a,id); }
+      public Summary primary(Actor a,String id) { return new Summary(describe(a,id),"测试档案"); }
     });
-    return new TurnMentions(new ResourceContexts(providers, Clock.systemUTC()));
+    return new ResourceContexts(providers, Clock.systemUTC());
+  }
+
+  private TurnIntent.Decision decision;
+  private int inferences;
+  private TurnPlanner desktop(Label... labels) {
+    var interpreter = new TurnIntent.Interpreter() {
+      public TurnIntent.Decision interpret(Actor actor,String prompt,TurnIntent.Context context) { return fail("普通桌面须经过协商入口"); }
+      public TurnIntent.Decision interpret(Actor actor,String prompt,TurnIntent.Context context,TurnIntent.Exchange exchange) {
+        inferences++;
+        return decision;
+      }
+    };
+    return new TurnPlanner(new PrepareTurn(null),interpreter,null,contexts(labels),null)
+        .withDesktopInference(request -> fail("本用例的桌面解释器已提供计划，不应另行访问模型"));
+  }
+
+  @Test void companyQueriesAndAmbiguousEntityNamesBothUseTheDesktopInterpreter() {
+    var project = label("PROJECT","p","星河中心","");
+    var router = desktop(project);
+    decision = new TurnIntent.Decision("employee.count","");
+    assertEquals(DirectoryQuestion.Kind.COUNT, router.plan(actor,"公司有多少人？",List.of(),null,true).candidate().directory().kind());
+    decision = new TurnIntent.Decision("employee.roster","");
+    assertEquals(DirectoryQuestion.Kind.ROSTER, router.plan(actor,"公司有哪些员工？",List.of(),null,true).candidate().directory().kind());
+    assertEquals(2,inferences);
+    var prompt = "星河中心负责人是谁？";
+    assertEquals(DirectoryQuestion.Kind.MANAGER,DirectoryQuestion.parse(prompt).kind());
+    decision = new TurnIntent.Decision("resource.project","星河中心");
+    var asProject = router.plan(actor,prompt,List.of(),null,true);
+    assertEquals(List.of(project.reference()),asProject.references());
+    decision = new TurnIntent.Decision("department.manager","星河中心");
+    var asDepartment = router.plan(actor,prompt,List.of(),null,true);
+    assertEquals(DirectoryQuestion.Kind.MANAGER,asDepartment.candidate().directory().kind());
+    assertEquals(4,inferences);
+  }
+
+  @Test void desktopUsesTheProposedDomainAndAsksOnUnresolvedDuplicatesInThatDomain() {
+    var homonym = label("CUSTOMER","c",bridge.title(),"C1");
+    var twin = label("PROJECT","p2",bridge.title(),"");
+    var router = desktop(bridge,twin,homonym);
+    String prompt = "核对岚河巡检的登记情况";
+    decision = new TurnIntent.Decision("resource.customer",bridge.title());
+    assertEquals(List.of(homonym.reference()),router.plan(actor,prompt,List.of(),null,true).references());
+    decision = new TurnIntent.Decision("resource.project",bridge.title());
+    assertEquals(TurnIntent.Capability.CLARIFY,router.plan(actor,prompt,List.of(),null,true).capability());
+    decision = new TurnIntent.Decision("conversation.general","");
+    assertEquals(TurnPlanner.Mode.HARNESS,router.plan(actor,"岚河巡检这个名字听起来怎样",List.of(),null,true).mode());
+    assertEquals(3,inferences);
+  }
+
+  @Test void crowdedHintsDeferToTheCapabilityWhileRevokedExplicitReferencesStillBlockPlanning() {
+    for (int copies : List.of(9,34)) {
+      var labels = new ArrayList<Label>();
+      for (int i=0; i<copies; i++) labels.add(label("PROJECT","p"+i,"星河",""));
+      var customer = label("CUSTOMER","c","星河","C-21");
+      labels.add(customer);
+      var router = desktop(labels.toArray(Label[]::new));
+      decision = new TurnIntent.Decision("employee.identity","星河");
+      assertEquals(DirectoryQuestion.person("星河"),router.plan(actor,"核对员工星河的身份",List.of(),null,true).candidate().directory());
+      decision = new TurnIntent.Decision("resource.customer","星河");
+      assertEquals(List.of(customer.reference()),router.plan(actor,"核对星河的登记情况",List.of(),null,true).references());
+      decision = new TurnIntent.Decision("resource.project","星河");
+      assertEquals(TurnIntent.Capability.CLARIFY,router.plan(actor,"核对星河的登记情况",List.of(),null,true).capability());
+      int before = inferences;
+      forbidden.add(customer.reference());
+      assertEquals(TurnIntent.Failure.INVALID_CONTEXT,assertThrows(TurnIntent.Unavailable.class,
+          () -> router.plan(actor,"核对员工星河的身份",List.of(customer.reference()),null,true)).reason());
+      assertEquals(before,inferences);
+      forbidden.clear();
+    }
   }
 
   @Test void colloquialHandoverLocatesExactVisibleProjectWithoutAProjectKeyword() {

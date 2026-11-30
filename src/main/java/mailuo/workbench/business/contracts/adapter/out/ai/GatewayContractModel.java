@@ -18,7 +18,8 @@ public final class GatewayContractModel implements ContractModel {
   }
 
   @Override public String complete(Actor actor, Route route, String system, String input) {
-    return gateway.extract(actor, new ModelExecution.DefaultModel(route.id(), route.name()), system, input);
+    return gateway.extract(actor, new ModelExecution.DefaultModel(route.id(), route.name()), system, input,
+        mailuo.workbench.ai.modelgateway.api.ModelAccounting.PersonalWork.CONTRACT);
   }
 
   @Override public DesktopConnection desktop(Actor actor, boolean extraction) {

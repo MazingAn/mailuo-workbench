@@ -44,6 +44,9 @@ public final class LocalSpeechEngines implements SpeechProcessing, AutoCloseable
     recognition.markWarming();
     startup.submit(()->warm(recognition,"warmup"));recovery.start();
   }
+  @Override public Map<String,Object> transcribeMeeting(Request recording, java.util.UUID scope, java.util.UUID chunkId) {
+    return recognition.transcribeMeeting(recording, scope, chunkId);
+  }
   private Request selected(Request request) {
     if (!request.operation().startsWith("synthesize") && !request.operation().equals("warmup-tts")) return request;
     return new Request(request.operation(),request.audio(),request.text(),request.requestId(),request.context(),voices.get());

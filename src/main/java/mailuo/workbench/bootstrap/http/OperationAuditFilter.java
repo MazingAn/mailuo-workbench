@@ -216,7 +216,11 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
       auditContentStream(raw, response, chain);
       return;
     }
-    boolean genericSpeech = path.equals("/api/v1/speech") || path.equals("/api/v1/speech/proofread") || path.equals("/api/v1/speech/stream") || speechPreviewPath(path) || contractDraft && path.endsWith("/speech");
+    boolean meetingTranscription = path.startsWith("/api/v1/meetings/")
+        && path.substring("/api/v1/meetings/".length()).matches("[^/]+/transcribe");
+    boolean genericSpeech = path.equals("/api/v1/speech") || path.equals("/api/v1/speech/proofread")
+        || path.equals("/api/v1/speech/stream") || speechPreviewPath(path)
+        || contractDraft && path.endsWith("/speech") || meetingTranscription;
     int bodyLimit = contractIntake ? mailuo.workbench.business.contracts.api.ContractIntake.MAX_LEGACY_JSON_BYTES : genericSpeech ? 2_100_000 : 1048576;
     byte[] body = fileUpload ? new byte[0] : raw.getInputStream().readNBytes(bodyLimit + 1);
     if (body.length > bodyLimit) {
@@ -226,7 +230,8 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
     HttpServletRequest request = fileUpload ? raw : new BodyRequest(raw, body);
     // Inference completes through an async dispatch. Caching and copying the response here
     // would deliver an empty 200 before the WAV/transcript exists.
-    if (genericSpeech || path.equals("/api/v1/model/chat/completions")) {
+    if (genericSpeech || path.startsWith("/api/v1/model/") && path.endsWith("/completions")
+        || path.equals("/api/v1/admin/models/company-usage")) {
       auditContentStream(request, response, chain);
       return;
     }
@@ -237,7 +242,8 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
     JsonNode data = null;
     // 私人对话内容由本人会话隔离，审计只记录访问元数据。
     boolean privateConversation = path.equals("/api/v1/agent/conversations")
-        || path.startsWith("/api/v1/agent/conversations/") || genericSpeech;
+        || path.startsWith("/api/v1/agent/conversations/") || genericSpeech
+        || path.equals("/api/v1/meetings") || path.startsWith("/api/v1/meetings/");
     try {
       if (!privateConversation && !contractIntake && !contractDraft && body.length > 0 && raw.getContentType() != null
           && raw.getContentType().toLowerCase(Locale.ROOT).contains("json")) {

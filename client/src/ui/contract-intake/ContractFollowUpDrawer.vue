@@ -6,7 +6,7 @@ import { ArrowRight, Calendar, Check, EditPen, RefreshRight } from '@element-plu
 import { ElAlert, ElButton, ElDatePicker, ElForm, ElFormItem, ElIcon, ElInput, ElTag } from 'element-plus'
 import type { FollowUpNode, FollowUpPlan } from '../../api/contract-follow-up'
 import { errorMessage } from '../../api/workstation'
-import { isRecordedAcceptance, loadFollowUp, loadTaskFollowUp, updateFollowUpDate } from '../../application/contract-follow-up'
+import { createFollowUpDateSubmission, isRecordedAcceptance, loadFollowUp, loadTaskFollowUp } from '../../application/contract-follow-up'
 import ContractChatActualForm from './ContractChatActualForm.vue'
 import ContractActualReceipt from './ContractActualReceipt.vue'
 import ContractFulfillmentDialog from './ContractFulfillmentDialog.vue'
@@ -18,6 +18,7 @@ const plan = ref<FollowUpPlan>()
 const error = ref('')
 const busy = ref(false)
 const editingPlan = ref<FollowUpNode>()
+let submitPlanDate = createFollowUpDateSubmission()
 const editingActual = ref<string>()
 const receiptNodeId = ref<string>()
 const savingForm = computed(() => busy.value && !!(editingActual.value || editingPlan.value))
@@ -75,6 +76,7 @@ onMounted(load)
 function editPlan(node: FollowUpNode) {
   receiptNodeId.value = undefined
   editingPlan.value = node
+  submitPlanDate = createFollowUpDateSubmission()
   editingActual.value = undefined
   date.value = node.plannedOn
   evidence.value = ''
@@ -93,7 +95,7 @@ async function savePlan() {
   busy.value = true
   error.value = ''
   try {
-    plan.value = await updateFollowUpDate(plan.value.contractId, editingPlan.value.id, true, date.value, evidence.value.trim())
+    plan.value = await submitPlanDate(plan.value.contractId, editingPlan.value, true, date.value, evidence.value.trim())
     editingPlan.value = undefined
     editingActual.value = undefined
     emit('changed')

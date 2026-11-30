@@ -21,6 +21,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class ProjectConfiguration {
+  @Bean(initMethod="initializeIndexes")
+  mailuo.workbench.business.projects.adapter.out.mongo.MongoDesignDocuments designDocuments(MongoDatabase database) {
+    return new mailuo.workbench.business.projects.adapter.out.mongo.MongoDesignDocuments(database);
+  }
+  @Bean ProjectDesignWork projectDesignWork(Projects projects, ExecuteProjects execution, DirectoryRoster directory,
+      DesignDocuments documents, mailuo.workbench.platform.task.api.ProjectWorkItems tasks, Clock clock) {
+    return new ProjectDesignWork(projects,execution,directory,documents,tasks,clock);
+  }
   @Bean MongoProjects projectStore(MongoDatabase database, JsonMapper json) { return new MongoProjects(database, json); }
   @Bean MongoProjectExecution projectExecutionStore(MongoDatabase database,JsonMapper json){return new MongoProjectExecution(database,json);}
   @Bean ExecuteProjects executeProjects(Projects projects,ProjectExecutionStore store,ResourceAccess access,DirectoryRoster directory,Clock clock,

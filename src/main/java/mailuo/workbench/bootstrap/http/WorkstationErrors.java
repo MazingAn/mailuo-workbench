@@ -4,6 +4,8 @@ import com.mongodb.MongoSocketException;
 import com.mongodb.MongoTimeoutException;
 import java.util.Map;
 import java.util.UUID;
+import mailuo.workbench.ai.conversation.application.TurnIntent;
+import mailuo.workbench.ai.modelgateway.api.ModelExecution;
 import mailuo.workbench.platform.identity.api.InvalidSessionException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +16,28 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public final class WorkstationErrors {
+  @ExceptionHandler(ModelExecution.Blocked.class)
+  public ResponseEntity<Map<String, String>> modelBlocked(ModelExecution.Blocked blocked) {
+    return intentUnavailable(IntentCompletionGateway.modelFailure(blocked));
+  }
+
+  @ExceptionHandler(TurnIntent.Unavailable.class)
+  public ResponseEntity<Map<String, String>> intentUnavailable(TurnIntent.Unavailable failure) {
+    HttpStatus status = switch (failure.reason()) {
+      case NOT_AUTHORIZED -> HttpStatus.FORBIDDEN;
+      case DAILY_QUOTA -> HttpStatus.TOO_MANY_REQUESTS;
+      case INVALID_CONTEXT -> HttpStatus.BAD_REQUEST;
+      case NO_DEFAULT, TIMEOUT, INTERRUPTED, UNAVAILABLE, INVALID_PLAN -> HttpStatus.SERVICE_UNAVAILABLE;
+    };
+    return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+        .body(Map.of("code", "INTENT_" + failure.reason().name(), "message", failure.publicMessage()));
+  }
+
+  @ExceptionHandler(mailuo.workbench.business.invoices.api.FinanceLedger.Missing.class)
+  public ResponseEntity<Map<String,String>> missingFinanceItem() {
+    return ResponseEntity.status(404).cacheControl(CacheControl.noStore())
+        .body(Map.of("code","FINANCE_NOT_FOUND","message","找不到可访问的财务资料"));
+  }
   @ExceptionHandler(mailuo.workbench.business.invoices.api.InvoiceFile.Missing.class)
   public ResponseEntity<Map<String,String>> missingInvoice(){return ResponseEntity.status(404).cacheControl(CacheControl.noStore()).body(Map.of("code","INVOICE_NOT_FOUND","message","找不到可访问的发票资料"));}
   @ExceptionHandler(mailuo.workbench.business.projects.api.ProjectReferences.Missing.class)

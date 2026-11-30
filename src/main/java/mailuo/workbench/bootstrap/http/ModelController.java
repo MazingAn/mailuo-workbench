@@ -4,11 +4,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import mailuo.workbench.ai.modelgateway.api.ModelExecution.DefaultModel;
 import mailuo.workbench.ai.modelgateway.application.ModelGateway;
+import mailuo.workbench.ai.modelgateway.api.ModelAccounting;
+import mailuo.workbench.ai.modelgateway.api.ModelAccounting.PersonalWork;
 import mailuo.workbench.ai.modelgateway.domain.ModelRoute;
 import mailuo.workbench.ai.modelgateway.port.out.ModelStore;
 import mailuo.workbench.platform.identity.adapter.in.http.BearerSessionToken;
 import mailuo.workbench.platform.identity.api.Actor;
-import mailuo.workbench.platform.identity.application.SessionAuthenticator;
+import mailuo.workbench.platform.identity.api.Identity;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
@@ -17,9 +19,9 @@ import tools.jackson.databind.JsonNode;
 public final class ModelController {
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ModelController.class);
   private final ModelGateway gateway;
-  private final SessionAuthenticator identity;
+  private final Identity identity;
 
-  public ModelController(ModelGateway gateway, SessionAuthenticator identity) {
+  public ModelController(ModelGateway gateway, Identity identity) {
     this.gateway = gateway;
     this.identity = identity;
   }
@@ -98,6 +100,26 @@ public final class ModelController {
   public List<Map<String, Object>> myUsage(HttpServletRequest r) {
     var actor = actor(r);
     return gateway.usage(actor, actor.employeeId(), 30);
+  }
+
+  @GetMapping("/api/v1/admin/models/company-usage")
+  public ModelAccounting.Report companyUsage(HttpServletRequest r,
+      @RequestParam(required=false) java.time.LocalDate from,@RequestParam(required=false) java.time.LocalDate to) {
+    return gateway.companyUsage(actor(r),from,to);
+  }
+
+  @PostMapping("/api/v1/model/action-draft/completions")
+  public JsonNode actionDraft(HttpServletRequest r,@RequestBody JsonNode body) {
+    return personalCompletion(r,body,PersonalWork.ACTION_DRAFT);
+  }
+  @PostMapping("/api/v1/model/pending-interpretation/completions")
+  public JsonNode pendingInterpretation(HttpServletRequest r,@RequestBody JsonNode body) {
+    return personalCompletion(r,body,PersonalWork.PENDING_INTERPRETATION);
+  }
+  private JsonNode personalCompletion(HttpServletRequest r,JsonNode body,PersonalWork work) {
+    var result = gateway.complete(actor(r),body,work);
+    actor(r);
+    return result;
   }
 
   @PostMapping("/api/v1/model/chat/completions")

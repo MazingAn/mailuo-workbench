@@ -12,6 +12,12 @@ create table if not exists auth_grants (
     effective_until timestamptz
 );
 create index if not exists auth_grants_person on auth_grants(person_id);
+create table if not exists auth_grant_requests (
+    created_by varchar(256) not null, request_id uuid not null, grant_id uuid not null,
+    parameters text[] not null, created_at timestamptz not null default now(), revoked_at timestamptz,
+    primary key (created_by, request_id)
+);
+create index if not exists auth_grant_requests_grant on auth_grant_requests(grant_id);
 create table if not exists operation_audit (
     id uuid primary key, actor_id varchar(256), occurred_at timestamptz not null default now(),
     completed_at timestamptz, method varchar(8) not null, action varchar(250) not null,
@@ -42,7 +48,37 @@ create table if not exists model_calls (
     occurred_at timestamptz not null default now(), completed_at timestamptz,
     state varchar(24) not null, reserved_tokens bigint not null,
     input_tokens bigint, output_tokens bigint, reported boolean not null default false,
-    cost numeric(20,8), currency varchar(12) not null, error_code varchar(48)
+    cost numeric(38,12), currency varchar(12) not null, error_code varchar(48)
 );
+do $meter_precision$
+begin
+    if exists(select 1 from pg_attribute where attrelid='model_calls'::regclass and attname='cost'
+        and format_type(atttypid,atttypmod) <> 'numeric(38,12)') then
+        alter table model_calls alter column cost type numeric(38,12);
+    end if;
+end
+$meter_precision$;
 create index if not exists model_calls_person_time on model_calls(person_id,occurred_at);
+alter table model_calls add column if not exists meeting_operation varchar(16)
+    check (meeting_operation in ('AGENDA','INSIGHTS','MINUTES'));
+create index if not exists model_calls_meeting_time on model_calls(occurred_at) where meeting_operation is not null;
+alter table model_calls add column if not exists work_type varchar(40);
+create index if not exists model_calls_company_time on model_calls(occurred_at);
+create table if not exists model_desktop_calls (
+    call_id uuid primary key references model_calls(id), person_id varchar(256) not null, request_id uuid not null,
+    object_scope text not null, route_version bigint not null, input_bytes bigint not null, message_count integer not null,
+    input_price numeric(18,6), output_price numeric(18,6), response_id varchar(256),
+    unique(person_id,request_id)
+);
+create table if not exists meeting_model_budget (
+    singleton boolean primary key check(singleton), daily_limit bigint not null check(daily_limit between 0 and 1000000000),
+    warning_percent integer not null check(warning_percent between 1 and 99), version bigint not null
+);
+insert into meeting_model_budget(singleton,daily_limit,warning_percent,version)
+    values(true,1000000,80,1) on conflict do nothing;
+create table if not exists meeting_asr_usage (
+    scope uuid not null, chunk_id uuid not null, audio_ms bigint not null check(audio_ms >= 0),
+    occurred_at timestamptz not null default now(), primary key(scope,chunk_id)
+);
+create index if not exists meeting_asr_usage_time on meeting_asr_usage(occurred_at);
 insert into infra_schema_version(version) values(1) on conflict do nothing;

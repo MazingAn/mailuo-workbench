@@ -88,11 +88,12 @@ async function refresh() {
   <section class="project-contract-summary" :class="{ 'compact': compact }" aria-label="已确认的合同摘要">
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
     <template v-if="current && !withheld">
-      <header class="project-contract-heading"><div><FileText :size="16" aria-hidden="true" /><h2>关联合同</h2>
+      <header class="project-contract-heading"><div><FileText :size="16" aria-hidden="true" /><h2>关联合同<span v-if="compact">（{{ summaries.length }}）</span></h2>
         <span v-if="link">{{ link.role }}</span>
         <small v-if="link && link.revision !== current.revision" class="project-contract-revision">合同已更新，关联待复核</small></div>
         <ElSelect v-if="summaries.length > 1" :model-value="current.id" aria-label="切换已确认的合同" size="small" @update:model-value="selected = $event">
           <ElOption v-for="item in summaries" :key="item.id" :value="item.id" :label="item.title" /></ElSelect>
+        <slot name="heading-actions" />
       </header>
       <div class="project-contract-title"><strong>{{ current.title }}</strong>
         <span v-if="displayContractNumber(current.number)">{{ displayContractNumber(current.number) }}</span>

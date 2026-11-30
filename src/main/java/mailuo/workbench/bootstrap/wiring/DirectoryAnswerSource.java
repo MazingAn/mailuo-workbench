@@ -33,6 +33,10 @@ final class DirectoryAnswerSource implements DirectoryQuestion.Answers, Resource
 
   @Override public List<Label> search(Actor actor, String query, int limit) { return List.of(); }
 
+  @Override public boolean matchesDepartment(Actor actor, String literal) {
+    return people.departmentManager(actor, literal).status() != WorkplacePeople.ManagerStatus.NOT_FOUND;
+  }
+
   @Override public Summary answer(Actor actor, DirectoryQuestion question) {
     return switch (question.kind()) {
       case COUNT -> summary("count", "在职员工人数", "工作通讯录中，当前可见的在职员工有 " + people.roster(actor).count() + " 人。");
@@ -42,7 +46,7 @@ final class DirectoryAnswerSource implements DirectoryQuestion.Answers, Resource
       case OWN_COMPANY_ROSTER -> summary("own-roster", "本公司在职员工名单",
           "以下只列本公司在职人员。"+rosterText(people.roster(actor)));
       case DEPT_COUNT, DEPT_ROSTER -> departmentAnswer(question, people.departmentRoster(actor, question.department()));
-      case PERSON -> personAnswer(actor, question).summary();
+      case PERSON, PERSON_ID -> personAnswer(actor, question).summary();
       case MANAGER -> {
         var query = question.department();
         var manager = people.departmentManager(actor, query);
@@ -52,11 +56,12 @@ final class DirectoryAnswerSource implements DirectoryQuestion.Answers, Resource
   }
 
   @Override public Resolution resolveQuestion(Actor actor, DirectoryQuestion question) {
-    return question.kind() == Kind.PERSON ? personAnswer(actor, question) : DirectoryQuestion.Answers.super.resolveQuestion(actor, question);
+    return question.kind() == Kind.PERSON || question.kind() == Kind.PERSON_ID ? personAnswer(actor, question) : DirectoryQuestion.Answers.super.resolveQuestion(actor, question);
   }
 
   private Resolution personAnswer(Actor actor, DirectoryQuestion question) {
     var matches = people.byExactNameOrId(actor, question.subject());
+    if (question.kind() == Kind.PERSON_ID) matches = matches.stream().filter(p -> p.id().equals(question.subject())).toList();
     return employeeMatches(question, matches);
   }
 
@@ -68,15 +73,17 @@ final class DirectoryAnswerSource implements DirectoryQuestion.Answers, Resource
   }
 
   private Resolution employeeMatches(DirectoryQuestion question, List<WorkplacePeople.Person> matches) {
-    var answer = summary("p/" + question.subject(), "员工工作身份", identityText(matches));
-    return new Resolution(answer, matches.size() > 1, matches.isEmpty());
+    var displayed = new java.util.ArrayList<DirectoryQuestion.EmployeeOption>();
+    var answer = summary((question.kind() == Kind.PERSON_ID ? "i/" : "p/") + question.subject(), "员工工作身份", identityText(matches, displayed));
+    return new Resolution(answer, matches.size() > 1, matches.isEmpty(), displayed);
   }
 
-  private static String identityText(List<WorkplacePeople.Person> matches) {
+  private static String identityText(List<WorkplacePeople.Person> matches, List<DirectoryQuestion.EmployeeOption> displayed) {
     if (matches.isEmpty())
       return "当前可见的在职员工工作通讯录中，没有与该姓名或员工编号完全匹配的记录。请核对姓名或员工编号。";
     if (matches.size() == 1) {
       var person = matches.getFirst();
+      displayed.add(new DirectoryQuestion.EmployeeOption(person.id(), person.name()));
       String department = person.organizationName() == null ? "未登记" : person.organizationName();
       String positions = person.positions().isEmpty() ? "未登记" : String.join("、", person.positions());
       String answer = "在职员工" + person.name() + "（员工编号 " + person.id() + "），主归属部门：" + department
@@ -94,6 +101,7 @@ final class DirectoryAnswerSource implements DirectoryQuestion.Answers, Resource
         break;
       }
       text.append('\n').append(line);
+      displayed.add(new DirectoryQuestion.EmployeeOption(person.id(), person.name()));
     }
     return text.toString();
   }

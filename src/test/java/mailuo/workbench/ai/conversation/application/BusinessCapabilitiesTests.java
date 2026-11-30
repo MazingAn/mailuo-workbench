@@ -21,12 +21,15 @@ class BusinessCapabilitiesTests {
   @Test void registerOnceAndOpenOnlyAnExactUnqualifiedReadMenu() {
     var submitted = register(menu("approval.own","我的申请"));
     var catalog = new BusinessCapabilities(List.of(() -> List.of(submitted)));
-    for (String text : List.of("我的申请","请帮我打开我的申请。","看看 我的申请？"))
+    for (String text : List.of("我的申请","请帮我打开我的申请。","看看 我的申请？","我有哪些申请？","请问我的申请都有哪些呢？",
+        "我目前还有哪几项申请"))
       assertEquals(submitted,catalog.direct(text).orElseThrow());
-    for (String text : List.of("删除我的申请","看看我去年的申请","看看我的申请，再发给周工","打开我的申请里的金额","其他人的申请"))
+    for (String text : List.of("删除我的申请","看看我去年的申请","看看我的申请，再发给周工","打开我的申请里的金额","其他人的申请",
+        "他有哪些申请","我有哪些本周到期的申请","我有哪些申请需要转交","我有哪些申请和待办","复述“我有哪些申请”","如果我有申请呢"))
       assertTrue(catalog.direct(text).isEmpty());
     var ambiguous = new BusinessCapabilities(List.of(() -> List.of(submitted,register(menu("another.read","我的申请")))));
     assertTrue(ambiguous.direct("我的申请").isEmpty());
+    assertTrue(ambiguous.direct("我有哪些申请").isEmpty());
     assertThrows(IllegalArgumentException.class,() -> new BusinessCapabilities(List.of(() -> List.of(submitted,submitted))));
     assertThrows(IllegalArgumentException.class,() -> new BusinessCapabilities(List.of(() -> List.of(register(menu("employee.count","测试"))))));
   }

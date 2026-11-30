@@ -15,7 +15,7 @@ import mailuo.workbench.platform.identity.api.Actor;
 
 /** First handle unambiguous local operations. An interpreter may propose a capability, never a fact or URL. */
 public final class TurnPlanner {
-  public enum Mode { HARNESS, PUBLISH, HYBRID, GROUND }
+  public enum Mode { HARNESS, PUBLISH, HYBRID, GROUND, INFER }
   public enum Strategy { LOCAL, MODEL, HYBRID }
   record Route(Mode mode, Strategy strategy, Capability capability, Candidate candidate, List<Ref> references, List<Ref> evidence, ContractCustomer.Lookup lookup,
                List<Work> work, String registeredId, BusinessCapabilities.Status outcome,List<Ref> relationEvidence) {
@@ -51,6 +51,9 @@ public final class TurnPlanner {
   private final ContractRegisterQuestion.Answers register;
   private final ContractCustomer.Directory customers;
   private final FinalizeTurn verifier;
+  private final List<Ref> verifiedHistory;
+  private final boolean desktopExecution;
+  private final TurnIntent.Exchange desktopInference;
 
   public TurnPlanner(PrepareTurn local, TurnIntent.Interpreter interpreter, TurnIntent.Resources lookup, ResourceContexts resources, FinalizeTurn verifier) {
     this(local, interpreter, lookup, resources, verifier, null);
@@ -66,6 +69,14 @@ public final class TurnPlanner {
   }
   public TurnPlanner(PrepareTurn local, TurnIntent.Interpreter interpreter, TurnIntent.Resources lookup, ResourceContexts resources,
       FinalizeTurn verifier, ContractRegisterQuestion.Answers register, ContractCustomer.Directory customers, BusinessCapabilities capabilities) {
+    this(local,interpreter,lookup,resources,verifier,register,customers,capabilities,null,null);
+  }
+  private TurnPlanner(PrepareTurn local, TurnIntent.Interpreter interpreter, TurnIntent.Resources lookup, ResourceContexts resources,
+      FinalizeTurn verifier, ContractRegisterQuestion.Answers register, ContractCustomer.Directory customers, BusinessCapabilities capabilities,
+      List<Ref> verifiedHistory, TurnIntent.Exchange desktopInference) {
+    this.verifiedHistory = verifiedHistory;
+    this.desktopInference = desktopInference;
+    this.desktopExecution = desktopInference != null;
     this.capabilities = capabilities;
     this.customers = customers;
     this.register = register;
@@ -77,6 +88,12 @@ public final class TurnPlanner {
     this.verifier = verifier;
   }
   static boolean quotedTask(String text) { return QUOTED_TASK.matcher(text.strip()).matches(); }
+  TurnPlanner withDesktopInference(TurnIntent.Exchange exchange) {
+    return new TurnPlanner(local,interpreter,lookup,resources,verifier,register,customers,capabilities,verifiedHistory,exchange);
+  }
+  public TurnPlanner withVerifiedHistory(List<Ref> references) {
+    return new TurnPlanner(local,interpreter,lookup,resources,verifier,register,customers,capabilities,List.copyOf(references),desktopInference);
+  }
   private static Route publish(Capability capability, Candidate candidate, boolean interpreted) {
     return new Route(Mode.PUBLISH, interpreted ? Strategy.HYBRID : Strategy.LOCAL, capability, candidate, List.of(), List.of());
   }
@@ -91,7 +108,7 @@ public final class TurnPlanner {
     return new Route(Mode.HARNESS, Strategy.MODEL, capability, null, List.of(), List.of());
   }
   private static Capability directoryType(DirectoryQuestion query) {
-    return switch (query.kind()) { case COUNT, OWN_COMPANY_COUNT -> Capability.COUNT; case ROSTER, OWN_COMPANY_ROSTER -> Capability.ROSTER; case PERSON -> Capability.PERSON;
+    return switch (query.kind()) { case COUNT, OWN_COMPANY_COUNT -> Capability.COUNT; case ROSTER, OWN_COMPANY_ROSTER -> Capability.ROSTER; case PERSON, PERSON_ID -> Capability.PERSON;
       case DEPT_COUNT -> Capability.DEPT_COUNT; case DEPT_ROSTER -> Capability.DEPT_ROSTER; case MANAGER -> Capability.MANAGER; };
   }
 
@@ -107,7 +124,7 @@ public final class TurnPlanner {
              ContractProjectRequest.Anchor anchor) {
     if (hints == null || hints.size() > 24 || hints.stream().anyMatch(h -> h == null || !h.valid(prompt)))
       throw new IllegalArgumentException("客户匹配片段无效");
-    if (modern && customers != null && register != null && refs.isEmpty() && !hints.isEmpty() && !prompt.contains("\n<对话附件")
+    if (!desktopExecution && modern && customers != null && register != null && refs.isEmpty() && !hints.isEmpty() && !prompt.contains("\n<对话附件")
         && !textTransformation(prompt) && !draftOnly(prompt) && !requestsStateTransition(prompt)) {
       var literals = hints.stream().map(ContractCustomer.Mention::literal).distinct().toList();
       if (literals.size() == 1) {
@@ -130,33 +147,54 @@ public final class TurnPlanner {
   }
 
   public record ScopedPart(String reply, List<Ref> references, String employeeLiteral) {}
-  public record Scoped(String mode, String capability, String reply, List<Ref> references, List<ScopedPart> parts) {
-    public Scoped(String mode, String capability, String reply, List<Ref> references) { this(mode,capability,reply,references,List.of()); }
+  public record Scoped(String mode, String capability, String reply, List<Ref> references, List<ScopedPart> parts,
+                       boolean awaitingEmployee, String awaitingOperation) {
+    public Scoped(String mode, String capability, String reply, List<Ref> references, List<ScopedPart> parts, boolean awaitingEmployee) {
+      this(mode,capability,reply,references,parts,awaitingEmployee,null);
+    }
+    public Scoped(String mode, String capability, String reply, List<Ref> references) { this(mode,capability,reply,references,List.of(),false); }
   }
   private static ScopedPart scopedPart(String clause, Candidate candidate, FinalizeTurn.Verified answer) {
     var subject = answer.exactEmployeeMiss() && candidate.directory() != null ? candidate.directory().subject() : null;
     return new ScopedPart(answer.text(),answer.references(),subject != null && clause.contains(subject) ? subject : null);
   }
-  private static Scoped scopedAnswer(String capability, List<ScopedPart> parts) {
+  private static Scoped scopedAnswer(String capability, List<ScopedPart> parts, boolean awaitingEmployee) {
     String text = parts.stream().map(ScopedPart::reply).collect(java.util.stream.Collectors.joining("\n\n"));
     var refs = parts.stream().flatMap(part -> part.references().stream()).distinct().toList();
-    return new Scoped("ANSWER",capability,text,refs,parts.stream().anyMatch(p -> p.employeeLiteral() != null) ? List.copyOf(parts) : List.of());
+    return new Scoped("ANSWER",capability,text,refs,parts.stream().anyMatch(p -> p.employeeLiteral() != null) ? List.copyOf(parts) : List.of(),awaitingEmployee);
   }
 
   public Scoped scopedEmployee(Actor actor, String literal, List<DirectoryQuestion.EmployeeHint> hints) {
     var query = DirectoryQuestion.person(literal);
     DirectoryQuestion.EmployeeHint.validate(List.of(literal), hints);
     var checked = verifier.withEmployeeHints(hints).verify(actor, new Candidate(query));
-    return new Scoped("ANSWER",Capability.PERSON.id(),checked.text(),checked.references());
+    return new Scoped("ANSWER",Capability.PERSON.id(),checked.text(),checked.references(),List.of(),"NEEDS_INPUT".equals(checked.issue()));
+  }
+
+  List<DirectoryQuestion.EmployeeOption> scopedEmployeeOptions(Actor actor, Turn last) {
+    return verifier.employeeOptions(actor, last);
+  }
+
+  Scoped scopedSelection(Actor actor, Turn last, ScopedTurns.Selection decision) {
+    var options = scopedEmployeeOptions(actor, last);
+    if (options.isEmpty() || decision.action() == ScopedTurns.Action.SELECT && options.stream().noneMatch(option -> option.id().equals(decision.value())))
+      throw new IllegalStateException("该员工选项已不可用，请刷新后重新选择。");
+    var selection = new EmployeeSelection(last.id(), last.references(), decision.value(), decision.action() == ScopedTurns.Action.CANCEL);
+    var checked = verifier.verify(actor, new Candidate(selection));
+    return new Scoped("ANSWER",Capability.PERSON.id(),checked.text(),checked.references(),List.of(),"NEEDS_INPUT".equals(checked.issue()));
   }
 
   public Scoped planScoped(Actor actor, String prompt, List<Ref> refs, String scene, List<Ref> previousReferences) {
+    return planScoped(actor, prompt, refs, scene, previousReferences, null);
+  }
+
+  Scoped planScoped(Actor actor, String prompt, List<Ref> refs, String scene, List<Ref> previousReferences, Turn last) {
     if (!List.of("CONTRACT_INTAKE", "CONTRACT_FOLLOW_UP").contains(scene) || prompt == null || prompt.isBlank()
         || prompt.length() > 16000 || refs == null || refs.size() > 8 || refs.stream().anyMatch(r -> !ResourceContexts.validId(r)))
       throw new IllegalArgumentException("专用对话预处理参数无效");
     var prior = previousReferences == null ? List.<Ref>of() : previousReferences;
     if (prior.size() > 50 || prior.stream().anyMatch(r -> !ResourceContexts.validId(r))) throw new IllegalArgumentException("上轮来源无效");
-    var route = plan(actor, prompt.strip(), refs, null, true, scene, prior);
+    var route = plan(actor, prompt.strip(), refs, last, true, scene, prior);
     var capability = route.operation();
     if (route.mode() == Mode.GROUND) return new Scoped("ANSWER", capability, "请提供客户的 CRM 登记姓名或编号，或在输入框引用该客户。", List.of());
     if (!route.work().isEmpty()) {
@@ -173,11 +211,17 @@ public final class TurnPlanner {
           parts.add(new ScopedPart("关于「"+work.clause()+"」"+reason,List.of(),null));
         }
       }
-      return scopedAnswer(capability,parts);
+      return scopedAnswer(capability,parts,false);
     }
     if (route.mode() == Mode.PUBLISH) {
       var verified = verifier.verify(actor, route.candidate());
-      return scopedAnswer(capability,List.of(scopedPart(prompt,route.candidate(),verified)));
+      var candidate = route.candidate();
+      boolean awaitingEmployee = Capability.PERSON.id().equals(candidate.awaitingCapability())
+          || route.capability() == Capability.PERSON && "NEEDS_INPUT".equals(verified.issue());
+      var scoped = scopedAnswer(capability,List.of(scopedPart(prompt,candidate,verified)),awaitingEmployee);
+      if (!awaitingEmployee && candidate.awaitingCapability() != null)
+        return new Scoped(scoped.mode(),capability,scoped.reply(),scoped.references(),scoped.parts(),false,candidate.awaitingCapability());
+      return scoped;
     }
     if (route.capability() == Capability.NOTE || route.capability() == Capability.INTERVIEW)
       return new Scoped("ANSWER", capability, "这项办理需要在普通对话或对应业务入口核对办理卡。当前没有写入记录。", List.of());
@@ -201,6 +245,15 @@ public final class TurnPlanner {
                          List<Ref> prior, TurnIntent.Decision proposed, boolean allowBatch, ContractProjectRequest.Anchor anchor) {
     int attachment = prompt.indexOf("\n<对话附件");
     String question = attachment < 0 ? prompt : prompt.substring(0, attachment).strip();
+    if (desktopExecution && (allowBatch || proposed != null)) {
+      if (!refs.isEmpty() && resources.authorized(actor,refs).size() != refs.stream().distinct().count())
+        throw new TurnIntent.Unavailable(TurnIntent.Failure.INVALID_CONTEXT);
+      // Every desktop utterance enters the model planner before any local business handler.
+      // Attachment bodies are evidence for the eventual handler, never planner instructions.
+      String intentText = question.isBlank() && attachment >= 0 ? "本轮仅提供了对话附件。" : question;
+      return semanticPlan(actor,intentText,refs,last,scene,prior,proposed,allowBatch,anchor,attachment,null,
+          previousTopic(actor,last,prior,intentText),true);
+    }
     if (quotedTask(question) || question.isBlank() || (attachment < 0 && GENERAL_TASK.matcher(question).matches()
         && refs.isEmpty() && !question.matches(".*(?:公司|部门|合同|项目|客户|员工|当前|这份|这个|那个).*")))
       return harness(Capability.GENERAL);
@@ -281,7 +334,12 @@ public final class TurnPlanner {
     }
     Topic previous = previousTopic(actor,last,prior,question);
     String slot = question.replaceFirst("^(?:(?:我(?:说的|指的|的意思)|刚才说的|指的|具体)(?:是)|就是|是)[：:，, ]*", "");
-    if (last!=null && verifier!=null && Capability.PERSON.id().equals(last.awaitingCapability())
+    if (attachment < 0 && refs.isEmpty() && EmployeeSelection.active(last)) {
+      var selection = EmployeeSelection.reply(last, question);
+      if (selection != null) return publish(Capability.PERSON, new Candidate(selection), false);
+    }
+    if (last!=null && last.references().isEmpty() && refs.isEmpty() && attachment<0
+        && verifier!=null && Capability.PERSON.id().equals(last.awaitingCapability())
         && slot.matches("[\\p{L}0-9·_-]{1,64}[。.!！]?")) {
       String term=slot.replaceFirst("[。.!！]$","");
       if (verifier.hasExactEmployee(actor,term))
@@ -321,9 +379,11 @@ public final class TurnPlanner {
   }
 
   private Topic previousTopic(Actor actor, Turn last, List<Ref> prior, String question) {
-    return last != null && last.awaitingCapability() != null
-        ? Capability.find(last.awaitingCapability()).map(c -> new Topic(c, "", null)).orElse(null)
-        : previous(actor, last == null ? prior : last.references(), question);
+    if (last != null && last.awaitingCapability() != null)
+      return Capability.find(last.awaitingCapability()).map(c -> new Topic(c,"",null)).orElse(null);
+    var sources = last == null ? prior : last.references();
+    if (desktopExecution && sources.isEmpty() && verifiedHistory != null) sources = verifiedHistory;
+    return previous(actor,sources,question);
   }
 
   private Route semanticPlan(Actor actor, String question, List<Ref> refs, Turn last, String scene,
@@ -331,8 +391,9 @@ public final class TurnPlanner {
       int attachment, TurnMentions.Discovery discovery, Topic previous, boolean requireProposal) {
     // The planner needs the previous topic and selected resource types. No prior answers, roster, amount, or attachment body.
     try {
-      if (discovery == null) discovery = mentions.discover(actor, question, refs);
+      if (discovery == null) discovery = desktopExecution ? mentions.hints(actor, question, refs, null) : mentions.discover(actor, question, refs);
     } catch (TurnIntent.Clarify ambiguous) {
+      if (desktopExecution) throw new TurnIntent.Unavailable(TurnIntent.Failure.INVALID_CONTEXT);
       return message(Capability.CLARIFY, ambiguous.getMessage(), false);
     }
     var grounded = discovery.targets();
@@ -376,16 +437,39 @@ public final class TurnPlanner {
       return new TurnIntent.Mention(label.reference().kind(), literal);
     }).filter(m -> !m.literal().isEmpty()).distinct().toList();
     var priorCapability = anchor != null ? Capability.LINKED_PROJECTS.id() : previous == null ? "" : previous.capability.id();
+    if (last != null && last.awaitingCapability() != null && capabilities.find(last.awaitingCapability()).isPresent())
+      priorCapability = last.awaitingCapability();
     if (last != null && !last.parts().isEmpty()) {
       var priorSources=resources.authorized(actor,last.references());
       for (var source:priorSources) if (!kinds.contains(source.kind())) kinds.add(source.kind());
     }
-    var context = new TurnIntent.Context(priorCapability, "", kinds, matched);
+    var pastTargets = verifiedHistory != null ? verifiedHistory : last == null ? List.<Ref>of() : ContextTargets.history(List.of(last));
+    var objects = verifier == null ? null : verifier.targets();
+    String previousDepartment = previous != null && switch (previous.capability()) {
+      case MANAGER, DEPT_COUNT, DEPT_ROSTER -> true;
+      default -> false;
+    } ? previous.subject() : "";
+    var context = new TurnIntent.Context(priorCapability, previousDepartment, kinds, matched,
+        objects == null ? List.of() : objects.available(actor,refs,true),
+        objects == null ? List.of() : objects.available(actor,pastTargets,false),
+        last != null && last.awaitingCapability() != null && last.awaitingCapability().equals(priorCapability));
     TurnIntent.Decision decision;
     try {
-      decision = proposed == null ? interpreter.interpret(actor, question, context) : proposed;
+      if (proposed != null) decision = proposed;
+      else if (desktopExecution) {
+        decision = interpreter.interpret(actor, question, context, desktopInference);
+        desktopInference.requireReviewed();
+      }
+      else decision = interpreter.interpret(actor, question, context);
     } catch (TurnIntent.Unavailable failure) {
-      if (allowBatch && attachment<0) {
+      if (desktopExecution && failure instanceof TurnIntent.InvalidProposal) desktopInference.requireReviewed();
+      if (failure instanceof TurnIntent.InvalidProposal invalid && invalid.missing()!=null && refs.isEmpty()
+          && pastTargets.isEmpty() && !discovery.overflow() && named.isEmpty() && objects!=null) {
+        var missing=invalid.missing();
+        if (missing.literals().stream().allMatch(literal->objects.match(actor,missing.kind(),literal).exactMiss()))
+          return message(Capability.CLARIFY,"这组查询尚未执行，请明确要查询的"+objectField(missing.kind())+"。",true);
+      }
+      if (!desktopExecution && allowBatch && attachment<0) {
         var partial=localRemainder(actor,question,refs,last,scene,prior,failure);
         if (partial!=null) return partial;
       }
@@ -393,9 +477,16 @@ public final class TurnPlanner {
         return message(Capability.CLARIFY,failure.publicMessage()+"请补充要查的对象或办理目标。",true);
       throw failure;
     }
+    // Quoted text belongs to the requested text transformation, including any commands it contains.
+    if (desktopExecution && quotedTask(question) && decision.type() != Capability.GENERAL)
+      return harness(Capability.GENERAL);
     if (decision.type() == Capability.BATCH) {
       if (!allowBatch || !TurnClauses.covers(question, decision.steps()) || quotedTask(question))
         return message(Capability.CLARIFY, "请分开说明要查询的资料和要办理的事项。", true);
+      if (objects!=null && refs.isEmpty() && pastTargets.isEmpty() && !discovery.overflow() && named.isEmpty()) {
+        var missing = missingBatchInput(actor,decision.steps(),objects);
+        if (missing!=null) return missing;
+      }
       var work = new ArrayList<Work>();
       for (var step : decision.steps()) {
         Route part;
@@ -416,17 +507,46 @@ public final class TurnPlanner {
       return batch(question, work);
     }
     boolean inheritedLiteral=proposed!=null && decision.binding()!=null && decision.binding().use()==TurnIntent.BindingUse.SUBJECT_LITERAL;
+    if (decision.target() != null) return targeted(actor, question, decision, refs, pastTargets);
     if (decision.diagnostic()!=null)
       return diagnostic(decision,question);
     if (decision.type() == Capability.REGISTERED) {
       var handler = capabilities.find(decision.capability());
       if (handler.isEmpty()) return message(Capability.UNSUPPORTED,"该能力目前不可用。",true);
-      return registered(actor,question,decision.subject(),refs,handler.get(),true,inheritedLiteral);
+      var reviewHistory = desktopExecution && proposed == null && allowBatch && refs.isEmpty() && attachment < 0
+          && named.isEmpty() && desktopInference.hasRemainingAttempt() ? pastTargets : List.<Ref>of();
+      return registered(actor,question,decision.subject(),refs,handler.get(),true,inheritedLiteral,null,reviewHistory);
     }
     String subject = decision.subject();
     var capability = decision.type();
     // Explicitly changing the state of a record cannot be executed by appending a note.
     if (capability != Capability.SCENE && requestsStateTransition(question) && !question.matches("(?s).*(?:如何|怎么|能否|可不可以|能不能|示例|举例).*")) capability = Capability.ACTION;
+    String recordKind = desktopExecution ? switch (capability) {
+      case PROJECT, AMOUNT -> "PROJECT";
+      case CONTRACT -> "CONTRACT";
+      case CUSTOMER -> "CUSTOMER";
+      default -> null;
+    } : null;
+    if (desktopExecution && discovery.overflow()) {
+      // A truncated cross-domain hint page cannot establish uniqueness or authorize an unfiltered ledger read.
+      String domain = switch (capability) {
+        case COUNT, ROSTER, DEPT_COUNT, DEPT_ROSTER -> "CUSTOMER";
+        default -> recordKind;
+      };
+      if (domain != null) {
+        try { discovery = mentions.hints(actor, question, refs, domain).complete(); }
+        catch (TurnIntent.Clarify ambiguous) { return message(Capability.CLARIFY, ambiguous.getMessage(), true); }
+        named = discovery.named();
+        grounded = discovery.targets();
+      } else if (switch (capability) {
+        case LATEST_CONTRACT, LATEST_ACTIVITY, HIGHEST_CONTRACT, LINKED_PROJECTS, LINK_PROJECT -> true;
+        default -> false;
+      }) return ask(capability,"请引用本次要核对的具体档案，或限定查询范围。");
+    }
+    if (recordKind != null) {
+      named = named.stream().filter(label -> recordKind.equals(label.reference().kind())).toList();
+      grounded = named.isEmpty() ? discovery.selected().stream().filter(label -> recordKind.equals(label.reference().kind())).toList() : named;
+    }
     if (anchor != null && capability == Capability.LINKED_PROJECTS && named.isEmpty() && attachment < 0
         && !TurnObjectBinding.namesNewTarget(question) && !textTransformation(question) && !draftOnly(question))
       return linkedProgress(actor, anchor);
@@ -436,8 +556,9 @@ public final class TurnPlanner {
     Ref priorContract=ledgerRefs.size()==1 && (priorRefs.size()==1 || last!=null && !last.parts().isEmpty()) ? ledgerRefs.getFirst() : null;
     if (capability == Capability.PROJECT && priorContract != null && refs.isEmpty() && named.isEmpty() && subject.isEmpty()
         && !textTransformation(question) && !requestsStateTransition(question)) capability = Capability.LINKED_PROJECTS;
-    boolean reading = switch (capability) {
-      case PROJECT,CONTRACT,CUSTOMER,GENERAL,CLARIFY,SCENE,AMOUNT -> !textTransformation(question) && !requestsStateTransition(question);
+    boolean reading = !textTransformation(question) && !requestsStateTransition(question) && switch (capability) {
+      case PROJECT,CONTRACT,CUSTOMER,AMOUNT -> true;
+      case GENERAL,CLARIFY,SCENE -> !desktopExecution;
       default -> false;
     };
     if (reading && inheritedLiteral) {
@@ -449,7 +570,8 @@ public final class TurnPlanner {
     }
     if (reading && named.size() > 1)
       return message(Capability.CLARIFY, "这句话匹配到多份档案，请引用要查询的那一份。", true);
-    if (reading && namesGroundedObject) {
+    if (reading && namesGroundedObject && (recordKind == null || subject.isEmpty() || subject.equalsIgnoreCase(named.getFirst().title())
+        || !"PROJECT".equals(recordKind) && subject.equalsIgnoreCase(named.getFirst().detail()))) {
       var target = named.getFirst().reference();
       if (capability != Capability.AMOUNT || !target.kind().equals("PROJECT")) capability = Capability.valueOf(target.kind());
       refs = List.of(target);
@@ -461,7 +583,7 @@ public final class TurnPlanner {
       var selected = discovery.selected();
       Ref current = selected.size() == 1 ? selected.getFirst().reference()
           : refs.isEmpty() && previous != null ? previous.resource() : null;
-      if (current != null) {
+      if (current != null && (recordKind == null || recordKind.equals(current.kind()))) {
         if (capability != Capability.AMOUNT || !"PROJECT".equals(current.kind())) capability = Capability.valueOf(current.kind());
         subject = "";
         refs = List.of(current);
@@ -471,13 +593,19 @@ public final class TurnPlanner {
         && TurnObjectBinding.namesNewTarget(question))
       return message(Capability.CLARIFY,"请补充本轮要查的档案全名或编号，或在输入框引用它。",true);
     boolean implicitFollowUp = previous != null && previous.resource != null && refs.isEmpty() && TurnObjectBinding.refersToCurrent(question);
-    if ((capability == Capability.CLARIFY || capability == Capability.GENERAL) && implicitFollowUp
+    if (!desktopExecution && (capability == Capability.CLARIFY || capability == Capability.GENERAL) && implicitFollowUp
         && !namesGroundedObject && !textTransformation(question) && !requestsStateTransition(question)) {
       capability = Capability.valueOf(previous.resource.kind());
       subject = "";
     } else if (!inheritedLiteral && grounded.size() == 1 && refs.isEmpty()) {
       refs = List.of(grounded.getFirst().reference());
     }
+    // A validated department from a signed source is a contextual argument. Leave the
+    // literal slot empty so directory scope checks can still detect a new name or filter.
+    boolean useVerifiedDepartment = desktopExecution && !previousDepartment.isEmpty() && previousDepartment.equals(subject)
+        && !question.contains(subject) && refs.isEmpty() && grounded.isEmpty()
+        && (capability == Capability.MANAGER || capability == Capability.DEPT_COUNT || capability == Capability.DEPT_ROSTER);
+    if (useVerifiedDepartment) subject = "";
     // An ambiguous proposal must not silently acquire a department (or another default object).
     if (!inheritedLiteral && !subject.isEmpty() && !question.toLowerCase(java.util.Locale.ROOT).contains(subject.toLowerCase(java.util.Locale.ROOT)))
       return message(capability, "请告诉我要查的对象名称，或在本轮引用对应资料。", true);
@@ -490,11 +618,21 @@ public final class TurnPlanner {
               && DirectoryQuestion.parse(question)==null)
             yield message(Capability.UNSUPPORTED,"工作通讯录只覆盖本公司在职员工，无法据此核实所指客户的人员统计。",true);
           boolean ownDirectory=(capability==Capability.COUNT || capability==Capability.ROSTER) && subject.isEmpty() && named.isEmpty();
+          if (useVerifiedDepartment) {
+            var scope = DirectoryRequestScope.forStatistics(question,"");
+            if (scope.area() == DirectoryRequestScope.Area.UNSUPPORTED)
+              yield message(Capability.UNSUPPORTED,"工作通讯录只提供当前在职人员及主归属部门，无法核实你指定范围的人数或名单。",true);
+            if (!scope.department().isBlank() && !scope.department().equals(previousDepartment)
+                && verifier.matchesDepartment(actor,scope.department()))
+              yield ask(capability,"本轮提到的部门和上轮不同，请确认要查哪个部门。");
+            var kind = capability == Capability.DEPT_COUNT ? DirectoryQuestion.Kind.DEPT_COUNT : DirectoryQuestion.Kind.DEPT_ROSTER;
+            yield publish(capability,new Candidate(new DirectoryQuestion(kind,previousDepartment)),true);
+          }
           yield statistics(question, capability, subject, previous, true, ownDirectory);
         }
         case MANAGER -> {
           if (!DirectoryRequestScope.currentManager(question, subject)) yield managerScopeUnavailable(true);
-          String department = subject.isEmpty() && previous != null && previous.capability == Capability.MANAGER ? previous.subject : subject;
+          String department = subject.isEmpty() ? previousDepartment : subject;
           yield department.isEmpty() ? ask(capability, "你想查哪个部门的负责人？")
               : publish(capability, new Candidate(new DirectoryQuestion(DirectoryQuestion.Kind.MANAGER, department)), true);
         }
@@ -609,11 +747,21 @@ public final class TurnPlanner {
     String detail=hint.fragment().isEmpty()?"这项请求":"“"+hint.fragment()+"”";
     boolean clarify=decision.type()==Capability.CLARIFY;
     if (clarify && hint.reason()==TurnIntent.Gap.OBJECT) {
+      if (hint.inputKind()!=null) {
+        String context=hint.fragment().isEmpty() ? "" : "，以便确认“"+hint.fragment()+"”的指代";
+        return message(Capability.CLARIFY,"请提供"+objectField(hint.inputKind())+context+"。",true);
+      }
+      if (desktopExecution && hint.candidateIds().size() == 1) {
+        var read = capabilities.find(hint.candidateIds().getFirst()).map(BusinessCapabilities.Registration::definition);
+        if (read.isPresent() && read.get().takesOneNamedObject() && !read.get().parameters().isEmpty())
+          return registeredMissing(read.get(),"请提供" + read.get().parameters().getFirst() + "。",true);
+      }
       var options=CapabilityClarification.objectQuestion(hint,question,capabilities.all());
       if (options.isPresent()) return message(Capability.CLARIFY,options.get(),true);
     }
     String message=switch (hint.reason()) {
-      case OBJECT -> clarify ? detail+"具体指哪份业务记录或哪个部门？请给出名称或编号。" : "当前可查资料无法确定"+detail+"对应的业务对象。";
+      case OBJECT -> clarify ? (hint.fragment().isEmpty() ? "请说明要核对的对象，并提供名称或编号。" : "请补充“"+hint.fragment()+"”所指对象的名称或编号。")
+          : "当前可查资料无法确定"+detail+"对应的业务对象。";
       case FILTER -> clarify ? "请说明"+detail+"限定的时间或查询范围。" : "现有查询接口不支持"+detail+"指定的筛选范围。";
       case METRIC -> clarify ? "请说明"+detail+"要按哪个指标或口径统计。" : "已有台账没有提供计算"+detail+"所需的指标或核算口径。";
       case RELATION -> clarify ? "请说明"+detail+"要核对哪两个对象之间的关系。" : "现有业务记录无法核实"+detail+"要求的关联关系。";
@@ -624,8 +772,35 @@ public final class TurnPlanner {
     };
     var domains=hint.candidateIds().stream().map(id->capabilities.all().definitions().stream().filter(d->d.id().equals(id))
         .findFirst().map(BusinessCapabilities.Definition::domain).orElse("")).filter(s->!s.isBlank() && !s.equals("对话")).distinct().toList();
-    if (clarify && domains.size()>1) message+=" 可选范围有"+String.join("、",domains)+"。";
+    if (clarify && hint.reason()!=TurnIntent.Gap.OBJECT && domains.size()>1) message+=" 可选范围有"+String.join("、",domains)+"。";
     return message(decision.type(),message,true);
+  }
+
+  private Route missingBatchInput(Actor actor,List<TurnIntent.Step> steps,ContextTargets objects) {
+    String literal=steps.getFirst().subject();
+    if (literal.isEmpty()) return null;
+    var catalog=capabilities.all();
+    String kind=null;
+    boolean chain=true;
+    for (int i=0;i<steps.size();i++) {
+      var step=steps.get(i);
+      var read=catalog.find(step.capability()).filter(BusinessCapabilities.Definition::takesOneNamedObject).orElse(null);
+      if (read==null || step.target()!=null || !literal.equals(step.subject())) return null;
+      var input=read.targetKinds().getFirst();
+      if (kind!=null && !kind.equals(input)) return null;
+      kind=input;
+      var source=step.binding();
+      if (source==null) {
+        if (!step.clause().contains(literal)) return null;
+      } else if (source.use()!=TurnIntent.BindingUse.SUBJECT_LITERAL || source.sourceStep()<1 || source.sourceStep()>i
+          || !steps.get(source.sourceStep()-1).clause().contains(literal)) return null;
+      if (i>0 && (source==null || source.sourceStep()!=i)) chain=false;
+    }
+    if (!objects.match(actor,kind,literal).exactMiss()) return null;
+    String question="请提供要查询的"+objectField(kind)+"。";
+    var terminal=steps.getLast().definition();
+    // A single registered consumer fed by all preceding reads can resume after the employee supplies the input.
+    return chain && terminal!=null ? registeredMissing(terminal,question,true) : message(Capability.CLARIFY,question,true);
   }
 
   private Route planStep(Actor actor,TurnIntent.Step step,List<TurnIntent.Step> steps,List<Work> completed,
@@ -782,12 +957,93 @@ public final class TurnPlanner {
     return registered(actor,clause,subject,refs,handler,interpreted,false);
   }
 
+  private static Route registeredMissing(BusinessCapabilities.Definition definition, String question, boolean interpreted) {
+    var pending = new Candidate(question,null,false,null,definition.id(),List.of());
+    return new Route(Mode.PUBLISH,interpreted ? Strategy.HYBRID : Strategy.LOCAL,Capability.REGISTERED,pending,
+        List.of(),List.of(),null,List.of(),definition.id(),BusinessCapabilities.Status.NEEDS_INPUT);
+  }
+
   private Route registered(Actor actor, String clause, String subject, List<Ref> refs,
       BusinessCapabilities.Registration handler, boolean interpreted, boolean inheritedLiteral) {
-    var result = handler.prepare(new BusinessCapabilities.Request(actor,clause,subject,refs,inheritedLiteral));
+    return registered(actor,clause,subject,refs,handler,interpreted,inheritedLiteral,null,List.of());
+  }
+
+  private Route registered(Actor actor, String clause, String subject, List<Ref> refs,
+      BusinessCapabilities.Registration handler, boolean interpreted, boolean inheritedLiteral, ContextTargets.Bound binding,
+      List<Ref> reviewHistory) {
+    var definition = handler.definition();
+    if (binding == null && !subject.isEmpty() && definition.takesOneNamedObject()) {
+      String kind = definition.targetKinds().getFirst();
+      var targets = verifier.targets();
+      var match = inheritedLiteral || clause.contains(subject) ? targets.match(actor,kind,subject) : null;
+      var bound = match == null ? null : match.bound();
+      String field = definition.parameters().isEmpty() ? "准确名称或编号" : definition.parameters().getFirst();
+      if (match != null && match.exactMiss() && !reviewHistory.isEmpty()) {
+        var previous = targets.resolve(actor,new TurnIntent.Target(TurnIntent.TargetSource.PREVIOUS,kind),List.of(),reviewHistory);
+        if (previous != null) {
+          var choice = interpreter.reviewObjectSource(actor,new TurnIntent.ObjectSourceReview(clause,subject,definition.id(),kind),desktopInference);
+          if (choice == TurnIntent.ObjectSourceChoice.PREVIOUS) bound = previous;
+          if (choice == TurnIntent.ObjectSourceChoice.ASK)
+            return registeredMissing(definition,"请确认本次要查的对象，并提供" + field + "。",interpreted);
+        }
+      }
+      if (bound == null) {
+        return registeredMissing(definition, "在当前可读资料中无法唯一核对「" + subject + "」，请提供" + field + "。", interpreted);
+      }
+      var entity = bound.entity();
+      if (refs.stream().anyMatch(ref -> ref.kind().equals(kind) && !ref.equals(entity)))
+        return message(Capability.CLARIFY, "输入中点名的对象与所选档案不同，请确认要查询的对象。", interpreted);
+      refs = refs.stream().filter(ref -> !ref.equals(entity)).toList();
+      binding = bound;
+      subject = "";
+    }
+    var target = binding == null ? null : binding.entity();
+    var result = handler.prepare(new BusinessCapabilities.Request(actor,clause,subject,refs,inheritedLiteral,target));
+    if (target == null && refs.isEmpty() && definition.takesOneNamedObject() && result.status() == BusinessCapabilities.Status.NEEDS_INPUT)
+      return registeredMissing(definition,result.text(),interpreted);
     var candidate = new Candidate(result.text(),null,false,null,null,result.references(),List.of(),false,result.draft());
+    if (binding != null) candidate = candidate.requiring(binding.evidence());
     return new Route(Mode.PUBLISH,interpreted ? Strategy.HYBRID : Strategy.LOCAL,Capability.REGISTERED,candidate,
         List.of(),List.of(),null,List.of(),handler.definition().id(),result.status());
+  }
+
+  private Route targeted(Actor actor,String question,TurnIntent.Decision decision,List<Ref> selected,List<Ref> history) {
+    var capability = decision.type();
+    var definition = capabilities.all().find(decision.capability()).orElseThrow(TurnIntent.Unavailable::new);
+    if (!definition.targetKinds().contains(decision.target().kind()) || verifier == null) throw new TurnIntent.InvalidProposal();
+    var bound = verifier.targets().resolve(actor,decision.target(),selected,history);
+    if (bound == null) {
+      String field = objectField(decision.target().kind());
+      String clarify = "当前上下文没有唯一、可核实的查询对象，请提供" + field + "。";
+      if (capability == Capability.REGISTERED && definition.takesOneNamedObject())
+        return registeredMissing(definition,clarify,true);
+      return message(Capability.CLARIFY,clarify,true);
+    }
+    Route route;
+    if (capability == Capability.REGISTERED) {
+      var handler = capabilities.find(definition.id()).orElseThrow(TurnIntent.Unavailable::new);
+      return registered(actor,question,"",List.of(),handler,true,false,bound,List.of());
+    } else if (capability == Capability.PERSON) {
+      route = publish(capability,new Candidate(new DirectoryQuestion(DirectoryQuestion.Kind.PERSON_ID,bound.entity().id())),true);
+    } else {
+      route = resource(actor,capability,"",List.of(bound.entity()),null,false,question,decision.recordProjection());
+    }
+    var evidence = route.evidence();
+    var candidate = route.candidate();
+    if (candidate != null) candidate = candidate.requiring(bound.evidence());
+    else evidence = java.util.stream.Stream.concat(evidence.stream(),bound.evidence().stream()).distinct().toList();
+    return new Route(route.mode(),route.strategy(),route.capability(),candidate,route.references(),evidence,route.lookup(),
+        route.work(),route.registeredId(),route.outcome(),route.relationEvidence());
+  }
+
+  private static String objectField(String kind) {
+    return switch (kind) {
+      case "EMPLOYEE" -> "员工姓名或编号";
+      case "PROJECT" -> "项目名称或引用";
+      case "CONTRACT" -> "合同名称或编号";
+      case "CUSTOMER" -> "客户名称或编号";
+      default -> throw new TurnIntent.InvalidProposal();
+    };
   }
 
   private Route ledgerSelection(Actor actor, RankedLedgerQuestion query, Ref source) {

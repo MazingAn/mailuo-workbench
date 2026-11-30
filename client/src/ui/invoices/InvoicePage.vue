@@ -7,6 +7,9 @@ import type {InvoiceAttachment,InvoiceContext,InvoiceData,InvoiceEntry,InvoiceSo
 import {invoiceActions as actions,invoiceAmount,invoiceStatusLabels} from '../../application/invoices'
 import {resourceKindLabels} from '../../application/resources'
 import {errorMessage} from '../../api/workstation'
+import {viewer} from '../../application/session'
+import {canReconcile} from '../../application/finance'
+import InvoiceSettlement from '../finance/InvoiceSettlement.vue'
 import AdminPageToolbar from '../AdminPageToolbar.vue'
 import AdminDialog from '../primitives/AdminDialog.vue'
 import ResourceLookup from '../primitives/ResourceLookup.vue'
@@ -22,7 +25,7 @@ const data=ref<InvoiceData>(empty()),newId=ref(crypto.randomUUID())
 const routeId=computed(()=>typeof route.params.id==='string'?route.params.id:'')
 const isNew=computed(()=>routeId.value==='new'),isList=computed(()=>!routeId.value)
 const editable=computed(()=>isNew.value?!!context.value?.organizations.some(o=>o.canManage):view.value?.canManage===true)
-const title=computed(()=>isList.value?'发票与财务资料':isNew.value?'登记发票':view.value?.invoice.data.invoiceNumber?'发票 '+view.value.invoice.data.invoiceNumber:'发票详情')
+const title=computed(()=>isList.value?'发票台账':isNew.value?'登记发票':view.value?.invoice.data.invoiceNumber?'发票 '+view.value.invoice.data.invoiceNumber:'发票详情')
 const serialized=()=>JSON.stringify([organization.value,data.value])
 const hasChanges=computed(()=>!isList.value&&editable.value&&serialized()!==snapshot.value)
 const canConfirm=computed(()=>editable.value&&!!context.value?.organizations.find(o=>o.id===organization.value)?.canConfirm)
@@ -99,6 +102,7 @@ function search(){offset.value=0;void load()}
       <header class="invoice-overview"><div><span>价税合计 · {{data.currency}}</span><strong>{{invoiceAmount(data.grossAmount)}}</strong></div><div><span>资料状态</span><ElTag effect="plain">{{view?invoiceStatusLabels[view.invoice.status]:'新建待核对'}}</ElTag></div><div><span>开票日期</span><strong class="invoice-date">{{data.issuedOn||'待补充'}}</strong></div></header>
       <ElAlert v-if="view?.invoice.status==='VOIDED'" type="warning" :title="'作废原因：'+view.invoice.voidReason" :closable="false" show-icon />
       <ElAlert v-if="view?.issues.length" type="warning" :title="'待核对：'+view.issues.join('、')" :closable="false" show-icon />
+      <InvoiceSettlement v-if="view?.invoice.status==='RECORDED' && viewer && canReconcile(viewer)" :invoice-id="view.invoice.id" :organization-id="view.invoice.organizationId" />
       <ElForm v-if="editable" label-position="top" :disabled="busy" @submit.prevent="save(false)">
         <h2 class="admin-section-heading">票面资料</h2><div class="admin-form-grid">
           <ElFormItem label="归属部门" required><ElSelect v-model="organization" aria-label="发票归属部门" :disabled="!!view"><ElOption v-for="org in context?.organizations.filter(o=>o.canManage)||[]" :key="org.id" :value="org.id" :label="org.name" /></ElSelect></ElFormItem>
@@ -125,6 +129,12 @@ function search(){offset.value=0;void load()}
 .invoice-page{display:grid;gap:16px;width:100%;min-width:0;max-width:1280px;margin:auto}.invoice-secondary{display:block;font-size:12px;color:var(--muted);margin:5px 0;line-height:1.6}.invoice-filters{display:grid;grid-template-columns:minmax(200px,1fr) 180px auto;gap:12px}.invoice-overview{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.invoice-overview>div{display:flex;flex-direction:column;align-items:flex-start;gap:10px}.invoice-overview span{font-size:12px;color:var(--muted)}.invoice-overview strong{font-size:28px}.invoice-overview .invoice-date{font-size:15px}.invoice-page :deep(.el-select),.invoice-page :deep(.el-date-editor){width:100%}.invoice-page h2{margin:12px 0 16px}.invoice-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:0}.invoice-facts dt{font-size:12px;color:var(--muted);margin-bottom:7px}.invoice-facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.invoice-wide{grid-column:1/-1}.invoice-attachments{border-top:1px solid var(--line);padding-top:16px}.invoice-attachments header,.invoice-attachments article,.invoice-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.invoice-attachments article{padding:12px 0}.invoice-attachments article>div{min-width:0;overflow-wrap:anywhere}.invoice-attachments small{display:block;color:var(--muted);margin-top:5px}.invoice-pagination{font-size:12px;color:var(--muted)}
 @container business-records (max-width:640px){.invoice-overview{grid-template-columns:1fr 1fr;padding:16px}.invoice-overview>div:first-child{grid-column:1/-1}.invoice-filters{grid-template-columns:minmax(0,1fr) auto}.invoice-filters>.el-input{grid-column:1/-1}.invoice-facts{grid-template-columns:1fr}}
 .invoice-party-label { display: none; }
+.invoice-filters { align-items: center; padding-block: 4px 14px; border-bottom: 1px solid var(--line); }
+.invoice-overview { grid-template-columns: minmax(0,1.4fr) repeat(2,minmax(0,1fr)); border-radius: 8px; }
+.invoice-overview > div + div { padding-inline-start: 16px; border-inline-start: 1px solid var(--line); }
+.invoice-overview strong, .invoice-total-cell strong { font-variant-numeric: tabular-nums; }
+.invoice-overview > div:first-child strong { color: var(--brand); }
+.invoice-facts { padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .invoice-page :deep(.invoice-total-cell) { --record-label: '价税合计'; }
 .invoice-page .admin-form-grid { row-gap: 8px; }
 @container business-records (max-width:930px) {
@@ -138,6 +148,8 @@ function search(){offset.value=0;void load()}
   .invoice-filters { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
   .invoice-filters > .el-input { grid-column: 1 / -1; }
   .invoice-overview { gap: 12px; padding: 16px; }
+  .invoice-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .invoice-overview > div + div { padding-inline-start: 0; border-inline-start: 0; }
   .invoice-page .admin-form-grid { column-gap: 12px; }
 }
 </style>

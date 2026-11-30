@@ -28,6 +28,10 @@ public interface SpeechProcessing {
   }
   /** JSON兼容值，具体模型的附加指标不侵入业务领域。 */
   java.util.Map<String, Object> process(Request request);
+  /** 分组范围由会议入口裁决。通用语音请求不能自选或访问这个范围。 */
+  default java.util.Map<String,Object> transcribeMeeting(Request recording, java.util.UUID scope, java.util.UUID chunkId) {
+    throw new Unavailable("语音引擎不支持会议分人转写");
+  }
   /** 同一任务按顺序发送PCM帧，最后返回完成帧；暂停播放无需取消推理。 */
   default java.util.Map<String,Object> stream(Request request, java.util.function.Consumer<java.util.Map<String,Object>> frames) {
     throw new Unavailable("语音引擎不支持连续朗读");

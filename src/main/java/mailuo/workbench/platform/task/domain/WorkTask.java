@@ -19,8 +19,10 @@ public record WorkTask(
     Instant completedAt,
     Instant dueAt,
     long version,
-    List<Event> history) {
+    List<Event> history,
+    String projectId) {
   public static final String REMINDER_CREATOR = "system:work-reminder";
+  public static final String PROJECT_TASK_PREFIX = "project-work:";
 
   public enum Status {
     IN_PROGRESS,
@@ -36,6 +38,8 @@ public record WorkTask(
 
   public enum Change {
     CREATED,
+    SUBMITTED_FOR_REVIEW,
+    REVIEW_RETURNED,
     TRANSFERRED,
     MOVED,
     COMPLETED,
@@ -73,6 +77,11 @@ public record WorkTask(
 
   public static WorkTask create(String id, String title, String sopId, String creator, String owner,
       String organization, Instant at, Instant dueAt) {
+    return create(id, title, sopId, creator, owner, organization, at, dueAt, null);
+  }
+
+  public static WorkTask create(String id, String title, String sopId, String creator, String owner,
+      String organization, Instant at, Instant dueAt, String projectId) {
     var event = new Event(Change.CREATED, creator, null, owner, null, organization, at);
     return new WorkTask(
         id,
@@ -88,12 +97,15 @@ public record WorkTask(
         null,
         dueAt,
         1,
-        List.of(event));
+        List.of(event), projectId);
   }
+
+  public String getProjectId() { return projectId; }
 
   public boolean sameCreation(WorkTask requested) {
     var initial = history.getFirst();
     return creatorId.equals(requested.creatorId)
+        && Objects.equals(projectId, requested.projectId)
         && title.equals(requested.title)
         && Objects.equals(sopId, requested.sopId)
         && Objects.equals(dueAt, requested.dueAt)
@@ -105,7 +117,7 @@ public record WorkTask(
   public WorkTask creationReceipt() {
     if (version == 1) return this;
     var first = history.getFirst();
-    return create(id, title, sopId, creatorId, first.toOwnerId(), first.toOrganizationId(), createdAt, dueAt);
+    return create(id, title, sopId, creatorId, first.toOwnerId(), first.toOrganizationId(), createdAt, dueAt, projectId);
   }
 
   public WorkTask transfer(String actor, String nextOwner, Instant at) {
@@ -147,7 +159,7 @@ public record WorkTask(
   }
 
   public boolean getCanReopen() {
-    if (filing != Filing.INBOX || status == Status.IN_PROGRESS || REMINDER_CREATOR.equals(creatorId)) return false;
+    if (projectId != null || filing != Filing.INBOX || status == Status.IN_PROGRESS || REMINDER_CREATOR.equals(creatorId)) return false;
     return history.reversed().stream()
         .filter(event -> event.type() == Change.COMPLETED || event.type() == Change.EXPIRED)
         .findFirst().map(event -> ownerId.equals(event.actorId())).orElse(false);
@@ -184,6 +196,6 @@ public record WorkTask(
         nextStatus == Status.COMPLETED ? (completedAt == null ? at : completedAt) : null,
         dueAt,
         version + 1,
-        events);
+        events, projectId);
   }
 }

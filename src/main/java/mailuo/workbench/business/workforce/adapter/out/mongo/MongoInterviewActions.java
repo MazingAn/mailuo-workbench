@@ -30,6 +30,7 @@ public final class MongoInterviewActions implements InterviewActionStore {
     records = database.getCollection("crm_interview_actions")
         .withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
     records.createIndex(Indexes.ascending("taskId"));
+    records.createIndex(Indexes.ascending("interviewId", "customerId", "_id.employee"));
   }
 
   private static Document key(String employee, String request) {
@@ -55,10 +56,18 @@ public final class MongoInterviewActions implements InterviewActionStore {
   }
 
   @Override public Optional<Plan> find(String employee, String request) {
-    return Optional.ofNullable(records.find(eq("_id", key(employee, request))).first())
-        .map(r -> new Plan(r.getString("signature"), r.getString("customerId"), r.getString("companyId"),
+    return Optional.ofNullable(records.find(eq("_id", key(employee, request))).first()).map(MongoInterviewActions::plan);
+  }
+
+  @Override public Optional<Plan> confirmedInterview(String employee, String customerId, String interviewId) {
+    return Optional.ofNullable(records.find(and(eq("interviewId", interviewId), eq("customerId", customerId),
+        eq("_id.employee", employee))).first()).map(MongoInterviewActions::plan);
+  }
+
+  private static Plan plan(Document r) {
+    return new Plan(r.getString("signature"), r.getString("customerId"), r.getString("companyId"),
             r.getString("contactId"), r.getBoolean("newContact"), r.getString("contactOrg"),
-            r.getString("taskId"), r.getString("taskOrg"), r.getString("interviewRequest"), r.getString("interviewId")));
+            r.getString("taskId"), r.getString("taskOrg"), r.getString("interviewRequest"), r.getString("interviewId"));
   }
 
   @Override public Plan reserve(String employee, String request, Plan p) {

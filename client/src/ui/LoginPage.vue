@@ -15,11 +15,18 @@ const error = ref('')
 
 async function login() {
   if (busy.value || !username.value.trim() || !password.value) return
+  const loginRoute = router.currentRoute.value
   busy.value = true
   error.value = ''
   try {
     await signIn(username.value, password.value)
-    if (viewer.value) await router.replace(await landingRoute(viewer.value))
+    const account = viewer.value
+    if (!account || router.currentRoute.value !== loginRoute) return
+    const target = await landingRoute(account, loginRoute.query.returnTo)
+    // A meeting link or a newer session may have taken over while permissions loaded.
+    if (router.currentRoute.value === loginRoute && viewer.value?.employeeId === account.employeeId) {
+      await router.replace(target)
+    }
   } catch (failure) {
     error.value = errorMessage(failure)
   } finally {

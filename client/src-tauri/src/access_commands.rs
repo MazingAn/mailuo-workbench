@@ -29,6 +29,8 @@ pub struct GrantInput {
     scope: GrantScope,
     organization_ids: Vec<String>,
     effective_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -214,10 +216,8 @@ pub async fn read_access_grants(
 pub async fn create_access_grant(
     api: State<'_, JavaApi>,
     input: GrantInput,
-) -> Result<(), ApiError> {
-    api.post("/api/v1/admin/access/grants", &input)
-        .await
-        .map(|_| ())
+) -> Result<GrantId, ApiError> {
+    JavaApi::json(api.post("/api/v1/admin/access/grants", &input).await?).await
 }
 
 #[tauri::command]

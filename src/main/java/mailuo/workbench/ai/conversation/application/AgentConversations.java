@@ -66,9 +66,12 @@ public final class AgentConversations {
   }
 
   public Turn appendClarification(String ownerId, String id, String turnId, String prompt, String response, String capability) {
+    return appendClarification(ownerId, id, turnId, prompt, response, capability, null);
+  }
+  Turn appendClarification(String ownerId, String id, String turnId, String prompt, String response, String capability, String precedingTurnId) {
     var awaiting = TurnIntent.Capability.find(capability).filter(TurnIntent.Capability::acceptsSubject)
         .orElseThrow(() -> new IllegalArgumentException("该业务能力不支持补充查询对象"));
-    return append(ownerId,id,turnId,null,prompt,response,null,List.of(),null,awaiting.id());
+    return appendWork(ownerId,id,turnId,null,prompt,response,null,List.of(),null,awaiting.id(),List.of(),precedingTurnId);
   }
 
   private Turn append(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
@@ -79,6 +82,18 @@ public final class AgentConversations {
 
   Turn appendWork(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
       List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft draft,String awaitingCapability,List<Turn> parts) {
+    return appendWork(ownerId,id,turnId,sopId,prompt,response,modelId,references,draft,awaitingCapability,parts,null);
+  }
+
+  Turn appendWork(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft draft,String awaitingCapability,List<Turn> parts,
+      String precedingTurnId) {
+    return appendWork(ownerId,id,turnId,sopId,prompt,response,modelId,references,draft,awaitingCapability,parts,precedingTurnId,false);
+  }
+
+  Turn appendWork(String ownerId,String id,String turnId,String sopId,String prompt,String response,String modelId,
+      List<mailuo.workbench.ai.conversation.api.ResourceContext.Ref> references,ActionDraft draft,String awaitingCapability,List<Turn> parts,
+      String precedingTurnId, boolean inputClosed) {
     String conversationId = conversationId(id);
     if (turnId == null || !ID.matcher(turnId).matches())
       throw new IllegalArgumentException("对话轮次编号无效");
@@ -87,8 +102,9 @@ public final class AgentConversations {
     if (draft != null) draft.checkSources(refs);
     Turn requested = new Turn(
         turnId, optional(sopId, 256, "SOP 编号"), text(prompt, 16000, "输入内容"),
-        text(response, 100000, "回答内容"), optional(modelId, 256, "模型编号"), now(),refs,draft,awaitingCapability,parts);
-    var stored = store.append(ownerId, conversationId, requested).orElseThrow(Missing::new);
+        text(response, 100000, "回答内容"), optional(modelId, 256, "模型编号"), now(),refs,draft,awaitingCapability,parts,inputClosed);
+    var stored = (precedingTurnId == null ? store.append(ownerId, conversationId, requested)
+        : store.append(ownerId, conversationId, requested, precedingTurnId)).orElseThrow(Missing::new);
     if (!stored.sameContent(requested))
       throw new IllegalStateException("同一轮次编号已用于不同的对话内容");
     return stored;

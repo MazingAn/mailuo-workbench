@@ -1,4 +1,4 @@
-use crate::{contract_harness::general_reply, java_api::{ApiError, JavaApi}};
+use crate::{contract_harness::{desktop_turns, general_reply}, java_api::{ApiError, JavaApi}};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{State,ipc::Channel};
@@ -121,7 +121,7 @@ fn customer_mentions(prompt: &str, pack: &ContextPack) -> Vec<Value> {
 }
 
 fn general_prepare_input(prompt: &str, references: &[Value], index: Option<&ContextPack>) -> Value {
-    let mut input = json!({"protocol":5, "prompt":prompt, "references":references});
+    let mut input = json!({"protocol":6, "prompt":prompt, "references":references});
     if let Some(pack) = index {
         let mentions = customer_mentions(prompt, pack);
         if !mentions.is_empty() { input["customerMentions"] = json!(mentions); }
@@ -182,11 +182,35 @@ pub async fn create_general_conversation(api: State<'_, JavaApi>, title: String)
 #[tauri::command]
 pub async fn read_general_conversation(api: State<'_, JavaApi>, id: String) -> Result<Value, ApiError> {
     let generation = api.session_generation().await?;
-    general_conversation(&api, &conversation_path(&id)?, generation).await
+    let mut item = general_conversation(&api, &conversation_path(&id)?, generation).await?;
+    let turns = item["turns"].as_array_mut().ok_or_else(|| ApiError::new(502,"工作站未返回对话记录"))?;
+    desktop_turns::restore(&id, turns).await?;
+    if api.session_generation().await? != generation { return Err(ApiError::new(401,"登录会话已切换")); }
+    Ok(item)
 }
 
 #[tauri::command]
-pub async fn ask_general_conversation(app:tauri::AppHandle,api: State<'_, JavaApi>, id: String, prompt: String, references: Option<Vec<Value>>, stage: Option<String>, today: Option<String>, progress:Channel<ReplyEvent>) -> Result<Value, ApiError> {
+pub async fn read_general_pending_input(api: State<'_, JavaApi>, id: String) -> Result<Value, ApiError> {
+    let generation = api.session_generation().await?;
+    let path = conversation_path(&id)?;
+    let pending = current_pending(&api, &path, generation).await?;
+    if pending.is_null() { return Ok(Value::Null); }
+    let item = general_conversation(&api, &path, generation).await?;
+    let Some(tail) = item["turns"].as_array().and_then(|turns| turns.last()) else { return Ok(Value::Null); };
+    if tail["id"] != pending["turnId"] { return Ok(Value::Null); }
+    let projection = desktop_turns::project(&id, tail, &pending).await?;
+    if api.session_generation().await? != generation { return Err(ApiError::new(401, "登录会话已切换")); }
+    Ok(projection)
+}
+
+async fn current_pending(api: &JavaApi, path: &str, generation: u64) -> Result<Value, ApiError> {
+    let response = api.get_for_session(&format!("{path}/pending-input"), generation).await?;
+    if response.status() == 204 { return Ok(Value::Null); }
+    JavaApi::json(response).await
+}
+
+#[tauri::command]
+pub async fn ask_general_conversation(app:tauri::AppHandle,api: State<'_, JavaApi>, id: String, prompt: String, references: Option<Vec<Value>>, stage: Option<String>, today: Option<String>, expected_previous_turn_id: Option<String>, has_explicit_references: Option<bool>, progress:Channel<ReplyEvent>) -> Result<Value, ApiError> {
     let prompt = prompt.trim();
     if prompt.is_empty() || prompt.encode_utf16().count() > 16000 {
         return Err(ApiError::new(400, "请输入 1 至 16000 个字符"));
@@ -195,12 +219,45 @@ pub async fn ask_general_conversation(app:tauri::AppHandle,api: State<'_, JavaAp
     let mut sink=ReplySink::new(Some(progress),false);sink.status("preparing")?;
     let path = conversation_path(&id)?;
     let references = references.unwrap_or_default();
-    let index = if may_read_customer_contract(prompt) {
+    let pending = current_pending(&api, &path, generation).await?;
+    let explicit = has_explicit_references.unwrap_or(!references.is_empty());
+    let descriptor = if explicit { &Value::Null } else { &pending };
+    let interpreted = desktop_turns::resolve_pending(&api,&id,generation,prompt,descriptor,expected_previous_turn_id.as_deref()).await?;
+    let open_action = interpreted.as_ref().filter(|decision| decision.action != "NEW");
+    let index = if open_action.is_none() && may_read_customer_contract(prompt) {
         authorized_index(conversation_candidates(&app, &api, prompt).await)?
     } else { None };
-    let prepare = general_prepare_input(prompt, &references, index.as_ref());
+    let mut prepare = general_prepare_input(prompt, &references, index.as_ref());
+    if let Some(decision) = open_action {
+        prepare["expectedPreviousTurnId"] = json!(decision.turn_id);
+        prepare["references"] = json!([]);
+        if decision.action == "SELECT" {
+            prepare["selectedValue"] = json!(decision.value);
+        } else {
+            prepare["pendingAction"] = json!(decision.action);
+        }
+    }
     let mut plan: Value = JavaApi::json(api.post_long_for_session(&format!("{path}/general-turn/prepare"),
         &prepare, generation).await?).await?;
+    let mut reviewed = open_action.is_some();
+    let mut inference_calls = 0u64;
+    let mut inference_id = None;
+    while plan["mode"] == "INFER" {
+        let turn_id = lookup_turn_id(&plan)?;
+        let request = &plan["inference"];
+        if inference_calls >= 2 || request["attempt"].as_u64() != Some(inference_calls + 1)
+            || inference_id.as_deref().is_some_and(|first| first != turn_id) {
+            return Err(ApiError::new(502, "工作站意图协商轮次无效"));
+        }
+        inference_id = Some(turn_id.to_owned());
+        inference_calls += 1;
+        let endpoint = format!("{path}/general-turn/{turn_id}/inference");
+        let result = desktop_turns::infer(&api, &endpoint, &id, generation, request).await?;
+        reviewed |= desktop_turns::completed_intent(&result);
+        plan = JavaApi::json(api.post_long_for_session(&endpoint, &result, generation).await?).await?;
+    }
+    desktop_turns::require_intent(reviewed)?;
+    let intent_calls = inference_calls + u64::from(interpreted.is_some());
     if plan["mode"] == "GROUND" {
         let turn_id = lookup_turn_id(&plan)?;
         let literal = plan["matchLiteral"].as_str().map(str::trim)
@@ -259,22 +316,39 @@ pub async fn ask_general_conversation(app:tauri::AppHandle,api: State<'_, JavaAp
             }
             let mut completion = json!({"steps":results});
             if !employees.is_empty() { completion["employeeHints"] = json!(employees); }
-            let turn: Value = JavaApi::json(api.post_long_for_session(
+            let mut turn: Value = JavaApi::json(api.post_long_for_session(
                 &format!("{path}/general-turn/{turn_id}/finalize"), &completion, generation).await?).await?;
             if turn["id"] != turn_id || turn["response"].as_str().is_none_or(str::is_empty) {
                 return Err(ApiError::new(502, "工作站未返回已核验的查询结果"));
             }
+            // Publication already committed. A display failure must not invite a second submission.
+            let projected = async {
+                let next = if turn["awaitingCapability"].is_string() {
+                    current_pending(&api, &path, generation).await?
+                } else { Value::Null };
+                desktop_turns::project(&id, &turn, &next).await
+            }.await;
+            let projected_ok = match projected {
+                Ok(value) => { turn["projection"] = value; true },
+                Err(error) if matches!(error.status, 401 | 403) => return Err(error),
+                Err(_) => { turn["projectionUnavailable"] = json!(true); false },
+            };
             if api.session_generation().await? != generation {
                 return Err(ApiError::new(401, "登录会话已切换"));
             }
             sink.finish()?;
-            return Ok(json!({"response":turn["response"],"committedTurn":turn}));
+            return Ok(json!({"response":turn["response"],"committedTurn":turn,"desktop":{
+                "sessionId":id,"pendingChecked":true,"selectionTurnId":open_action.filter(|d| d.action == "SELECT").map(|d| &d.turn_id),
+                "pendingInterpretation":interpreted.map(|d|d.action),"intentCalls":intent_calls,"intentTurnId":inference_id,"projected":projected_ok}}));
         }
         Some("HARNESS" | "HYBRID") => {}
         _ => return Err(ApiError::new(502, "工作站未返回有效的对话处理方式")),
     }
-    answer_prepared(&api, &app, &path, generation, prompt, &references, stage.as_deref(),
-        today.as_deref().unwrap_or(""), &plan, &mut sink).await
+    let mut answer = answer_prepared(&api, &app, &path, generation, prompt, &references, stage.as_deref(),
+        today.as_deref().unwrap_or(""), &plan, &mut sink).await?;
+    answer["desktop"] = json!({"sessionId":id,"pendingChecked":true,"intentCalls":intent_calls,"intentTurnId":inference_id,
+        "mode":plan["mode"]});
+    Ok(answer)
 }
 
 async fn answer_prepared(api: &JavaApi, app: &tauri::AppHandle, path: &str, generation: u64,
@@ -319,14 +393,15 @@ async fn answer_prepared(api: &JavaApi, app: &tauri::AppHandle, path: &str, gene
         sink.finish()?;
         return Ok(json!({"response":"请补充要办理的对象和内容，以便生成可核对的办理卡。当前没有写入记录。","modelId":route,"references":[]}));
     }
+    let session = item["id"].as_str().filter(|id| path.rsplit('/').next() == Some(*id)).ok_or_else(|| ApiError::new(502,"工作站返回的对话编号不匹配"))?;
     let turns = if hybrid { Vec::new() } else { turns };
     let action_context = crate::chat_actions::guard_readonly(prompt,turns.last());
     // A read-only model can invent a receipt. Check business text before the UI or speech channel gets it.
     let (response,refs) = if action_context {
         sink.status("thinking")?;
-        let (text,refs) = general_reply(&api, route, prompt, &turns, generation, &context,&mut ReplySink::new(None,false)).await?;
+        let (text,refs) = general_reply(&api, session, route, prompt, &turns, generation, &context,&mut ReplySink::new(None,false)).await?;
         (crate::chat_actions::checked_readonly(text),refs)
-    } else {general_reply(&api, route, prompt, &turns, generation, &context,sink).await?};
+    } else {general_reply(&api, session, route, prompt, &turns, generation, &context,sink).await?};
     let refs = if hybrid {
         // The primary object stays first so a follow-up can re-use it after permission is rechecked.
         let mut sources = planned;

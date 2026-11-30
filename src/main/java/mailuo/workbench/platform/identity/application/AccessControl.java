@@ -115,8 +115,13 @@ public final class AccessControl implements ResourceAccess {
     store.saveRole(role);
   }
 
-  public void grant(Actor admin, AccessGrant grant) {
+  public UUID grant(Actor admin, AccessGrant grant) {
+    return grant(admin, grant, null);
+  }
+
+  public UUID grant(Actor admin, AccessGrant grant, UUID requestId) {
     require(admin, "permissions.manage", null, null);
+    if (!admin.employeeId().equals(grant.createdBy())) throw new AccessDenied();
     if (directory.findPerson(grant.personId()).isEmpty())
       throw new IllegalArgumentException("员工不存在");
     if (!role(grant.roleId()).enabled()) throw new IllegalArgumentException("角色已停用");
@@ -124,7 +129,7 @@ public final class AccessControl implements ResourceAccess {
       if (directory.findOrganization(org).isEmpty()) throw new IllegalArgumentException("授权部门不存在");
     if (grant.effectiveUntil() != null && !grant.effectiveUntil().isAfter(clock.instant()))
       throw new IllegalArgumentException("授权结束时间须在将来");
-    store.grant(grant);
+    return store.grant(grant, requestId);
   }
 
   public void revoke(Actor admin, UUID id) {

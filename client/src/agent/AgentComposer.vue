@@ -37,7 +37,11 @@ watch(() => props.busy, (busy, previous) => {
   else if (!value.value.trim()) attachments.value = []
   submitted = undefined
 })
-defineExpose({ focus: () => form.value?.querySelector('textarea')?.focus() })
+defineExpose({
+  focus: () => form.value?.querySelector('textarea')?.focus(),
+  draftAttachments: () => [...attachments.value],
+  restoreDraftAttachments: (files: ChatAttachment[]) => { attachments.value = [...files] },
+})
 
 function send() {
   if (props.disabled || props.busy || readingFile.value || speechBusy.value) return
@@ -83,18 +87,18 @@ function keyDown(event: Event) {
     <p v-if="readingFile" role="status">正在读取附件…</p><SpeechNotice v-if="error" title="消息暂未发送" :message="error" />
     <div class="agent-composer-tools">
       <input ref="picker" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,.log" hidden @change="fileSelected" />
-      <ElButton text circle :icon="Plus" aria-label="添加对话附件" title="添加对话参考文件" :disabled="disabled || busy || readingFile || speechBusy" @click="picker?.click()" />
+      <ElButton class="composer-tool" text :icon="Plus" aria-label="添加对话附件" title="添加对话参考文件" :disabled="disabled || busy || readingFile || speechBusy" @click="picker?.click()"><span class="tool-label">附件</span></ElButton>
       <ResourcePicker v-if="allowResourcePicker" v-model="references" :disabled="disabled || busy || readingFile || speechBusy" />
       <ElDropdown trigger="click" popper-class="admin-theme" @command="outputRoute" @visible-change="speechSettings">
-        <ElButton text circle :icon="Volume2" aria-label="朗读方式" :title="speechOutputRoute === 'server' ? '朗读默认使用服务器' : '朗读使用本机显卡'" />
+        <ElButton class="composer-tool" text :icon="Volume2" aria-label="朗读方式" :title="speechOutputRoute === 'server' ? '朗读默认使用服务器' : '朗读使用本机显卡'"><span class="tool-label">朗读</span></ElButton>
         <template #dropdown><ElDropdownMenu><ElDropdownItem disabled>统一音色：{{ companySpeechVoice?.label || '正在读取公司配置…' }}</ElDropdownItem><ElDropdownItem command="auto" divided>{{replyAutoRead?'✓ ':''}}随回复朗读</ElDropdownItem><ElDropdownItem command="server" divided>{{ speechOutputRoute === 'server' ? '✓ ' : '' }}服务器朗读（默认）</ElDropdownItem><ElDropdownItem command="local" :disabled="!localSpeechGpu">{{ speechOutputRoute === 'local' ? '✓ ' : '' }}本机显卡朗读{{ localSpeechGpu ? '' : '（未检测到显卡）' }}</ElDropdownItem></ElDropdownMenu></template>
       </ElDropdown>
       <slot />
       <div class="agent-composer-actions">
         <ElButton class="agent-mic" text circle :icon="voiceActive?X:Mic" :aria-label="voiceActive?'取消语音输入':'语音输入'" :aria-pressed="voiceActive"
           :title="voiceActive?'取消本次语音，恢复文字输入':'语音输入'" :disabled="disabled || busy || readingFile" @click="voiceActive?speech?.cancel():speech?.start()" />
-        <ElButton class="agent-send mw-send" type="primary" native-type="submit" :icon="ArrowUp" :loading="busy || voiceProcessing"
-          :disabled="disabled || readingFile || (voiceActive ? !voiceCanSend : (!value.trim() && !attachments.length))" aria-label="发送" :title="voiceActive?'结束录音，识别纠正后发送':'回车发送，⇧ + 回车换行'" />
+        <ElButton class="agent-send" type="primary" native-type="submit" :icon="ArrowUp" :loading="busy || voiceProcessing"
+          :disabled="disabled || readingFile || (voiceActive ? !voiceCanSend : (!value.trim() && !attachments.length))" aria-label="发送" :title="voiceActive?'结束录音，识别纠正后发送':'回车发送，⇧ + 回车换行'"><span class="tool-label">发送</span></ElButton>
       </div>
     </div>
     <div v-if="projectRefs.length" class="composer-sharing"><ElCheckbox :model-value="!!shareProject" :disabled="disabled || busy" @change="value=>shareProject=value?projectRefs[0]!.id:''">把本轮讨论共享到项目</ElCheckbox><ElSelect v-if="shareProject && projectRefs.length>1" v-model="shareProject" aria-label="共享讨论的项目" :disabled="disabled || busy"><ElOption v-for="reference in projectRefs" :key="reference.id" :value="reference.id" :label="'已引用项目 '+(projectRefs.indexOf(reference)+1)" /></ElSelect><small>共享讨论供项目成员参考，业务状态仍以已确认记录为准。</small></div>
@@ -108,7 +112,7 @@ function keyDown(event: Event) {
 .agent-composer :deep(.el-textarea__inner) { box-shadow: none; padding: 2px 1px; background: transparent; font-size: 13px; line-height: 1.7; }
 .agent-composer-tools { display: flex; flex-wrap:wrap; justify-content: flex-start; gap: 7px; align-items: center; margin-top: 11px; }
 .agent-composer-actions { margin-left:auto;display:flex;align-items:center;gap:7px;flex-shrink:0; }
-.agent-composer-actions .agent-send { margin-left:0;border-radius:9px;width:34px;height:34px;min-height:34px;padding:0; }
+.agent-composer-actions .agent-send { display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;margin-left:0;border-radius:6px;width:auto;min-width:34px;height:34px;min-height:34px;padding:0 10px; }
 .agent-composer-actions .agent-mic {width:34px;height:34px;min-height:34px;border-radius:9px;color:var(--muted)}
 .is-voice .agent-mic{color:var(--brand);background:var(--brand-soft);border:1px solid var(--line)}
 .is-voice .agent-mic:hover{color:var(--el-color-danger)}

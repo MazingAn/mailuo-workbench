@@ -11,6 +11,9 @@ import com.mongodb.ReadPreference;
 import com.mongodb.WriteConcern;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.ReturnDocument;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -18,6 +21,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import mailuo.workbench.platform.directory.api.DirectoryReferenceGuard;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.Entry;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.Item;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.Source;
+import mailuo.workbench.platform.task.api.ProjectWorkItems.State;
 import mailuo.workbench.platform.task.domain.WorkTask;
 import mailuo.workbench.platform.task.port.out.WorkTaskStore;
 import org.bson.Document;
@@ -40,6 +47,8 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
     tasks.createIndex(ascending("history.actorId"));
     tasks.createIndex(ascending("organizationId", "status", "_id"));
     tasks.createIndex(ascending("ownerId", "status", "_id"));
+    tasks.createIndex(ascending("projectId", "createdAt", "_id"),
+        new IndexOptions().partialFilterExpression(com.mongodb.client.model.Filters.exists("projectId")));
   }
 
   @Override
@@ -76,6 +85,86 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
     }
   }
 
+  @Override public Item createProjectTask(WorkTask task, Item initial) {
+    var row = document(task).append("projectId", initial.projectId())
+        .append("projectTask", new Document("state", initial.state().name())
+            .append("guidance", initial.guidance()).append("acceptanceCriteria", initial.acceptanceCriteria())
+            .append("source", sourceDocument(initial.source()))
+            .append("history", List.of(entryDocument(initial.history().getFirst()))));
+    try {
+      tasks.insertOne(row);
+      return initial;
+    } catch (MongoWriteException ex) {
+      if (ex.getError().getCategory() != ErrorCategory.DUPLICATE_KEY) throw ex;
+      return projectTask(task.id()).filter(existing -> existing.projectId().equals(initial.projectId())
+          && existing.history().getFirst().actorId().equals(initial.history().getFirst().actorId())
+          && existing.source().equals(initial.source()) && existing.ownerId().equals(initial.ownerId())
+          && existing.organizationId().equals(initial.organizationId()) && existing.title().equals(initial.title())
+          && existing.guidance().equals(initial.guidance()) && existing.acceptanceCriteria().equals(initial.acceptanceCriteria()))
+          .orElseThrow(() -> new IllegalStateException("该资料来源已创建任务，请刷新核对"));
+    }
+  }
+
+  @Override public Optional<Item> projectTask(String id) {
+    return Optional.ofNullable(tasks.find(and(eq("_id", id), com.mongodb.client.model.Filters.exists("projectTask"))).first())
+        .map(MongoWorkTasks::projectItem);
+  }
+
+  @Override public List<Item> projectTasks(String projectId) {
+    return tasks.find(eq("projectId", projectId)).sort(com.mongodb.client.model.Sorts.ascending("createdAt", "_id"))
+        .map(MongoWorkTasks::projectItem).into(new ArrayList<>());
+  }
+
+  @Override public Item changeProjectTask(Item current, Entry entry) {
+    var change = switch (entry.state()) {
+      case IN_REVIEW -> WorkTask.Change.SUBMITTED_FOR_REVIEW;
+      case RETURNED -> WorkTask.Change.REVIEW_RETURNED;
+      case PASSED -> WorkTask.Change.COMPLETED;
+      case IN_PROGRESS -> throw new IllegalArgumentException("任务已经创建");
+    };
+    var event = new WorkTask.Event(change, entry.actorId(), current.ownerId(), current.ownerId(),
+        current.organizationId(), current.organizationId(), entry.at());
+    var changes = new ArrayList<>(List.of(
+        set("projectTask.state", entry.state().name()), push("projectTask.history", entryDocument(entry)),
+        push("history", eventDocument(event)), set("updatedAt", date(entry.at())), inc("version", 1L)));
+    if (entry.state() == State.PASSED) {
+      changes.add(set("status", WorkTask.Status.COMPLETED.name()));
+      changes.add(set("completedAt", date(entry.at())));
+      changes.add(set("completionVersion", current.version() + 1));
+    }
+    var updated = tasks.findOneAndUpdate(and(eq("_id", current.id()), eq("version", current.version()),
+            eq("projectTask.state", current.state().name()), eq("status", WorkTask.Status.IN_PROGRESS.name())),
+        combine(changes), new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
+    if (updated == null) throw new IllegalStateException("任务已改变，请刷新后重试");
+    return projectItem(updated);
+  }
+
+  private static Document sourceDocument(Source source) {
+    var snapshot = new Document("documentVersion", source.documentVersion()).append("documentTitle", source.documentTitle())
+        .append("sourceKey", source.sourceKey()).append("sourceTitle", source.sourceTitle()).append("sourceText", source.sourceText());
+    if (source.parentTaskId() != null)
+      snapshot.append("parentTaskId", source.parentTaskId()).append("parentDocumentVersion", source.parentDocumentVersion());
+    return snapshot;
+  }
+
+  private static Document entryDocument(Entry entry) {
+    return new Document("state", entry.state().name()).append("actorId", entry.actorId())
+        .append("note", entry.note()).append("at", date(entry.at()));
+  }
+
+  private static Item projectItem(Document row) {
+    var project = row.get("projectTask", Document.class);
+    var source = project.get("source", Document.class);
+    var entries = project.getList("history", Document.class).stream().map(e -> new Entry(State.valueOf(e.getString("state")),
+        e.getString("actorId"), e.getString("note"), instant(e, "at"))).toList();
+    return new Item(row.getString("_id"), row.getString("projectId"), row.getString("title"), project.getString("guidance"),
+        project.getString("acceptanceCriteria"), row.getString("ownerId"), row.getString("organizationId"),
+        new Source(source.getLong("documentVersion"), source.getString("documentTitle"), source.getString("sourceKey"),
+            source.getString("sourceTitle"), source.getString("sourceText"), source.getString("parentTaskId"),
+            source.getLong("parentDocumentVersion")),
+        State.valueOf(project.getString("state")), row.getLong("version"), entries, instant(row, "createdAt"), instant(row, "updatedAt"));
+  }
+
   @Override
   public void saveChange(WorkTask next, long expectedVersion) {
     var event = next.history().getLast();
@@ -96,7 +185,7 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
     } else if (event.type() == WorkTask.Change.REOPENED) {
       changes.add(unset("completionVersion"));
     }
-    var changed = tasks.updateOne(and(eq("_id", next.id()), eq("version", expectedVersion)), combine(changes));
+    var changed = tasks.updateOne(and(eq("_id", next.id()), eq("version", expectedVersion), eq("projectId", null)), combine(changes));
     if (changed.getMatchedCount() == 0) throw new IllegalStateException("任务已改变，请刷新后重试");
   }
 
@@ -169,7 +258,7 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
         instant(d, "completedAt"),
         instant(d, "dueAt"),
         d.getLong("version"),
-        d.getList("history", Document.class).stream().map(MongoWorkTasks::event).toList());
+        d.getList("history", Document.class).stream().map(MongoWorkTasks::event).toList(), d.getString("projectId"));
   }
 
   private static WorkTask.Event event(Document d) {

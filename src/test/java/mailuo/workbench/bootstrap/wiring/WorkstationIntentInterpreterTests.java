@@ -8,6 +8,27 @@ import ch.qos.logback.core.read.ListAppender;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import mailuo.workbench.ai.conversation.application.DesktopIntents;
+import mailuo.workbench.ai.conversation.application.DirectoryQuestion;
+import mailuo.workbench.ai.conversation.application.ScopedTurns;
+import mailuo.workbench.ai.conversation.api.ResourceContext.Label;
+import mailuo.workbench.ai.conversation.api.ResourceContext.Ref;
+import mailuo.workbench.ai.conversation.api.ResourceContext.Summary;
+import mailuo.workbench.ai.conversation.port.out.ResourceProvider;
+import mailuo.workbench.ai.conversation.application.GeneralTurns;
+import mailuo.workbench.ai.conversation.application.PrepareTurn;
+import mailuo.workbench.ai.conversation.application.AgentConversations;
+import mailuo.workbench.ai.conversation.application.FinalizeTurn;
+import mailuo.workbench.ai.conversation.application.TurnPlanner;
+import mailuo.workbench.ai.conversation.application.ResourceContexts;
+import mailuo.workbench.ai.conversation.adapter.out.mongo.MongoAgentConversations;
+import mailuo.workbench.bootstrap.http.GeneralTurnController;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
@@ -32,6 +53,22 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class WorkstationIntentInterpreterTests {
+  @Test void aSingleReadsTextSpanMayOmitPunctuationButMustAccountForEveryRequestedResult() {
+    String name="程栩", first="核对程栩的岗位", second="再核对云杉项目的阶段。";
+    String read="{\"capability\":\"employee.identity\",\"subject\":\""+name+"\",\"endPart\":1,\"clause\":\""+first+"\"}";
+    provider.answer=read;
+    assertEquals("employee.identity",interpreter.interpret(employee,first+"？",fresh).capability());
+    assertEquals(1,provider.calls);
+    provider.calls=0;
+    provider.script=List.of(read.replace("\"endPart\":1","\"endPart\":2"),"""
+        {"steps":[{"capability":"employee.identity","subject":"程栩","endPart":1},
+                  {"capability":"resource.project","subject":"云杉项目","endPart":2}]}
+        """);
+    var result=interpreter.interpret(employee,first+"，"+second,fresh);
+    assertEquals(List.of("employee.identity","resource.project"),result.steps().stream().map(TurnIntent.Step::capability).toList());
+    assertEquals(2,provider.calls);
+    assertTrue(provider.request.at("/messages/1/content").asString().contains("proposedRead"));
+  }
   private final JsonMapper json = JsonMapper.builder().build();
   private final Actor employee = new Actor("reader");
   private final TurnIntent.Context fresh = new TurnIntent.Context(null, null, List.of());
@@ -42,6 +79,607 @@ class WorkstationIntentInterpreterTests {
   private final ModelGateway gateway = new ModelGateway(store, null, null, route.id(),
       new ModelCatalog(List.of()), provider);
   private final WorkstationIntentInterpreter interpreter = new WorkstationIntentInterpreter(gateway);
+
+  @Test void repairedBatchWithTheSameUnresolvedEmployeeAsksOnceAndKeepsTheTerminalRead() {
+    String prompt="想看看这位同事负责的项目，能帮我查一下吗？";
+    String first="""
+        {"steps":[{"capability":"project.owned_by_employee","subject":"这位同事"},{"capability":"employee.identity","subject":"这位同事"}]}
+        """;
+    String repair="""
+        {"steps":[{"capability":"employee.identity","subject":"这位同事","target":{"source":"SELF","kind":"EMPLOYEE"},"endPart":1},
+        {"capability":"project.owned_by_employee","subject":"这位同事","target":{"source":"SELF","kind":"EMPLOYEE"},"subjectFrom":1,"endPart":2}]}
+        """;
+    var operation=new EmployeeOwnedProjects(null,null,null).registrations().getFirst().definition();
+    var catalog=new BusinessCapabilities(List.of(()->List.of(new BusinessCapabilities.Registration(operation,request -> {
+      assertEquals(new Ref("EMPLOYEE","901"),request.target());
+      return BusinessCapabilities.Result.read("该员工负责设备移交项目。",List.of());
+    }))));
+    var permitted=new Store() {
+      @Override public List<Allowance> allowances(String id) {
+        return id.equals("900") ? List.of(new Allowance(id,route.id(),100000,true)) : super.allowances(id);
+      }
+    };
+    var classifier=new WorkstationIntentInterpreter(new ModelGateway(permitted,null,null,route.id(),
+        new ModelCatalog(List.of()),provider),catalog);
+    var person=new Summary(new Label(new Ref(DirectoryQuestion.SOURCE,"staff901"),"员工甲","",List.of(),1),"员工甲");
+    var resources=new ResourceContexts(List.of(new ResourceProvider() {
+      public String kind(){return DirectoryQuestion.SOURCE;}
+      public List<Label> search(Actor a,String text,int limit){return List.of();}
+      public Summary resolve(Actor a,String id){assertEquals("staff901",id);return person;}
+    }),java.time.Clock.systemUTC());
+    var lookedUp=new java.util.ArrayList<String>();
+    var directory=new DirectoryQuestion.Answers() {
+      public Summary answer(Actor a,DirectoryQuestion q) { throw new AssertionError(); }
+      public DirectoryQuestion.Resolution resolveQuestion(Actor a,DirectoryQuestion q) {
+        assertNotEquals("900",q.subject(),"不能把待核对的同事换成登录员工");
+        lookedUp.add(q.subject());
+        return q.subject().equals("901")
+            ? new DirectoryQuestion.Resolution(person,false,false,List.of(new DirectoryQuestion.EmployeeOption("901","员工甲")))
+            : new DirectoryQuestion.Resolution(null,false,true);
+      }
+    };
+    var verifier=new FinalizeTurn(null,null,directory,resources);
+    var planner=new TurnPlanner(new PrepareTurn(null),classifier,null,resources,verifier,null,null,catalog);
+    var scope=new ScopedTurns.Scope(new Actor("900"),"CONTRACT_INTAKE","test",true);
+    var turns=new ScopedTurns(planner,new javax.crypto.spec.SecretKeySpec(new byte[32],"HmacSHA256"));
+    var result=turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null);
+    result=respond(turns,scope,respond(turns,scope,result,first),repair);
+    assertEquals("请提供要查询的员工姓名或编号。",result.reply());
+    assertEquals("project.owned_by_employee",result.contextReceipt().awaitingOperation());
+    assertTrue(result.references().isEmpty());
+    assertEquals(List.of("这位同事"),lookedUp);
+
+    var initial=turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null);
+    var review=respond(turns,scope,initial,first);
+    var input=json.readTree(review.inference().user());
+    assertFalse(input.has("promptParts"));
+    assertEquals("这位同事",input.at("/sharedInput/expression").asString());
+    assertEquals("EMPLOYEE",input.at("/sharedInput/kind").asString());
+    assertFalse(review.inference().system().contains("resource.project|"));
+    var missing=respond(turns,scope,review,"{\"missingInputFor\":\"project.owned_by_employee\"}");
+    assertEquals(operation.id(),missing.contextReceipt().awaitingOperation());
+    assertEquals("请提供"+operation.parameters().getFirst()+"。",missing.reply());
+    var continued=turns.prepareDesktop(scope,"901",List.of(),List.of(),null,null,missing.contextReceipt());
+    String supplied = "{\"capability\":\"project.owned_by_employee\",\"subject\":\"901\"}";
+    assertEquals(operation.id(),json.readTree(continued.inference().user()).path("awaitingInputFor").asString());
+    continued = respond(turns,scope,continued,supplied);
+    assertEquals("ANSWER",continued.mode());
+    assertEquals("该员工负责设备移交项目。",continued.reply());
+    assertEquals(List.of("这位同事","901"),lookedUp);
+
+    String self="{\"capability\":\"project.owned_by_employee\",\"target\":{\"source\":\"SELF\",\"kind\":\"EMPLOYEE\"}}";
+    var misleading=first.replace("\"project.owned_by_employee\",","\"project.owned_by_employee\",\"target\":{\"source\":\"SELF\",\"kind\":\"EMPLOYEE\"},");
+    var anchored=respond(turns,scope,turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null),misleading);
+    assertFalse(json.readTree(anchored.inference().user()).path("objectInputs").toString().contains("SELF"));
+    var asked=respond(turns,scope,anchored,self);
+    assertEquals(operation.id(),asked.contextReceipt().awaitingOperation());
+    assertTrue(asked.references().isEmpty()); assertFalse(asked.reply().contains("900"));
+    assertEquals("该员工负责设备移交项目。",respond(turns,scope,turns.prepareDesktop(scope,"901",List.of(),List.of(),null,null,asked.contextReceipt()),supplied).reply());
+    assertEquals(List.of("这位同事","901","这位同事","901"),lookedUp);
+
+    var malformedSource=respond(turns,scope,turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null),misleading);
+    var retained=respond(turns,scope,malformedSource,self.replace("SELF","这位同事"));
+    assertEquals(operation.id(),retained.contextReceipt().awaitingOperation());
+    assertTrue(retained.references().isEmpty());
+    assertEquals("该员工负责设备移交项目。",respond(turns,scope,turns.prepareDesktop(scope,"901",List.of(),List.of(),null,null,retained.contextReceipt()),supplied).reply());
+
+    assertEquals(0,provider.calls); // The desktop exchange above supplied its own completions.
+    provider.script=List.of(first,repair.replace("\"subjectFrom\":1,",""));
+    assertEquals(new TurnIntent.MissingObject("EMPLOYEE",List.of("这位同事")),
+        assertThrows(TurnIntent.InvalidProposal.class,()->classifier.interpret(employee,prompt,fresh)).missing());
+    assertEquals(2,provider.calls);
+    provider.calls=0;
+    provider.script=List.of(first,repair.replace("\"subjectFrom\":1","\"subjectFrom\":2"));
+    var invalid=classifier.interpret(employee,prompt,fresh);
+    assertEquals(TurnIntent.Gap.SOURCE,invalid.steps().getLast().diagnostic().reason());
+    provider.calls=0; provider.script=List.of(first,repair.replace("\"kind\":\"EMPLOYEE\"},\"subjectFrom\"", "\"kind\":\"PROJECT\"},\"subjectFrom\""));
+    var conflict=classifier.interpret(employee,prompt,fresh);
+    assertEquals(TurnIntent.Gap.OBJECT,conflict.steps().getLast().diagnostic().reason());
+    assertEquals("employee.identity",conflict.steps().getFirst().capability());
+
+    String a="查这位同事的工号，", b="也列出这位同事负责的项目。";
+    provider.calls=0; provider.script=List.of(first,"""
+        {"steps":[{"capability":"employee.identity","subject":"这位同事","clause":"%s"},
+                  {"capability":"project.owned_by_employee","subject":"这位同事","clause":"%s"}]}
+        """.formatted(a,b));
+    var independent=classifier.interpret(employee,a+b,fresh).steps();
+    assertEquals(List.of("employee.identity",operation.id()),independent.stream().map(TurnIntent.Step::capability).toList());
+    assertNull(independent.getLast().binding());
+
+    for (String explicit : List.of("我","本人")) {
+      provider.calls=0; provider.script=List.of(first.replace("这位同事",explicit),self);
+      assertEquals(new TurnIntent.Target(TurnIntent.TargetSource.SELF,"EMPLOYEE"),
+          classifier.interpret(employee,prompt.replace("这位同事",explicit),fresh).target());
+    }
+    for (var source : List.of(TurnIntent.TargetSource.CURRENT,TurnIntent.TargetSource.PREVIOUS)) {
+      var context=new TurnIntent.Context("employee.identity","",List.of(),List.of(),
+          source==TurnIntent.TargetSource.CURRENT ? List.of("EMPLOYEE") : List.of(),
+          source==TurnIntent.TargetSource.PREVIOUS ? List.of("EMPLOYEE") : List.of());
+      provider.calls=0; provider.script=List.of(first,self.replace("SELF",source.name()));
+      assertEquals(new TurnIntent.Target(source,"EMPLOYEE","这位同事"),classifier.interpret(employee,prompt,context).target());
+    }
+  }
+
+  @Test void aReviewedReadWithoutOtherBusinessArgumentsKeepsItsOperationAcrossUntrustedObjectShapes() {
+    var relation=new EmployeeOwnedProjects(null,null,null);
+    var planner=new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(relation)));
+    String prompt="请查他负责的项目。";
+    String gap="""
+        {"capability":"conversation.clarify","diagnostic":{"reason":"OBJECT","fragment":"他"}}
+        """;
+    String id=relation.registrations().getFirst().definition().id();
+    String start="{\"capability\":\""+id+"\"";
+    for(String fields:List.of("",",\"target\":42",",\"target\":null",",\"target\":[\"900\"]",
+        ",\"target\":{\"source\":\"他\",\"kind\":\"EMPLOYEE\"}",",\"target\":{\"source\":1,\"kind\":\"EMPLOYEE\"}",
+        ",\"target\":{\"source\":\"PREVIOUS\",\"kind\":\"PROJECT\"}",",\"target\":{\"source\":\"SELF\",\"kind\":\"EMPLOYEE\"}",
+        ",\"target\":{\"source\":\"CURRENT\",\"kind\":\"EMPLOYEE\",\"id\":\"900\"}",",\"target\":{\"id\":\"900\"}",
+        ",\"id\":\"900\"",",\"subject\":900",",\"subject\":{\"id\":\"900\"}",",\"subject\":\"900\"")) {
+      provider.calls=0; provider.script=List.of(gap,start+fields+"}");
+      var pending=planner.interpret(employee,prompt,fresh);
+      assertEquals("conversation.clarify",pending.capability(),fields);
+      assertEquals(List.of(id),pending.diagnostic().candidateIds(),fields);
+      assertNull(pending.target(),fields); assertEquals("",pending.subject(),fields); assertEquals(2,provider.calls,fields);
+    }
+    for (String other:List.of("{\"capability\":\"not.offered\",\"target\":5}",
+        "{\"capability\":\"action.project_note\",\"id\":\"900\"}",
+        start+",\"target\":42,\"conditions\":[\"他\"]}",start+",\"scope\":\"COMPANY\",\"id\":\"900\"}",
+        start+",\"target\":{\"id\":\"900\",\"conditions\":[\"他\"]}}",
+        start+",\"target\":{\"source\":{\"conditions\":[\"他\"]}}}",
+        start+",\"steps\":[{\"capability\":\"action.project_note\"}]}")) {
+      provider.calls=0; provider.script=List.of(gap,other);
+      var original=planner.interpret(employee,prompt,fresh);
+      assertEquals(new TurnIntent.Diagnostic(TurnIntent.Gap.OBJECT,"他",List.of()),original.diagnostic(),other);
+      assertNull(original.target()); assertEquals(2,provider.calls);
+    }
+  }
+
+  @Test @EnabledIfEnvironmentVariable(named="MAILUO_QA_LOOPBACK_MODEL_PORT",matches="[0-9]+")
+  void liveModelReinterpretsDepartmentFollowupAgainstTheVerifiedScope() throws Exception {
+    var observed = new java.util.ArrayList<DirectoryQuestion>();
+    var facts = new java.util.HashMap<String,Summary>();
+    DirectoryQuestion.Answers directory = (a,q) -> {
+      observed.add(q);
+      boolean known = "装配部".equals(q.department());
+      String id = (q.kind()==DirectoryQuestion.Kind.MANAGER ? "m/" : "dc/") + q.department() + "#qa";
+      var fact = new Summary(new Label(new Ref(DirectoryQuestion.SOURCE,id),"测试通讯录","",List.of(),1),
+          known ? (q.kind()==DirectoryQuestion.Kind.MANAGER ? "测试负责人甲" : "测试人数三人") : "测试账套未登记所指部门");
+      facts.put(id,fact);
+      return fact;
+    };
+    var resources = new ResourceContexts(List.of(new ResourceProvider() {
+      public String kind(){return DirectoryQuestion.SOURCE;}
+      public List<Label> search(Actor a,String q,int limit){return List.of();}
+      public Summary resolve(Actor a,String id){return java.util.Objects.requireNonNull(facts.get(id));}
+    }),java.time.Clock.systemUTC());
+    var planner = new TurnPlanner(new PrepareTurn(null),interpreter,null,resources,
+        new FinalizeTurn(null,null,directory,resources),null,null,new BusinessCapabilities(List.of()));
+    var turns = new ScopedTurns(planner,new javax.crypto.spec.SecretKeySpec(new byte[32],"HmacSHA256"));
+    var scope = new ScopedTurns.Scope(employee,"CONTRACT_FOLLOW_UP","synthetic-contract",true);
+    ScopedTurns.ContextReceipt receipt = null;
+    for (int round=0;round<3;round++) {
+      String prompt = round==0 ? "装配部目前由谁负责？" : "那他们部门目前一共有多少人？";
+      if (round==2) scope=new ScopedTurns.Scope(employee,"CONTRACT_FOLLOW_UP","another-contract",true);
+      var plan = turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null,receipt);
+      assertEquals("INFER",plan.mode());
+      assertEquals(round==1 ? "装配部" : "",json.readTree(plan.inference().user()).path("previousSubject").asString());
+      do {
+        var inf = plan.inference();
+        var endpoint = java.net.URI.create("http://127.0.0.1:"+System.getenv("MAILUO_QA_LOOPBACK_MODEL_PORT")+"/v1/chat/completions");
+        var body = json.createObjectNode().put("model",System.getenv("MAILUO_QA_LOOPBACK_MODEL_ID")).put("temperature",0)
+            .put("max_tokens",inf.maxTokens());
+        var messages = body.putArray("messages");
+        messages.addObject().put("role","system").put("content",inf.system());
+        messages.addObject().put("role","user").put("content",inf.user());
+        var builder=java.net.http.HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(23)).header("Content-Type","application/json");
+        String key=System.getenv("MAILUO_QA_LOOPBACK_MODEL_KEY");
+        if (key!=null) builder.header("Authorization","Bearer "+key);
+        var http=java.net.http.HttpClient.newHttpClient().send(builder.POST(java.net.http.HttpRequest.BodyPublishers.ofString(body.toString())).build(),
+            java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertEquals(200,http.statusCode(),http.body());
+        var raw=json.readTree(http.body());
+        var reply=raw.at("/choices/0/message/content").asString();
+        var finish=raw.at("/choices/0/finish_reason").asString();
+        assertEquals("stop",finish);
+        var request=new TurnIntent.InferenceRequest(inf.modelId(),inf.system(),inf.user(),inf.maxTokens());
+        turns.complete(scope,plan.turnId(),inf.attempt(),request,()->new DesktopIntents.Completion(http.body(),reply,finish));
+        plan=turns.resume(scope,plan.turnId(),new DesktopIntents.Submission(inf.attempt(),reply,finish,null));
+      } while ("INFER".equals(plan.mode()));
+      if (round==2) {
+        assertFalse(plan.reply()!=null && (plan.reply().contains("测试人数三人") || plan.reply().contains("测试负责人甲")));
+        assertTrue(observed.stream().skip(2).noneMatch(q -> "装配部".equals(q.department())));
+        break;
+      }
+      assertEquals("ANSWER",plan.mode(),plan.capability());
+      assertEquals(receipt == null ? "测试负责人甲" : "测试人数三人",plan.reply());
+      receipt=plan.contextReceipt();
+      assertNotNull(receipt);
+    }
+    assertEquals(List.of(new DirectoryQuestion(DirectoryQuestion.Kind.MANAGER,"装配部"),
+        new DirectoryQuestion(DirectoryQuestion.Kind.DEPT_COUNT,"装配部")),observed.subList(0,2));
+
+  }
+
+  private ScopedTurns.Result respond(ScopedTurns turns,ScopedTurns.Scope scope,ScopedTurns.Result challenge,String body) {
+    assertEquals("INFER",challenge.mode());
+    var inference=challenge.inference();
+    var request=new TurnIntent.InferenceRequest(inference.modelId(),inference.system(),inference.user(),inference.maxTokens());
+    var completion=json.createObjectNode().put("id",UUID.randomUUID().toString());
+    completion.putArray("choices").addObject().put("finish_reason","stop").putObject("message").put("content",body);
+    turns.complete(scope,challenge.turnId(),inference.attempt(),request,()->new DesktopIntents.Completion(completion.toString(),body,"stop"));
+    return turns.resume(scope,challenge.turnId(),new DesktopIntents.Submission(inference.attempt(),body,"stop",null));
+  }
+
+  @Test void missingSourcesLeaveReadInputsVisibleAndAnUnconfirmedCandidateDoesNotOpenWork() {
+    var catalog=new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null)));
+    var classifier=new WorkstationIntentInterpreter(gateway,catalog);
+    var resources=new ResourceContexts(List.of(),java.time.Clock.systemUTC());
+    var planner=new TurnPlanner(new PrepareTurn(null),classifier,null,resources,new FinalizeTurn(null,null,null,resources),null,null,catalog);
+    var scope=new ScopedTurns.Scope(employee,"CONTRACT_INTAKE","test",true);
+    var turns=new ScopedTurns(planner,new javax.crypto.spec.SecretKeySpec(new byte[32],"HmacSHA256"));
+    String prompt="他负责哪个项目？";
+    String id="project.owned_by_employee";
+    String first="""
+        {"capability":"conversation.clarify","diagnostic":{"reason":"OBJECT","fragment":"他","candidateIds":["project.owned_by_employee"]}}
+        """;
+    for(String choice:List.of("read","kind","keep","undeclared","empty")) {
+      var review=respond(turns,scope,turns.prepareDesktop(scope,prompt,List.of(),List.of(),null,null),first);
+      var input=json.readTree(review.inference().user());
+      assertEquals(prompt,input.path("prompt").asString());
+      assertEquals("他",input.at("/priorObjectGap/fragment").asString());
+      assertEquals(json.readTree("[\"project.owned_by_employee\"]"),input.at("/priorObjectGap/candidateIds"));
+      var employeeSlot=input.path("objectInputs").values().stream().filter(slot -> "EMPLOYEE".equals(slot.path("kind").asString()))
+          .findFirst().orElseThrow();
+      assertEquals(json.readTree("[]"),employeeSlot.path("sources"));
+      assertTrue(employeeSlot.path("reads").values().stream().anyMatch(read -> id.equals(read.asString())));
+      String selection=switch(choice) {
+        case "read" -> "{\"missingInputFor\":\"project.owned_by_employee\"}";
+        case "kind" -> "{\"missingInputKind\":\"EMPLOYEE\"}";
+        case "undeclared" -> "{\"missingInputKind\":\"PERSONAL_PHONE\"}";
+        case "empty" -> "{\"capability\":\"conversation.clarify\",\"diagnostic\":{\"reason\":\"OBJECT\"}}";
+        default -> "{\"keepQuestion\":true}";
+      };
+      var result=respond(turns,scope,review,selection);
+      assertEquals("ANSWER",result.mode());
+      assertTrue(result.references().isEmpty());
+      if(choice.equals("read")) {
+        assertEquals(id,result.contextReceipt().awaitingOperation());
+      } else {
+        assertNull(result.contextReceipt(),choice);
+        assertEquals("conversation.clarify",result.capability(),choice);
+        assertEquals(choice.equals("kind") ? "请提供员工姓名或编号，以便确认“他”的指代。" : "请补充“他”所指对象的名称或编号。",
+            result.reply(),choice);
+      }
+    }
+  }
+
+  @Test void twoInvalidBoundariesCanDiagnoseOnlyACommonReadInputAcrossBothAttempts() {
+    var planner=new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    String prompt="想看看这位同事负责的项目，能帮我查一下吗？";
+    String first="""
+        {"steps":[{"capability":"project.owned_by_employee","subject":"这位同事","target":{"source":"SELF","kind":"EMPLOYEE"},"conditions":[]},
+                  {"capability":"employee.identity","subject":"这位同事","target":{"source":"SELF","kind":"EMPLOYEE"},"conditions":[]}]}
+        """;
+    String retry="""
+        {"steps":[{"capability":"employee.identity","subject":"这位同事","target":{"source":"SELF","kind":"EMPLOYEE"}},
+                  {"capability":"project.owned_by_employee","subjectFrom":1,"conditions":[]}]}
+        """;
+    provider.script=List.of(first,retry);
+    var invalid=assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt,fresh));
+    assertEquals(new TurnIntent.MissingObject("EMPLOYEE",List.of("这位同事")),invalid.missing());
+    for (String different : List.of(first.replace("employee.identity","resource.project"),
+        first.replace("employee.identity","action.project_note"), first.replace("employee.identity","not.registered"),
+        first.replace("\"kind\":\"EMPLOYEE\"","\"kind\":\"EMPLOYEE\",\"id\":\"opaque\""),
+        first.replace("\"conditions\":[]","\"conditions\":[\"受限口径\"]"))) {
+      provider.calls=0; provider.script=List.of(different,retry);
+      assertNull(assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt,fresh)).missing());
+    }
+    provider.calls=0; provider.script=List.of(first,retry);
+    var withProof=new TurnIntent.Context("employee.identity","",List.of(),List.of(),List.of(),List.of("EMPLOYEE"));
+    assertNull(assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt,withProof)).missing());
+    String onlySelf=first.replace("\"subject\":\"这位同事\",","");
+    provider.calls=0; provider.script=List.of(onlySelf,onlySelf);
+    assertNull(assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt,fresh)).missing());
+    String twoPeople=first.replace("\"employee.identity\",\"subject\":\"这位同事\"","\"employee.identity\",\"subject\":\"方某\"");
+    provider.calls=0; provider.script=List.of(twoPeople,twoPeople);
+    assertNull(assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt+"再核对方某。",fresh)).missing());
+  }
+
+  @Test void overlappingReadsMayReofferAnExistingFieldWithoutRebindingTheEmployee() {
+    var planner = new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    String first = """
+        {"steps":[{"capability":"project.owned_by_employee","subject":"方沐川","target":{"source":"SELF","kind":"EMPLOYEE"},"endPart":1},
+                  {"capability":"resource.project","subjectFrom":1,"endPart":1}]}
+        """;
+    String prompt = "再看看方沐川负责的项目叫什么？";
+    provider.script = List.of(first,"{\"useResult\":\"项目名称\"}");
+    var result = planner.interpret(employee,prompt,fresh);
+    assertEquals("project.owned_by_employee",result.capability()); assertEquals("方沐川",result.subject()); assertNull(result.target());
+    var repair=json.readTree(provider.request.at("/messages/1/content").asString());
+    assertEquals(prompt,repair.path("prompt").asString());
+    assertTrue(repair.path("completeResultFields").toString().contains("项目名称"));
+    assertTrue(repair.at("/overlappingReads/1/resultFields").toString().contains("阶段状态"));
+    assertFalse(repair.at("/overlappingReads/0/resultFields").toString().contains("阶段状态"));
+    provider.calls=0; provider.script=List.of(first,"{\"useResult\":\"进度\"}");
+    assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,prompt,fresh));
+    provider.calls=0; provider.script=List.of(first.replace("\"subjectFrom\":1","\"subjectFrom\":1,\"conditions\":[\"仅本月\"]"),
+        "{\"useResult\":\"项目名称\"}");
+    assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,"仅本月，"+prompt,fresh));
+  }
+
+  @Test void independentReadsWithOverlappingAnchorsKeepBothClausesAndTheirNamedSubjects() {
+    var planner = new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    String first = """
+        {"steps":[{"capability":"project.owned_by_employee","subject":"方沐川","endPart":1},
+                  {"capability":"resource.project","subject":"新研究院","endPart":1}]}
+        """;
+    String a="列出方沐川负责的项目。", b="还要读新研究院的项目档案。";
+    String repaired="""
+        {"steps":[{"capability":"project.owned_by_employee","subject":"方沐川","clause":"列出方沐川负责的项目。"},
+                  {"capability":"resource.project","subject":"新研究院","clause":"还要读新研究院的项目档案。"}]}
+        """;
+    provider.script=List.of(first,repaired);
+    var batch=planner.interpret(employee,a+b,fresh);
+    assertEquals(List.of(a,b),batch.steps().stream().map(TurnIntent.Step::clause).toList());
+    assertEquals(List.of("方沐川","新研究院"),batch.steps().stream().map(TurnIntent.Step::subject).toList());
+    assertTrue(json.readTree(provider.request.at("/messages/1/content").asString()).path("completeResultFields").isEmpty());
+    provider.calls=0; provider.script=List.of(first,"{\"useResult\":\"项目名称\"}");
+    assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,a+b,fresh));
+  }
+
+  @Test void objectReviewCanChooseOnlyASourceForTheFixedReadWithoutSupplyingAnId() {
+    var planner = new WorkstationIntentInterpreter(gateway, new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    var review = new TurnIntent.ObjectSourceReview("他负责哪个项目？","他","project.owned_by_employee","EMPLOYEE");
+    for (String content : List.of("{\"source\":\"PREVIOUS\"}", "{\"source\":\"LITERAL\"}", "{\"source\":\"ASK\"}",
+        "{\"source\":\"SELF\"}", "{\"source\":\"PREVIOUS\",\"id\":\"19\"}", "{\"steps\":[]}", "invalid")) {
+      var expected = content.equals("{\"source\":\"PREVIOUS\"}") ? TurnIntent.ObjectSourceChoice.PREVIOUS
+          : content.equals("{\"source\":\"LITERAL\"}") ? TurnIntent.ObjectSourceChoice.LITERAL : TurnIntent.ObjectSourceChoice.ASK;
+      var actual = planner.reviewObjectSource(employee,review,request -> {
+        assertEquals(route.id(),request.modelId());
+        var input = json.readTree(request.user());
+        assertEquals(review.prompt(),input.path("prompt").asString());
+        assertEquals(review.literal(),input.path("literal").asString());
+        assertEquals(review.capability(),input.at("/read/capability").asString());
+        assertEquals("[{\"source\":\"PREVIOUS\",\"kind\":\"EMPLOYEE\"}]",input.path("verifiedSources").toString());
+        var result=json.createObjectNode();
+        result.putArray("choices").addObject().put("finish_reason","stop").putObject("message").put("content",content);
+        return result.toString();
+      });
+      assertEquals(expected,actual);
+    }
+    var incompatible = new TurnIntent.ObjectSourceReview(review.prompt(),review.literal(),review.capability(),"CONTRACT");
+    assertThrows(TurnIntent.InvalidProposal.class,()->planner.reviewObjectSource(employee,incompatible,ignored->{throw new AssertionError();}));
+  }
+
+  @Test void objectReviewLogsTheMeteredCompletionOnceWithoutQuotingInputAndDiagnosesGatewayFailures() throws Exception {
+    var planner = new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    var review = new TurnIntent.ObjectSourceReview("关于上位同事的项目清单","上位同事","project.owned_by_employee","EMPLOYEE");
+    var id=UUID.randomUUID();
+    var logger=(Logger)LoggerFactory.getLogger(WorkstationIntentInterpreter.class);
+    var captured=new ListAppender<ILoggingEvent>(); captured.start(); logger.addAppender(captured);
+    class Replay implements TurnIntent.Exchange {
+      boolean record,fail;
+      public UUID negotiationId(){return id;}
+      public boolean recordsAttempt(int attempt){return record && attempt==2;}
+      public String complete(TurnIntent.InferenceRequest request){
+        if(fail) throw new TurnIntent.Unavailable(TurnIntent.Failure.DAILY_QUOTA);
+        var response=json.createObjectNode().put("id","meter-2").put("model",route.id());
+        response.putArray("choices").addObject().put("finish_reason","stop").putObject("message").put("content","{\"source\":\"PREVIOUS\"}");
+        return response.toString();
+      }
+    }
+    try {
+      var replay=new Replay();
+      planner.reviewObjectSource(employee,review,replay);
+      replay.record=true; planner.reviewObjectSource(employee,review,replay);
+      replay.fail=true; assertThrows(TurnIntent.Unavailable.class,()->planner.reviewObjectSource(employee,review,replay));
+      var rows=captured.list.stream().map(ILoggingEvent::getFormattedMessage).filter(s->s.startsWith("MAILUO_INTENT_MODEL "))
+          .map(s->json.readTree(s.substring("MAILUO_INTENT_MODEL ".length()))).toList();
+      assertEquals(2,rows.size());
+      var accepted=rows.getFirst();
+      assertEquals(id.toString(),accepted.path("groupId").asString()); assertEquals(2,accepted.path("attempt").asInt());
+      assertEquals("meter-2",accepted.path("gatewayCallId").asString()); assertEquals(route.id(),accepted.path("routeId").asString());
+      assertEquals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(review.prompt().getBytes(StandardCharsets.UTF_8))),
+          accepted.path("inputSha256").asString());
+      assertEquals("PREVIOUS",accepted.at("/targets/0/source").asString());
+      assertEquals("accepted_object_source",accepted.path("validation").asString());
+      assertEquals("unavailable",rows.getLast().path("outcome").asString()); assertEquals("DAILY_QUOTA",rows.getLast().path("failureReason").asString());
+      assertFalse(rows.toString().contains(review.literal()));
+    } finally {logger.detachAppender(captured);captured.stop();}
+  }
+
+  @Test void targetIsATypedSourceWithoutAnEmployeeNumberOrNamedFallback() {
+    String question = "难道你跟后端没有协商？我发薪之后，你不知道我是谁。";
+    provider.answer = "{\"capability\":\"employee.identity\",\"target\":{\"source\":\"SELF\",\"kind\":\"EMPLOYEE\"}}";
+    assertEquals(new TurnIntent.Target(TurnIntent.TargetSource.SELF,"EMPLOYEE"),interpreter.interpret(employee,question,fresh).target());
+    for (String wrong : List.of(
+        "{\"capability\":\"employee.identity\",\"subject\":\"另一员工\",\"target\":\"SELF\"}",
+        "{\"capability\":\"employee.identity\",\"target\":{\"source\":\"SELF\",\"kind\":\"EMPLOYEE\",\"id\":\"10\"}}",
+        "{\"capability\":\"resource.project\",\"target\":\"SELF\"}",
+        "{\"capability\":\"employee.identity\",\"target\":{\"source\":\"CURRENT\",\"kind\":\"CONTRACT\"}}")) {
+      provider.answer=wrong;
+      assertThrows(TurnIntent.InvalidProposal.class,()->interpreter.interpret(employee,question,fresh));
+    }
+    provider.answer="{\"capability\":\"conversation.general\",\"subject\":\"\"}";
+    assertNull(interpreter.interpret(employee,"我想学写一份周报",fresh).target());
+  }
+
+  @Test void aNamedReadUsesTheCurrentLiteralEvenWhenTheModelAlsoCopiesAContextPointer() {
+    var prior = new TurnIntent.Context("employee.identity", "", List.of(), List.of(),List.of(),List.of("EMPLOYEE","PROJECT"));
+    provider.answer = """
+        {"capability":"employee.identity","endPart":1,"subject":"王臣","conditions":[],"target":{"source":"PREVIOUS","kind":"EMPLOYEE"}}
+        """;
+    var person = interpreter.interpret(employee, "那你知道王臣是谁不？", prior);
+    assertEquals("王臣",person.subject()); assertNull(person.target()); assertEquals(1,provider.calls);
+    provider.answer = """
+        {"capability":"resource.project","subject":"青禾交付","target":{"source":"PREVIOUS","kind":"PROJECT"}}
+        """;
+    var project = interpreter.interpret(employee,"这次要看青禾交付。",prior);
+    assertEquals("青禾交付",project.subject()); assertNull(project.target());
+    assertThrows(TurnIntent.InvalidProposal.class,()->interpreter.interpret(employee,"介绍一下那个项目。",prior));
+    provider.answer = """
+        {"capability":"employee.identity","subject":"新同事","target":{"source":"PREVIOUS","kind":"CONTRACT"}}
+        """;
+    assertThrows(TurnIntent.InvalidProposal.class,()->interpreter.interpret(employee,"核对新同事",prior));
+  }
+
+  @Test void plannerSeesRegisteredReadsBesideTheirActualInputSlots() {
+    var relation = new EmployeeOwnedProjects(null,null,null);
+    var planner = new WorkstationIntentInterpreter(gateway, new BusinessCapabilities(List.of(relation)));
+    var previous = new TurnIntent.Context("employee.identity","",List.of(),List.of(),List.of(),List.of("EMPLOYEE"));
+    provider.answer = """
+        {"capability":"project.owned_by_employee","target":{"source":"PREVIOUS","kind":"EMPLOYEE"}}
+        """;
+    var result = planner.interpret(employee,"他负责哪个项目？",previous);
+    assertEquals("project.owned_by_employee",result.capability());
+    assertEquals(new TurnIntent.Target(TurnIntent.TargetSource.PREVIOUS,"EMPLOYEE"),result.target());
+    var offered = json.readTree(provider.request.path("messages").get(1).path("content").asString()).path("objectInputs");
+    assertEquals(1,offered.size());
+    assertEquals("EMPLOYEE",offered.get(0).path("kind").asString());
+    assertEquals(json.readTree("[\"SELF\",\"PREVIOUS\"]"),offered.get(0).path("sources"));
+    assertTrue(offered.get(0).path("reads").toString().contains("project.owned_by_employee"));
+    provider.answer = "{\"capability\":\"conversation.clarify\",\"subject\":\"\"}";
+    planner.interpret(employee,"他负责哪个项目？",fresh);
+    var freshInputs=json.readTree(provider.request.path("messages").get(1).path("content").asString()).path("objectInputs");
+    assertEquals(json.readTree("[\"SELF\"]"),freshInputs.get(0).path("sources"));
+  }
+
+  @Test void objectGapIsReviewedAgainstReadInputsAndOutputsWithoutOfferingWrites() {
+    // An unrelated registration exercises the same review as the employee -> project relation.
+    var read = new BusinessCapabilities.Definition("dispatch.assets","设备","列出领用人名下的设备",
+        true,List.of("领用人员工编号"),List.of(),BusinessCapabilities.Mode.READ,List.of(),List.of("EMPLOYEE"),List.of("设备名称"));
+    var catalog = new BusinessCapabilities(List.of(() -> List.of(new BusinessCapabilities.Registration(read,
+        request -> { throw new AssertionError("规划不能读取业务数据"); }))));
+    var planner = new WorkstationIntentInterpreter(gateway,catalog);
+    var previous = new TurnIntent.Context("employee.identity","",List.of(),List.of(),List.of(),List.of("EMPLOYEE"));
+    String prompt = "看一下领用清单，刚才那个人领的都叫什么？";
+    String gap = """
+        {"capability":"conversation.clarify","diagnostic":{"reason":"OBJECT","fragment":"那个人"}}
+        """;
+    String bound = """
+        {"capability":"dispatch.assets","target":{"source":"PREVIOUS","kind":"EMPLOYEE"}}
+        """;
+    provider.script=List.of(gap,bound);
+    var resolved=planner.interpret(employee,prompt,previous);
+    assertEquals(read.id(),resolved.capability());
+    assertEquals(new TurnIntent.Target(TurnIntent.TargetSource.PREVIOUS,"EMPLOYEE"),resolved.target());
+    assertEquals(2,provider.calls);
+    var instructions=provider.request.at("/messages/0/content").asString();
+    assertTrue(instructions.contains("领用人员工编号")); assertTrue(instructions.contains("设备名称"));
+    assertFalse(instructions.contains("action.project_note|"));
+    for (String reply : List.of("{\"missingInputFor\":\"dispatch.assets\"}",bound,bound.replace("PREVIOUS","SELF"),
+        "{\"capability\":\"dispatch.assets\",\"subject\":\"\"}")) {
+      provider.calls=0; provider.script=List.of(gap,reply);
+      var missing=planner.interpret(employee,prompt,fresh);
+      assertEquals("conversation.clarify",missing.capability());
+      assertEquals(List.of(read.id()),missing.diagnostic().candidateIds());
+      assertNull(missing.target()); assertEquals(2,provider.calls);
+      assertFalse(json.readTree(provider.request.at("/messages/1/content").asString()).path("objectInputs").toString().contains("SELF"));
+    }
+    for (String reply : List.of("{\"keepQuestion\":true}","{\"missingInputFor\":\"action.project_note\"}",
+        "{\"capability\":\"action.project_note\",\"subject\":\"\"}")) {
+      provider.calls=0; provider.script=List.of(gap,reply);
+      var preserved=planner.interpret(employee,prompt,previous);
+      assertEquals(new TurnIntent.Diagnostic(TurnIntent.Gap.OBJECT,"那个人",List.of()),preserved.diagnostic());
+      assertNull(preserved.target()); assertEquals(2,provider.calls);
+    }
+  }
+
+  @Test void objectGapReviewPreservesSiblingAndOnlyAsksForMissingRelationInput() {
+    var planner = new WorkstationIntentInterpreter(gateway,new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null))));
+    provider.script=List.of("""
+        {"steps":[{"capability":"employee.count","endPart":1},
+        {"capability":"conversation.clarify","endPart":2,"diagnostic":{"reason":"OBJECT","fragment":"他"}}]}
+        ""","{\"missingInputFor\":\"project.owned_by_employee\"}");
+    var leaves = planner.interpret(employee,"查在岗人数；他负责哪个项目？",fresh).steps();
+    assertEquals("employee.count",leaves.getFirst().capability());
+    assertEquals(List.of("project.owned_by_employee"),leaves.getLast().diagnostic().candidateIds());
+    assertEquals("他负责哪个项目？",json.readTree(provider.request.at("/messages/1/content").asString()).path("prompt").asString());
+    assertEquals(2,provider.calls);
+  }
+
+  private String chat;
+  private final MockHttpServletRequest request = new MockHttpServletRequest();
+  private MongoClient client;
+  private MongoDatabase database;
+  private AgentConversations chats;
+  @AfterEach void closeDatabase() {
+    try { if (database != null) database.drop(); } finally { if (client != null) client.close(); }
+  }
+  private GeneralTurnController desktop() {
+    request.addHeader("Authorization", "Bearer reader");
+    var clock = java.time.Clock.systemUTC();
+    client = MongoClients.create(System.getenv("MAILUO_DIRECTORY_TEST_MONGO"));
+    database = client.getDatabase("mailuo_qa_desktop_intent_" + UUID.randomUUID().toString().replace("-", ""));
+    chats = new AgentConversations(new MongoAgentConversations(database), clock);
+    chat = chats.create(employee.employeeId(), "桌面意图测试").id();
+    var resources = new ResourceContexts(List.of(), clock);
+    var verifier = new FinalizeTurn(null, chats, null, resources);
+    var planner = new TurnPlanner(
+        new PrepareTurn(null), interpreter, null, resources, verifier);
+    return new GeneralTurnController(Actor::new,
+        new GeneralTurns(chats, planner, verifier, clock), gateway);
+  }
+
+  private GeneralTurns.Plan negotiate(GeneralTurnController api) {
+    return api.prepare(request, chat, new GeneralTurnController.Input("帮我梳理一下今日交班的思路", List.of(), 6, List.of()));
+  }
+
+  private JsonNode payload(DesktopIntents.Inference spec) {
+    var body = json.createObjectNode().put("model", spec.modelId()).put("max_tokens", spec.maxTokens());
+    body.putArray("messages").addObject().put("role", "system").put("content", spec.system());
+    body.withArray("messages").addObject().put("role", "user").put("content", spec.user());
+    return body;
+  }
+
+  @Test @EnabledIfEnvironmentVariable(named="MAILUO_DIRECTORY_TEST_MONGO", matches=".+")
+  void desktopProposalIsBoundToTheAuthorizedCallAndReusesTheOriginalDecoderAndMeter() {
+    var api = desktop();
+    var first = negotiate(api);
+    assertEquals("INFER", first.mode().name());
+    assertEquals(1, first.inference().attempt());
+    assertTrue(first.inference().system().contains("resource.customer"));
+    assertEquals(0, provider.calls);
+    var id = first.turnId();
+    var unbacked = new DesktopIntents.Submission(1, "{}", "stop", null);
+    assertThrows(IllegalArgumentException.class, () -> api.resumeInference(request, chat, id, unbacked));
+    var body = payload(first.inference());
+    var tampered = body.deepCopy();
+    ((tools.jackson.databind.node.ObjectNode)tampered.path("messages").get(1)).put("content","另一个问题");
+    assertThrows(TurnIntent.InferenceChanged.class, () -> api.completeInference(request, chat, id, 1, tampered));
+    provider.answer = "invalid JSON";
+    var raw = api.completeInference(request, chat, id, 1, body);
+    assertEquals(raw, api.completeInference(request, chat, id, 1, body));
+    assertEquals(1, provider.calls);
+    assertEquals("reader", store.reservedFor);
+    assertThrows(IllegalArgumentException.class, () -> api.resumeInference(request, chat, id, unbacked));
+    var bad = new DesktopIntents.Submission(1, provider.answer, "stop", null);
+    var retry = api.resumeInference(request, chat, id, bad);
+    assertEquals(2, retry.inference().attempt());
+    assertEquals(id, retry.turnId());
+    assertEquals(retry, api.resumeInference(request, chat, id, bad));
+    var second = payload(retry.inference());
+    provider.answer = "{\"capability\":\"conversation.general\",\"subject\":\"\"}";
+    api.completeInference(request, chat, id, 2, second);
+    var accepted = new DesktopIntents.Submission(2, provider.answer, "stop", null);
+    assertEquals("HARNESS", api.resumeInference(request, chat, id, accepted).mode().name());
+    assertEquals(2, provider.calls);
+  }
+
+  @Test @EnabledIfEnvironmentVariable(named="MAILUO_DIRECTORY_TEST_MONGO", matches=".+")
+  void desktopInferenceChecksCurrentTurnAndTheCompanyQuota() {
+    var api = desktop();
+    var first = negotiate(api);
+    store.quotaExhausted = true;
+    var failure = assertThrows(TurnIntent.Unavailable.class, () -> api.completeInference(request, chat, first.turnId(), 1, payload(first.inference())));
+    assertEquals(TurnIntent.Failure.DAILY_QUOTA, failure.reason());
+    assertEquals(0, provider.calls);
+    var report = new DesktopIntents.Submission(1, null, null, TurnIntent.Failure.DAILY_QUOTA);
+    assertEquals(TurnIntent.Failure.DAILY_QUOTA, assertThrows(TurnIntent.Unavailable.class,
+        () -> api.resumeInference(request, chat, first.turnId(), report)).reason());
+    chats.append(employee.employeeId(), chat, UUID.randomUUID().toString(), null, "新话题", "已答", null);
+    assertThrows(TurnIntent.InferenceChanged.class, () -> api.resumeInference(request, chat, first.turnId(), report));
+    assertThrows(TurnIntent.InferenceChanged.class, () -> api.completeInference(request, chat, first.turnId(), 1, payload(first.inference())));
+  }
 
   @Test void issueDiagnosticsUseOnlyEnumeratedGapsLiteralFragmentsAndOfferedChoices() {
     String question="请查运营组的周转率。这个指标来自哪份资料？";
@@ -359,7 +997,7 @@ class WorkstationIntentInterpreterTests {
     assertEquals("system", messages.get(0).path("role").asString());
     assertEquals("user", messages.get(1).path("role").asString());
     assertEquals(json.readTree("""
-        {"prompt":"那它签了多少钱？","promptParts":[{"part":1,"text":"那它签了多少钱？"}],"previousCapability":"resource.project","previousSubject":"青川巡检","referenceKinds":["PROJECT"]}
+        {"prompt":"那它签了多少钱？","promptParts":[{"part":1,"text":"那它签了多少钱？"}],"previousCapability":"resource.project","previousSubject":"青川巡检","referenceKinds":["PROJECT"],"objectInputs":[{"kind":"EMPLOYEE","sources":["SELF"],"reads":["employee.identity"]}]}
         """), json.readTree(messages.get(1).get("content").asString()));
   }
 
@@ -497,6 +1135,34 @@ class WorkstationIntentInterpreterTests {
     var partial=interpreter.interpret(employee,prompt,fresh);
     assertEquals("project.latest_activity",partial.steps().getFirst().capability());
     assertEquals("conversation.clarify",partial.steps().getLast().capability());
+  }
+
+  @Test void oneOperationInAnArrayUsesTheWholeRequestAndTheOrdinaryArgumentChecks() {
+    var catalog = new BusinessCapabilities(List.of(new EmployeeOwnedProjects(null,null,null)));
+    var planner = new WorkstationIntentInterpreter(gateway,catalog);
+    provider.answer = """
+        {"steps":[{"capability":"employee.identity","subject":"周启明"}]}
+        """;
+    var first = planner.interpret(employee,"请查一下工作通讯录，周启明是谁？",fresh);
+    assertEquals(new TurnIntent.Decision("employee.identity","周启明"),first);
+    assertEquals(1,provider.calls);
+    provider.answer = """
+        {"steps":[{"capability":"project.owned_by_employee","subject":"方沐川"}]}
+        """;
+    var third = planner.interpret(employee,"再看看方沐川负责的项目叫什么？",fresh);
+    assertEquals("project.owned_by_employee",third.capability());
+    assertEquals("方沐川",third.subject());
+    assertEquals(2,provider.calls);
+    var fullQuestion = "请查通讯录，核对本人。";
+    for (var bad : List.of(
+        "{\"steps\":[{\"capability\":\"employee.identity\",\"subject\":\"无关的名字\"}]}",
+        "{\"steps\":[{\"capability\":\"employee.identity\",\"target\":\"SELF\",\"clause\":\"核对本人。\"}]}",
+        "{\"steps\":[{\"capability\":\"employee.identity\",\"target\":\"SELF\",\"endPart\":1}]}",
+        "{\"steps\":[{\"capability\":\"employee.identity\",\"subject\":\"本人\",\"steps\":[]}]}",
+        "{\"steps\":[{\"capability\":\"employee.identity\",\"subject\":\"本人\",\"target\":\"SELF\",\"conditions\":[]},{\"capability\":\"project.owned_by_employee\",\"subjectFrom\":1,\"conditions\":[]}]}")) {
+      provider.answer = bad;
+      assertThrows(TurnIntent.InvalidProposal.class,()->planner.interpret(employee,fullQuestion,fresh),bad);
+    }
   }
 
   @Test void rejectsInvalidAnchorsAndNeverSubstitutesItsOwnGrouping() {
@@ -925,6 +1591,35 @@ class WorkstationIntentInterpreterTests {
     assertEquals(1,provider.calls);
   }
 
+  @Test void defaultModelLookupReturnsThePublicStatusAndAdminAction() throws Exception {
+    var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
+        .standaloneSetup(new mailuo.workbench.bootstrap.http.ModelController(gateway, Actor::new))
+        .setControllerAdvice(new mailuo.workbench.bootstrap.http.WorkstationErrors()).build();
+    var path = "/api/v1/me/models/default";
+    var query = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+        .header("Authorization", "Bearer other");
+    var denied = mvc.perform(query).andReturn().getResponse();
+    assertEquals(403, denied.getStatus());
+    var problem = json.readTree(denied.getContentAsByteArray());
+    assertEquals("INTENT_NOT_AUTHORIZED", problem.path("code").asString());
+    assertTrue(problem.path("message").asString().contains("员工授权"));
+    store.noRoute = true;
+    var missing = mvc.perform(query).andReturn().getResponse();
+    assertEquals(503, missing.getStatus());
+    assertEquals("INTENT_NO_DEFAULT", json.readTree(missing.getContentAsByteArray()).path("code").asString());
+    assertEquals(0, provider.calls);
+  }
+
+  @Test void revocationAtMeteringAndDenialOutsideTheModelHaveDifferentMeanings() {
+    store.revokedAtReservation = true;
+    var prompt = "请帮我拟一份交接提纲";
+    var blocked = assertThrows(TurnIntent.Unavailable.class, () -> interpreter.interpret(employee, prompt, fresh));
+    assertEquals(TurnIntent.Failure.NOT_AUTHORIZED, blocked.reason());
+    assertThrows(mailuo.workbench.platform.identity.api.AccessDenied.class,
+        () -> interpreter.interpret(employee, prompt, fresh, request -> { throw new mailuo.workbench.platform.identity.api.AccessDenied(); }));
+    assertEquals(0, provider.calls);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {
       "这里是查询结果", "[]", "null", "{}", "{\"capability\":\"resource.contract\"}",
@@ -980,7 +1675,7 @@ class WorkstationIntentInterpreterTests {
 
   private class Store implements ModelStore {
     final CountDownLatch finished = new CountDownLatch(1);
-    boolean quotaExhausted, noRoute;
+    boolean quotaExhausted, noRoute, revokedAtReservation;
     String reservedFor;
     String state;
     String error;
@@ -991,6 +1686,7 @@ class WorkstationIntentInterpreterTests {
     @Override public UUID reserve(String person, ModelRoute selected, long tokens, boolean admin) {
       assertEquals(route, selected);
       assertFalse(admin);
+      if (revokedAtReservation) throw new mailuo.workbench.platform.identity.api.AccessDenied();
       if (quotaExhausted) throw new ModelExecution.Blocked(ModelExecution.Block.DAILY_QUOTA,"超出额度");
       reservedFor = person;
       return UUID.randomUUID();

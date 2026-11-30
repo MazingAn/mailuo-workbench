@@ -15,17 +15,31 @@ import org.springframework.web.bind.annotation.*;
 public final class ProjectExecutionController {
   private final ExecuteProjects execution;private final Identity identity;private final WorkstationDirectoryWriter writer;
   private final ProjectMaterialsService materials;
-  public ProjectExecutionController(ExecuteProjects execution,Identity identity,WorkstationDirectoryWriter writer,ProjectMaterialsService materials){this.execution=execution;this.identity=identity;this.writer=writer;this.materials=materials;}
-  public record CoachContext(StageFacts facts, boolean materialsReadable, List<StageSource> sources) {}
+  private final mailuo.workbench.ai.modelgateway.application.ModelGateway models;
+  public ProjectExecutionController(ExecuteProjects execution,Identity identity,WorkstationDirectoryWriter writer,
+      ProjectMaterialsService materials,mailuo.workbench.ai.modelgateway.application.ModelGateway models) {
+    this.execution=execution;this.identity=identity;this.writer=writer;this.materials=materials;this.models=models;
+  }
+  @PostMapping("/stages/{stepId}/coach-completions")
+  public tools.jackson.databind.JsonNode coachCompletion(HttpServletRequest r,@PathVariable String id,@PathVariable String stepId,
+      @RequestBody tools.jackson.databind.JsonNode request) {
+    var token = BearerSessionToken.from(r.getHeader("Authorization"));
+    var actor = identity.currentActor(token);
+    execution.stageFacts(actor,id,stepId);
+    var result = models.complete(actor,request,mailuo.workbench.ai.modelgateway.api.ModelAccounting.PersonalWork.PROJECT_STAGE);
+    execution.stageFacts(identity.currentActor(token),id,stepId);
+    return result;
+  }
+  public record CoachContext(StageFacts facts, boolean materialsReadable, List<StageSource> sources, String readerId) {}
   @GetMapping("/stages/{stepId}/coach-context")
   public CoachContext coachContext(HttpServletRequest r, @PathVariable String id, @PathVariable String stepId) {
     var actor = identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization")));
     var facts = execution.stageFacts(actor, id, stepId);
     try {
       var step = facts.selectedStep();
-      return new CoachContext(facts, true, materials.stageSources(actor, id, step.title(), step.evidence(), facts.relatedSections()));
+      return new CoachContext(facts, true, materials.stageSources(actor, id, step.title(), step.evidence(), facts.relatedSections()), actor.employeeId());
     } catch (AccessDenied unavailable) {
-      return new CoachContext(facts, false, List.of());
+      return new CoachContext(facts, false, List.of(), actor.employeeId());
     }
   }
   @GetMapping public View open(HttpServletRequest r,@PathVariable String id){return execution.open(identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization"))),id);}

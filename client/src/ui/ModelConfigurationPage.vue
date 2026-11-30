@@ -185,6 +185,8 @@ async function saveAllowance() {
   <AdminPage aria-labelledby="model-title">
       <AdminPageToolbar title-id="model-title" title="大模型配置" :icon="Cpu">
         <template #actions>
+          <ElButton class="admin-action" @click="$router.push({ name: 'company-model-usage' })">公司模型用量</ElButton>
+          <ElButton class="admin-action" @click="$router.push({ name: 'meeting-budget-settings' })">会议额度</ElButton>
           <ElButton class="admin-action" @click="$router.push({ name: 'speech-configuration' })">语音配置</ElButton>
           <ElButton class="admin-action" :icon="RefreshRight" :disabled="busy" @click="refresh">刷新</ElButton>
           <ElButton class="admin-action" type="primary" :icon="Plus" :disabled="busy || !availableProviders.length" @click="edit()">添加模型</ElButton>

@@ -105,8 +105,8 @@ public final class RelationalDatabase implements AutoCloseable {
           connection -> {
             try (var lock = connection.createStatement()) {
               lock.execute("select pg_advisory_xact_lock(722184922)");
-              for (String statement : script.split(";"))
-                if (!statement.isBlank()) lock.execute(statement);
+              // PostgreSQL JDBC also handles semicolons inside dollar-quoted migration blocks.
+              lock.execute(script);
             }
             return null;
           });

@@ -29,8 +29,12 @@ public final class TurnMentions {
 
   public TurnMentions(ResourceContexts resources) { this.resources = resources; }
 
-  record Discovery(List<Label> named,List<Label> selected) {
+  record Discovery(List<Label> named,List<Label> selected,boolean overflow) {
     List<Label> targets() { return named.isEmpty() ? selected : named; }
+    Discovery complete() {
+      if (overflow) throw ambiguous();
+      return this;
+    }
   }
 
   public List<Label> find(Actor actor, String question, List<Ref> selected) {
@@ -38,15 +42,20 @@ public final class TurnMentions {
   }
 
   Discovery discover(Actor actor,String question,List<Ref> selected) {
+    return hints(actor,question,selected,null).complete();
+  }
+
+  Discovery hints(Actor actor,String question,List<Ref> selected,String kind) {
     var explicit = selected == null ? List.<Ref>of() : selected.stream()
         .filter(ref -> ResourceContexts.validId(ref) && KINDS.contains(ref.kind())).distinct().toList();
     if (explicit.size() > MAX_RESULTS) throw ambiguous();
     var selectedLabels = explicit.isEmpty() ? List.<Label>of() : resources.labels(actor, explicit);
+    if (selectedLabels.size() != explicit.size()) throw new TurnIntent.Clarify("所引用的部分档案当前无法读取，请重新选择。");
     var terms = question == null || question.isBlank() || question.length() > 1200 || SMALL_TALK.matcher(question).matches()
         ? Set.<String>of() : candidates(question);
-    if (terms.isEmpty()) return discovered(List.of(),selectedLabels,explicit);
-    var matches = resources.exact(actor, List.copyOf(terms), null, 32);
-    if (matches.hasMore()) throw ambiguous();
+    if (terms.isEmpty()) return new Discovery(List.of(),selectedLabels,false);
+    var matches = resources.exact(actor, List.copyOf(terms), kind, 32);
+    if (matches.hasMore()) return new Discovery(List.of(),selectedLabels,true);
     var refs = matches.items().stream().filter(label -> matched(label, terms)).map(Label::reference).toList();
     var current = resources.labels(actor, refs).stream().filter(label -> matched(label, terms)).toList();
     var occurrences = new ArrayList<Mention>();
@@ -67,13 +76,8 @@ public final class TurnMentions {
       if (mention.start() == lastStart && mention.end() == maxEnd) independent.add(mention.ref());
     }
     var literal = current.stream().filter(l -> independent.contains(l.reference())).toList();
-    return discovered(TurnObjectBinding.named(question,literal,explicit),selectedLabels,explicit);
-  }
-
-  private static Discovery discovered(List<Label> named,List<Label> selected,List<Ref> requested) {
-    if (named.isEmpty() && selected.size() != requested.size()) throw new TurnIntent.Clarify("所引用的部分档案当前无法读取，请重新选择。");
-    if (named.size() > MAX_RESULTS) throw ambiguous();
-    return new Discovery(named,selected);
+    var named = TurnObjectBinding.named(question,literal,explicit);
+    return named.size() > MAX_RESULTS ? new Discovery(List.of(),selectedLabels,true) : new Discovery(named,selectedLabels,false);
   }
 
   private record Mention(Ref ref, int start, int end) {}

@@ -12,7 +12,7 @@ public interface AccessStore {
 
   void saveRole(AccessRole role);
 
-  void grant(AccessGrant grant);
+  UUID grant(AccessGrant grant, UUID requestId);
 
   void revoke(UUID id);
 }

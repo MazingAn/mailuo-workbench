@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed,onMounted,onBeforeUnmount,ref,shallowRef,watch } from 'vue'
 import { RouterLink,onBeforeRouteLeave,onBeforeRouteUpdate,useRoute,useRouter } from 'vue-router'
-import { ElButton,ElInput,ElMessage } from 'element-plus'
+import { ElButton,ElInput } from 'element-plus'
 import { Archive,ArrowLeft,CalendarDays,CheckCheck,ClipboardList,FileText,Inbox,ListTodo,RefreshCw,Search,Trash2 } from 'lucide-vue-next'
 import type { ContractTaskSummary,InterviewTaskSource,TaskOperation,WorkTask } from '../api/work-tasks'
 import { errorMessage } from '../api/workstation'
-import { deadline,deadlineLabel,isReminder,laneOf,lanes,statusText,taskActions,taskPriority,type Lane } from '../application/work-tasks'
+import { deadline,deadlineLabel,shanghaiDate,isReminder,laneOf,lanes,statusText,taskActions,taskPriority,type Lane } from '../application/work-tasks'
 import { viewer } from '../application/session'
+import { isMeetingTask, meetings } from '../application/meetings'
+import type { MeetingTaskSource } from '../api/meetings'
 import TaskActions from './tasks/TaskActions.vue'
 import ContractFollowUpDrawer from './contract-intake/ContractFollowUpDrawer.vue'
 import { confirmAction } from './primitives/confirm-action'
@@ -15,6 +17,7 @@ import './tasks/inbox.css'
 const props=defineProps<{taskId?:string}>(),route=useRoute(),router=useRouter()
 const tasks=shallowRef<WorkTask[]>([]),detail=shallowRef<WorkTask>(),summaries=shallowRef<Record<string,ContractTaskSummary>>({})
 const interviews=shallowRef<Record<string,InterviewTaskSource>>({})
+const sourceMeeting=shallowRef<MeetingTaskSource>()
 const busy=ref(false),changing=ref(''),error=ref(''),summaryError=ref(''),contract=ref('')
 const now=ref(Date.now()),limit=ref(40)
 const me=computed(()=>viewer.value?.employeeId??'')
@@ -24,7 +27,7 @@ const search=computed({
  set:(q:string)=>{void router.replace({query:{...route.query,q:q||undefined}})}
 })
 const detailLane=computed(()=>detail.value?laneOf(detail.value,me.value):activeLane.value)
-const kind=(t:WorkTask)=>isReminder(t)?'合同履约':interviews.value[t.id]?'客户访谈':t.sopId?'流程任务':t.creatorId===me.value?'本人创建':'分派待办'
+const kind=(t:WorkTask)=>t.projectId?'研发任务':isReminder(t)?'合同履约':isMeetingTask(t.id)?'会议待办':interviews.value[t.id]?'客户访谈':t.sopId?'流程任务':t.creatorId===me.value?'本人创建':'分派待办'
 const asTime=(v:string)=>new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai',hour12:false}).format(new Date(v))
 const groupLabels=['已逾期','今天截止','后续到期','未设期限']
 const icons={pending:Inbox,history:CheckCheck,archived:Archive,trash:Trash2}
@@ -50,14 +53,18 @@ const groups=computed(()=>{
    count:ordered.value.filter(row=>groupOf(row)===id).length})).filter(g=>g.rows.length)
 })
 const organizing=ref(false),picked=shallowRef<Map<string,WorkTask>>(new Map())
-const onPage=computed(()=>ordered.value.slice(0,limit.value).map(row=>row.t).filter(t=>t.ownerId===me.value))
+type ArchiveFailure = {id:string;title:string;reason:string}
+const batchResult=shallowRef<{saved:number;failures:ArchiveFailure[]}>()
+const singleResult=ref('')
+const onPage=computed(()=>ordered.value.slice(0,limit.value).map(row=>row.t).filter(t=>t.ownerId===me.value && !t.projectId))
 function mayNavigate(){
- if(changing.value!=='batch' || !viewer.value)return true
- ElMessage.info('正在归档所选待办，请稍候');return false
+ return changing.value!=='batch' || !viewer.value
 }
 onBeforeRouteLeave(mayNavigate)
 onBeforeRouteUpdate(mayNavigate)
-function endSelection(){organizing.value=false;picked.value=new Map()}
+function clearReceipts(){singleResult.value='';batchResult.value=undefined}
+function startSelection(){clearReceipts();organizing.value=true}
+function endSelection(){organizing.value=false;picked.value=new Map();clearReceipts()}
 function pick(t:WorkTask,checked:boolean){
  const next=new Map(picked.value)
  if(checked)next.set(t.id,t);else next.delete(t.id)
@@ -66,22 +73,24 @@ function pick(t:WorkTask,checked:boolean){
 async function archiveSelected(){
  if(changing.value || !picked.value.size)return
  const batch=[...picked.value.values()],actor=me.value
- const failures:WorkTask[]=[]
- let firstError='',saved=0
- changing.value='batch'
+ const failures:ArchiveFailure[]=[]
+ let saved=0
+ changing.value='batch';clearReceipts()
  try{
    for(const t of batch){
      if(actor!==me.value)return
      try{const result=await taskActions.change(t,'archive');if(result.id!==t.id || result.filing!=='ARCHIVED')throw new Error('未收到归档回执');saved++}
-     catch(e){failures.push(t);if(!firstError)firstError=errorMessage(e)}
+     catch(e){failures.push({id:t.id,title:t.title,reason:errorMessage(e)})}
    }
    if(actor!==me.value)return
    await load()
+   if(actor!==me.value)return
    if(failures.length){
      const remaining=new Set(failures.map(t=>t.id))
      picked.value=new Map(onPage.value.filter(t=>remaining.has(t.id)).map(t=>[t.id,t]))
-     error.value=`已归档 ${saved} 项，${failures.length} 项未归档。${firstError}`
-   }else{endSelection();ElMessage.success(`已归档 ${saved} 项`)}
+     if(!picked.value.size)endSelection()
+   }else endSelection()
+   batchResult.value={saved,failures}
  }finally{changing.value=''}
 }
 const heading=computed(()=>props.taskId?'待办详情':'我的待办')
@@ -90,8 +99,10 @@ function backLocation(){const view=detailLane.value;return {name:'my-tasks',quer
 let serial=0,scope='',timer:ReturnType<typeof setInterval>|undefined
 async function load(){
  const seq=++serial,key=me.value+'/'+(props.taskId||''),id=props.taskId
+ clearReceipts()
  if(scope!==key){tasks.value=[];detail.value=undefined;summaries.value={};contract.value='';scope=key}
  error.value='';summaryError.value='';summaries.value={};interviews.value={};busy.value=true
+ sourceMeeting.value=undefined
  try{
    if(!me.value)return
    if(id){
@@ -111,14 +122,16 @@ async function load(){
      }
      return found
    }
-   const [contracts,visits]=await Promise.allSettled([
+   const [contracts,visits,meeting]=await Promise.allSettled([
      readSources(rows.filter(isReminder).map(t=>t.id),taskActions.summaries),
-     readSources(rows.filter(t=>!isReminder(t)&&!t.sopId).map(t=>t.id),taskActions.interviews)
+     readSources(rows.filter(t=>!isReminder(t)&&!isMeetingTask(t.id)&&!t.sopId&&!t.projectId).map(t=>t.id),taskActions.interviews),
+     id && isMeetingTask(id)?meetings.taskSource(id):Promise.resolve(undefined)
    ])
    if(seq!==serial)return
    if(contracts.status==='fulfilled')summaries.value=contracts.value??{}
    if(visits.status==='fulfilled')interviews.value=visits.value??{}
-   const failures=[contracts,visits].filter(r=>r.status==='rejected')
+   if(meeting.status==='fulfilled')sourceMeeting.value=meeting.value
+   const failures=[contracts,visits,meeting].filter(r=>r.status==='rejected')
    if(failures.length)summaryError.value='部分事项来源暂时无法读取。'+errorMessage(failures[0].reason)
  }catch(e){if(seq===serial){detail.value=undefined;tasks.value=[];summaries.value={};error.value=errorMessage(e)}}
  finally{if(seq===serial)busy.value=false}
@@ -130,6 +143,9 @@ onBeforeUnmount(()=>{serial++;clearInterval(timer)})
 const success:Record<TaskOperation,string>={complete:'已办结',expire:'已标为过期',reopen:'已转回待处理',archive:'已归档',delete:'已移入回收站',restore:'已恢复'}
 async function change(t:WorkTask,op:TaskOperation){
  if(changing.value || t.ownerId!==me.value)return
+ const origin=route.fullPath, actor=me.value
+ const sameView=()=>route.fullPath===origin && actor===me.value
+ clearReceipts()
  const prompt=op==='delete'?{title:'删除这条待办？',message:'移入回收站后可以恢复。',button:'移入回收站'}
    :isReminder(t) && (op==='expire'||op==='complete')?{title:op==='expire'?'将这条提醒标为过期？':'办结这条合同提醒？',message:'此操作只处理待办提醒。实际交付、收付款及验收日期仍需在合同节点登记。',button:op==='expire'?'标为过期':'办结提醒'}:null
  changing.value=t.id
@@ -142,12 +158,15 @@ async function change(t:WorkTask,op:TaskOperation){
    }
    const result=await taskActions.change(t,op)
    if(result.id!==t.id)throw new Error('工作站返回的待办编号不符，请刷新核对')
-   ElMessage.success(success[op])
-   await load()
+   if(sameView()){
+     await load()
+     if(sameView())singleResult.value=success[op]+' · '+t.title
+   }
  }catch(e){
+   if(!sameView())return
    const message=errorMessage(e)
    await load()
-   error.value=message
+   if(sameView())error.value=message
  }finally{changing.value=''}
 }
 </script>
@@ -159,11 +178,13 @@ async function change(t:WorkTask,op:TaskOperation){
       <h1>{{heading}}</h1></div>
     <div class="inbox-tools">
       <RouterLink v-if="taskId" class="inbox-back" :to="backLocation()"><ArrowLeft :size="15"/>返回我的待办</RouterLink>
-      <ElButton v-if="!taskId && (activeLane==='pending'||activeLane==='history') && onPage.length>1 && !organizing" :disabled="busy||!!changing" @click="organizing=true">批量归档</ElButton>
+      <ElButton v-if="!taskId && (activeLane==='pending'||activeLane==='history') && onPage.length>1 && !organizing" :disabled="busy||!!changing" @click="startSelection">批量归档</ElButton>
       <ElButton class="inbox-refresh" :icon="RefreshCw" :disabled="!!changing" :loading="busy" @click="load">刷新</ElButton>
     </div>
   </header>
 
+  <div v-if="changing==='batch' || singleResult" class="inbox-batch-receipt" :class="{'is-working':changing==='batch'}"
+    role="status" aria-label="待办操作状态" aria-live="polite" aria-atomic="true">{{ changing==='batch' ? '正在归档所选待办，请稍候' : singleResult }}</div>
   <div v-if="error || summaryError" class="inbox-alert" role="alert">{{error||summaryError}} <ElButton link :disabled="busy" @click="load">重新读取</ElButton></div>
   <section v-if="taskId" class="task-detail" aria-label="待办事项">
     <p v-if="!detail && busy" role="status">正在读取待办…</p>
@@ -171,10 +192,11 @@ async function change(t:WorkTask,op:TaskOperation){
       <div class="task-detail-top"><span class="task-kind"><component :is="isReminder(detail)?FileText:ClipboardList" :size="15"/>{{kind(detail)}}</span>
         <span class="task-state">{{detail.filing==='ARCHIVED'?'已归档 · ':detail.filing==='DELETED'?'回收站 · ':''}}{{statusText(detail)}}</span></div>
       <h2>{{detail.title}}</h2>
+      <RouterLink v-if="sourceMeeting" class="inbox-origin" :to="{name:'meeting-detail',params:{id:sourceMeeting.meetingId}}"><CalendarDays :size="15"/>来源会议 · {{sourceMeeting.topic}}</RouterLink>
       <p v-if="summaries[detail.id]" class="task-context">{{summaries[detail.id].contractTitle}} · {{summaries[detail.id].nodeLabel}}</p>
       <RouterLink v-if="interviews[detail.id]" class="inbox-origin" :to="{name:'crm-interview-detail',params:{personId:interviews[detail.id].customerId,interviewId:interviews[detail.id].interviewId},query:{fromTask:detail.id,taskView:route.query.view,taskSearch:route.query.q}}"><FileText :size="15"/>查看访谈 · {{interviews[detail.id].customerName}} · {{interviews[detail.id].subject}}</RouterLink>
       <dl><dt>{{!detail.dueAt && summaries[detail.id]?.plannedOn?'节点计划日期':'截止时间'}}</dt>
-        <dd><time :datetime="detail.dueAt??summaries[detail.id]?.plannedOn??undefined">{{detail.dueAt?asTime(detail.dueAt):summaries[detail.id]?.plannedOn||'未设期限'}}</time></dd>
+        <dd><time :datetime="detail.dueAt??summaries[detail.id]?.plannedOn??undefined">{{detail.dueAt?(isMeetingTask(detail.id)?shanghaiDate.format(new Date(detail.dueAt)):asTime(detail.dueAt)):summaries[detail.id]?.plannedOn||'未设期限'}}</time></dd>
         <dt>负责人</dt><dd>{{detail.ownerId===me?viewer?.displayName:detail.ownerId}}</dd>
         <dt>创建时间</dt><dd>{{asTime(detail.createdAt)}}</dd>
         <template v-if="detail.completedAt"><dt>办结时间</dt><dd>{{asTime(detail.completedAt)}}</dd></template>
@@ -196,6 +218,11 @@ async function change(t:WorkTask,op:TaskOperation){
       <ElButton size="small" type="primary" :loading="changing==='batch'" :disabled="!picked.size" @click="archiveSelected">归档所选</ElButton>
       <ElButton size="small" :disabled="!!changing" @click="endSelection">取消</ElButton>
     </div>
+    <section v-if="batchResult" class="inbox-batch-receipt" :class="{ 'has-failures':batchResult.failures.length }"
+      :role="batchResult.failures.length ? 'alert' : 'status'" aria-label="批量归档结果" aria-atomic="true">
+      <strong>已归档 {{ batchResult.saved }} 项<span v-if="batchResult.failures.length">，{{ batchResult.failures.length }} 项未归档</span></strong>
+      <ul v-if="batchResult.failures.length"><li v-for="item in batchResult.failures" :key="item.id"><b>{{ item.title }}</b> · {{ item.reason }}</li></ul>
+    </section>
     <div class="inbox-scroll" :aria-busy="busy">
       <div v-if="!ordered.length" class="inbox-empty" role="status">
         <span><component :is="search?Search:icons[activeLane]" :size="24"/></span>
@@ -205,7 +232,7 @@ async function change(t:WorkTask,op:TaskOperation){
       <section v-for="g in groups" v-else :key="g.label" class="inbox-group" :data-priority="g.priority" :aria-label="g.label">
         <h2><i></i>{{g.label}} <span>{{g.count}}</span></h2>
         <article v-for="{t,summary} in g.rows" :key="t.id" class="inbox-row" :aria-label="t.title">
-          <label v-if="organizing" class="task-checkbox"><input type="checkbox" :aria-label="'选择 '+t.title" :checked="picked.has(t.id)" :disabled="!!changing||t.ownerId!==me" @change="pick(t,($event.target as HTMLInputElement).checked)"/></label>
+          <label v-if="organizing" class="task-checkbox"><input type="checkbox" :aria-label="'选择 '+t.title" :checked="picked.has(t.id)" :disabled="!!changing||t.ownerId!==me||!!t.projectId" @change="pick(t,($event.target as HTMLInputElement).checked)"/></label>
           <span v-else class="task-symbol"><component :is="isReminder(t)?FileText:t.status==='COMPLETED'?CheckCheck:ClipboardList" :size="18"/></span>
           <div class="task-copy">
             <RouterLink v-if="t.ownerId===me" class="task-title" :to="{name:'my-task-detail',params:{taskId:t.id},query:route.query}">{{t.title}}</RouterLink>
@@ -225,3 +252,10 @@ async function change(t:WorkTask,op:TaskOperation){
   <ContractFollowUpDrawer v-if="contract" :task-id="contract" @close="contract=''" @changed="load"/>
 </section>
 </template>
+<style scoped>
+.inbox-batch-receipt { max-height: min(28vh, 190px); flex: none; overflow: auto; overflow-wrap: anywhere; padding: 9px 12px; border: 1px solid var(--el-color-success-light-7); border-radius: 7px; background: var(--el-color-success-light-9); color: var(--el-color-success-dark-2); font-size: 13px; }
+.inbox-batch-receipt.has-failures { color: var(--el-color-warning-dark-2); border-color: var(--el-color-warning-light-7); background: var(--el-color-warning-light-9); }
+.inbox-batch-receipt.is-working { color: var(--brand); border-color: var(--el-color-primary-light-7); background: var(--brand-soft); }
+.inbox-batch-receipt ul { margin: 4px 0 0; padding-inline-start: 1.4em; color: var(--text); }
+.inbox-batch-receipt li { line-height: 1.6; }
+</style>

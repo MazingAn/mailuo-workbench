@@ -23,6 +23,12 @@ for (const group of await readdir(resolve(vendor, 'packages'), { withFileTypes: 
 const harnessSource = {
   name: 'vendored-harness-source',
   setup(build) {
+    // The pinned npm package ships its original TypeScript sources. Retain the same Cordis runtime as the other DSH plugins.
+    const questions = dirname(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-user-questions/package.json'))
+    packageRoots.set('@deepseek-ai/dsh-user-questions', questions)
+    build.onResolve({filter:/^@deepseek-ai\/(cordis|schemastery)$/}, ({path,importer}) => {
+      if (importer.startsWith(questions)) return {path:resolve(vendor,'vendor',path.split('/')[1],'src/index.ts')}
+    })
     build.onResolve({ filter: /^@deepseek-ai\/dsh-/ }, async ({ path }) => {
       const [, scope, name, subpath] = /^(.*?)\/([^/]+)(?:\/(.*))?$/.exec(path)
       const root = packageRoots.get(scope + '/' + name)

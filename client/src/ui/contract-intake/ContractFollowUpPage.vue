@@ -4,7 +4,6 @@ import { useRoute, onBeforeRouteLeave,onBeforeRouteUpdate } from 'vue-router'
 import { ElAlert, ElButton,ElMessage } from 'element-plus'
 import type { FollowUpPlan } from '../../api/contract-follow-up'
 import { loadFollowUp } from '../../application/contract-follow-up'
-import { startConversation } from '../../application/conversation-organization'
 import { errorMessage } from '../../api/workstation'
 import ContractFollowUpChat from './ContractFollowUpChat.vue'
 import ContractDetailsDrawer from './ContractDetailsDrawer.vue'
@@ -19,8 +18,6 @@ async function load(id=contractId.value){
   const token=++request;loading.value=true;plan.value=undefined;error.value='';showDetails.value=false
   try {
     const result = await loadFollowUp(id)
-    if(token!==request)return
-    await startConversation('CONTRACT_FOLLOW_UP', id)
     if(token===request)plan.value = result
   } catch (failure) { if(token===request)error.value = errorMessage(failure) }
   finally{if(token===request)loading.value=false}

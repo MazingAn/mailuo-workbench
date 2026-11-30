@@ -21,7 +21,15 @@ public final class PrepareTurn {
                        long revision, String amount, String currency, String source) {
     public Ref reference() { return new Ref(AMOUNT_SOURCE, projectId + ":" + contractId); }
   }
-  public record Candidate(String text, Amount amount, boolean explicitContract, DirectoryQuestion directory, String awaitingCapability, List<Ref> sources, List<Candidate> parts, boolean singleLine, ActionDraft draft) {
+  public record Candidate(String text, Amount amount, boolean explicitContract, DirectoryQuestion directory, String awaitingCapability, List<Ref> sources, List<Candidate> parts, boolean singleLine, ActionDraft draft, EmployeeSelection employeeSelection, List<Ref> targetEvidence) {
+    Candidate requiring(List<Ref> proof) {
+      return new Candidate(text,amount,explicitContract,directory,awaitingCapability,sources,parts,singleLine,draft,employeeSelection,List.copyOf(proof));
+    }
+    public Candidate(String text, Amount amount, boolean explicitContract, DirectoryQuestion directory, String awaitingCapability,
+                     List<Ref> sources, List<Candidate> parts, boolean singleLine, ActionDraft draft) {
+      this(text, amount, explicitContract, directory, awaitingCapability, sources, parts, singleLine, draft, null,List.of());
+    }
+    Candidate(EmployeeSelection selection) { this(null, null, false, null, null, List.of(), List.of(), false, null, selection,List.of()); }
     Candidate(String text, Amount amount, boolean explicitContract, DirectoryQuestion directory, String awaitingCapability, List<Ref> sources) {
       this(text, amount, explicitContract, directory, awaitingCapability, sources, List.of(), false, null);
     }

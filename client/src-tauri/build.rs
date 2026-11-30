@@ -3,6 +3,7 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     for input in [
         "../agent/contract-intake.mjs",
+        "../agent/workstation-turns.mjs",
         "../agent/contract-dialogue.mjs",
         "../agent/contract-follow-up-actions.mjs",
         "../agent/model-bridge.mjs",

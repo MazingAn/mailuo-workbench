@@ -1,3 +1,5 @@
+mod metering;
+use metering::{ContractMeter, SupplierUsage};
 use crate::java_api::ApiError;
 use reqwest::{Client, Url};
 use serde::Deserialize;
@@ -21,6 +23,8 @@ fn validate_tool_calls(calls: &[Value], enabled: &[String]) -> Result<(), ApiErr
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProviderConnection {
     pub model: String,
+    route_id: String,
+    version: u64,
     endpoint: String,
     api_key: Option<String>,
     options: Map<String, Value>,
@@ -33,14 +37,15 @@ pub(crate) struct ProviderReply {
     pub response_id: Option<String>,
 }
 
-pub(crate) struct DirectModel {
+pub(crate) struct DirectModel<'a> {
+    meter: ContractMeter<'a>,
     client: Client,
     endpoint: Url,
     connection: ProviderConnection,
 }
 
-impl DirectModel {
-    pub(crate) fn new(connection: ProviderConnection) -> Result<Self, ApiError> {
+impl<'a> DirectModel<'a> {
+    pub(crate) fn new(connection: ProviderConnection, api: &'a JavaApi, generation: u64, scope: &str, id: &str) -> Result<Self, ApiError> {
         let invalid = || ApiError::new(400, "工作站下发的模型地址无效");
         let endpoint = Url::parse(&connection.endpoint).map_err(|_| invalid())?;
         let loopback = matches!(endpoint.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -53,21 +58,22 @@ impl DirectModel {
         let client = Client::builder().connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(120))
             .redirect(reqwest::redirect::Policy::none())
             .build().map_err(|_| ApiError::new(502, "无法初始化直连模型"))?;
-        Ok(Self { client, endpoint, connection })
+        let meter = ContractMeter {api, generation, path: format!("/api/v1/contracts/model-calls/{scope}/{id}")};
+        Ok(Self { client, endpoint, connection, meter })
     }
 
     pub(crate) fn model(&self) -> &str { &self.connection.model }
 
     pub(crate) async fn complete(&self, messages: Vec<Value>) -> Result<ProviderReply, ApiError> {
-        self.request(messages, Vec::new(),None,None).await
+        self.request(messages, Vec::new(),None).await
     }
 
     pub(crate) async fn conversation(&self, messages: Vec<Value>, tools: Vec<Value>) -> Result<ProviderReply, ApiError> {
-        self.request(messages, tools,None,None).await
+        self.request(messages, tools,None).await
     }
-    pub(crate) async fn conversation_stream(&self,messages:Vec<Value>,tools:Vec<Value>,sink:&mut ReplySink,api:&JavaApi,generation:u64)->Result<ProviderReply,ApiError>{self.request(messages,tools,Some(sink),Some((api,generation))).await}
+    pub(crate) async fn conversation_stream(&self,messages:Vec<Value>,tools:Vec<Value>,sink:&mut ReplySink)->Result<ProviderReply,ApiError>{self.request(messages,tools,Some(sink)).await}
 
-    async fn request(&self, messages: Vec<Value>, tools: Vec<Value>,mut sink:Option<&mut ReplySink>,session:Option<(&JavaApi,u64)>) -> Result<ProviderReply, ApiError> {
+    async fn request(&self, messages: Vec<Value>, tools: Vec<Value>,mut sink:Option<&mut ReplySink>) -> Result<ProviderReply, ApiError> {
         const ALLOWED: &[&str] = &["contract_read_context", "contract_validate_changes"];
         if tools.len() > ALLOWED.len() || tools.iter().any(|tool| !tool["name"].as_str().is_some_and(|name| ALLOWED.contains(&name))) {
             return Err(ApiError::new(400, "客户端请求了未开放的本地工具"));
@@ -76,16 +82,35 @@ impl DirectModel {
         let mut body = self.connection.options.clone();
         body.insert("model".into(), json!(self.model()));
         body.insert("stream".into(), json!(sink.is_some()));
-        body.insert("messages".into(), json!(messages));
+        let message_count = messages.len();
+        body.insert("messages".into(), Value::Array(messages));
+        if sink.is_some() {
+            body.insert("stream_options".into(), json!({"include_usage":true}));
+        }
         if !tools.is_empty() {
             body.insert("tools".into(), json!(tools.into_iter().map(|tool| json!({ "type": "function", "function": tool })).collect::<Vec<_>>()));
             body.insert("tool_choice".into(), json!("auto"));
         }
+        let bytes = serde_json::to_vec(&body["messages"]).map_err(|_| ApiError::new(400, "合同消息格式有误"))?.len()
+            + body.get("tools").map_or(0, |tools| tools.to_string().len());
+        if let Some(progress) = sink.as_deref_mut() { progress.status("thinking")?; }
+        let call_id = self.meter.reserve(&self.connection.route_id, self.connection.version, bytes, message_count).await?;
+        let mut usage = SupplierUsage::default();
+        let result = self.send(&body, &enabled, sink, &mut usage).await;
+        let settled = self.meter.settle(&call_id, &usage, result.is_ok()).await;
+        if let Err(error) = settled {
+            // The server retains the reservation. Never repeat a completed supplier call to deliver a receipt.
+            eprintln!("Contract model receipt pending: call={}, status={}", call_id, error.status);
+        }
+        result
+    }
+
+    async fn send(&self, body: &Map<String, Value>, enabled: &[String], sink: Option<&mut ReplySink>,
+                  usage: &mut SupplierUsage) -> Result<ProviderReply, ApiError> {
         let mut request = self.client.post(self.endpoint.clone()).header("Accept",if sink.is_some(){"text/event-stream"}else{"application/json"}).json(&body);
         if let Some(key) = self.connection.api_key.as_deref().filter(|value| !value.is_empty()) {
             request = request.bearer_auth(key);
         }
-        if let Some(progress)=sink.as_deref_mut(){progress.status("thinking")?;}
         let mut response = request.send().await.map_err(|_| ApiError::new(502, "无法从客户端连接模型供应商"))?;
         let status = response.status();
         let request_id = response.headers().get("x-request-id").and_then(|value| value.to_str().ok())
@@ -96,9 +121,9 @@ impl DirectModel {
                 429 => "模型供应商返回限流或额度不足".into(),
                 code => format!("模型供应商请求失败（{code}）"),
             };
-            return Err(ApiError { status: 502, message: reason, request_id });
+            return Err(ApiError { code:None, status: 502, message: reason, request_id });
         }
-        if let Some(sink)=sink{return read_model_stream(response,&enabled,sink,session).await;}
+        if let Some(sink)=sink{return read_metered_stream(response,enabled,sink,Some((self.meter.api,self.meter.generation)),usage).await;}
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|_| ApiError::new(502, "模型供应商响应中断"))? {
             if body.len() + chunk.len() > MAX_REPLY_BYTES {
@@ -107,9 +132,10 @@ impl DirectModel {
             body.extend_from_slice(&chunk);
         }
         let value: Value = serde_json::from_slice(&body).map_err(|_| ApiError::new(502, "模型供应商返回的数据格式无效"))?;
+        usage.observe(&value);
         let choice = &value["choices"][0];
         let tool_calls = choice["message"]["tool_calls"].as_array().cloned().unwrap_or_default();
-        validate_tool_calls(&tool_calls, &enabled)?;
+        validate_tool_calls(&tool_calls, enabled)?;
         let text = choice["message"]["content"].as_str().unwrap_or("");
         if choice["finish_reason"].as_str() == Some("length") || text.encode_utf16().count() > 64_000
             || text.trim().is_empty() && tool_calls.is_empty() {
@@ -145,7 +171,12 @@ impl StreamReply{
     }
 }
 
-pub(crate) async fn read_model_stream(mut response:reqwest::Response,enabled:&[String],sink:&mut ReplySink,session:Option<(&JavaApi,u64)>)->Result<ProviderReply,ApiError>{
+pub(crate) async fn read_model_stream(response:reqwest::Response,enabled:&[String],sink:&mut ReplySink,session:Option<(&JavaApi,u64)>)->Result<ProviderReply,ApiError>{
+    read_metered_stream(response, enabled, sink, session, &mut SupplierUsage::default()).await
+}
+
+async fn read_metered_stream(mut response: reqwest::Response, enabled: &[String], sink: &mut ReplySink,
+                             session: Option<(&JavaApi,u64)>, usage: &mut SupplierUsage) -> Result<ProviderReply, ApiError> {
     sink.status("thinking")?;
     let streaming=response.headers().get("content-type").and_then(|v|v.to_str().ok()).is_some_and(|v|v.contains("text/event-stream"));
     let mut aggregate=StreamReply{text:String::new(),calls:Vec::new(),finish:None,model:None,id:None};
@@ -160,13 +191,14 @@ pub(crate) async fn read_model_stream(mut response:reqwest::Response,enabled:&[S
             let event=std::str::from_utf8(&pending[..end]).map_err(|_|ApiError::new(502,"模型流编码无效"))?;
             let data=event.lines().filter_map(|line|line.strip_prefix("data:").map(str::trim_start)).collect::<Vec<_>>().join("\n");
             if data=="[DONE]"{done=true;break}
-            if !data.is_empty(){let frame=serde_json::from_str(&data).map_err(|_|ApiError::new(502,"模型流数据无效"))?;aggregate.frame(&frame,sink)?;}
+            if !data.is_empty(){let frame=serde_json::from_str(&data).map_err(|_|ApiError::new(502,"模型流数据无效"))?;usage.observe(&frame);aggregate.frame(&frame,sink)?;}
             pending.drain(..end+separator);
         }
         if done{break}
     }
     if !streaming{
         let value:Value=serde_json::from_slice(&pending).map_err(|_|ApiError::new(502,"供应商没有返回有效模型响应"))?;
+        usage.observe(&value);
         let mut delta=value["choices"][0]["message"].clone();if let Some(calls)=delta["tool_calls"].as_array_mut(){for (index,call)in calls.iter_mut().enumerate(){call["index"]=json!(index);}}
         aggregate.frame(&json!({"id":value["id"],"model":value["model"],"choices":[{"delta":delta,"finish_reason":value["choices"][0]["finish_reason"]}]}),sink)?;done=true;
     }

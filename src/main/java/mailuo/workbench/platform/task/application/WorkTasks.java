@@ -2,20 +2,26 @@ package mailuo.workbench.platform.task.application;
 
 import static mailuo.workbench.platform.task.domain.WorkTask.REMINDER_CREATOR;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import mailuo.workbench.platform.directory.api.DirectoryQuery;
 import mailuo.workbench.platform.identity.api.Actor;
 import mailuo.workbench.platform.identity.api.ResourceAccess;
+import mailuo.workbench.platform.task.api.ProjectWorkItems;
 import mailuo.workbench.platform.task.api.TaskReferences;
 import mailuo.workbench.platform.task.domain.WorkTask;
 import mailuo.workbench.platform.task.port.out.WorkTaskStore;
 
-public final class WorkTasks implements TaskReferences, mailuo.workbench.platform.task.api.BusinessReminders {
+public final class WorkTasks implements TaskReferences, mailuo.workbench.platform.task.api.BusinessReminders, ProjectWorkItems {
   public static final class Forbidden extends RuntimeException {
     public Forbidden() {
       super("没有执行此项任务操作的权限");
@@ -87,8 +93,72 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
     return result;
   }
 
+  @Override public Item create(String projectId, String requestId, String title, String guidance, String acceptanceCriteria,
+      String actorId, String ownerId, String organizationId, Source source) {
+    var project = text(projectId, "项目编号", 256);
+    var key = text(requestId, "来源编号", 256);
+    if (source == null || source.documentVersion() < 1 || !key.equals(source.sourceKey()))
+      throw new IllegalArgumentException("任务须绑定已确认的项目资料版本和来源编号");
+    var checkedSource = new Source(source.documentVersion(), text(source.documentTitle(), "资料标题", 160),
+        key, text(source.sourceTitle(), "来源标题", 160), text(source.sourceText(), "来源内容", 10000),
+        source.parentTaskId(), source.parentDocumentVersion());
+    var confirmer = text(actorId, "确认人", 256);
+    var owner = person(ownerId);
+    requireAvailable(owner);
+    var org = organization(organizationId);
+    var at = now();
+    var task = WorkTask.create(projectTaskId(project, key), text(title, "任务名称", 160), null, confirmer, owner,
+        org, at, null, project);
+    return store.createProjectTask(task, new Item(task.id(), project, task.title(), text(guidance, "办理指引", 3000),
+        text(acceptanceCriteria, "验收标准", 3000), owner, org, checkedSource, State.IN_PROGRESS, task.version(),
+        List.of(new Entry(State.IN_PROGRESS, confirmer, "", at)), at, at));
+  }
+
+  private static String projectTaskId(String projectId, String key) {
+    var identity = projectId.length() + ":" + projectId + key;
+    try {
+      var hash = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
+      return WorkTask.PROJECT_TASK_PREFIX + HexFormat.of().formatHex(hash);
+    } catch (NoSuchAlgorithmException unsupported) {
+      throw new IllegalStateException(unsupported);
+    }
+  }
+
+  @Override public List<Item> list(String projectId) {
+    return store.projectTasks(text(projectId, "项目编号", 256));
+  }
+
+  @Override public Optional<Item> find(String id) {
+    return store.projectTask(text(id, "任务编号", 256));
+  }
+
+  @Override public Item submit(String id, long expectedVersion, String actorId, String evidence) {
+    var item = projectTask(id, expectedVersion);
+    if (!item.ownerId().equals(actorId)) throw new Forbidden();
+    if (item.state() != State.IN_PROGRESS && item.state() != State.RETURNED)
+      throw new IllegalStateException("只有办理中或已退回的任务可以提交核查");
+    return store.changeProjectTask(item, new Entry(State.IN_REVIEW, actorId, text(evidence, "办理证据", 10000), now()));
+  }
+
+  @Override public Item review(String id, long expectedVersion, String actorId, boolean passed, String note) {
+    var item = projectTask(id, expectedVersion);
+    var reviewer = text(actorId, "核查人", 256);
+    if (item.ownerId().equals(reviewer)) throw new IllegalStateException("经办人不能核查自己的任务");
+    if (item.state() != State.IN_REVIEW) throw new IllegalStateException("只有待核查的任务可以核查");
+    return store.changeProjectTask(item, new Entry(passed ? State.PASSED : State.RETURNED, reviewer,
+        text(note, "核查意见", 10000), now()));
+  }
+
+  private Item projectTask(String id, long expectedVersion) {
+    if (expectedVersion < 1) throw new IllegalArgumentException("请提供有效的任务版本");
+    var item = find(id).orElseThrow(Missing::new);
+    if (item.version() != expectedVersion) throw new IllegalStateException("任务已改变，请刷新后重试");
+    return item;
+  }
+
   /** Internal integration for checked business assignments. No HTTP endpoint exposes system authorship. */
   public void ensureBusinessReminder(String id, String title, String ownerId, String organizationId) {
+    requireOrdinaryId(text(id, "任务编号", 256));
     if (store.find(id).isPresent()) return;
     person(ownerId);
     requireAvailable(ownerId);
@@ -137,6 +207,8 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
 
   public WorkTask prepareCreation(Actor actor, String id, String title, String sopId, String ownerId,
       String organizationId, Instant dueAt) {
+    var taskId = text(id, "任务编号", 256);
+    requireOrdinaryId(taskId);
     var owner = text(ownerId, "负责人", 256);
     var org = text(organizationId, "主责部门", 256);
     if (!actor.employeeId().equals(owner)) {
@@ -152,7 +224,7 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
       requireManage(actor, org, null);
     var sop = sopId == null || sopId.isBlank() ? null : text(sopId, "SOP 编号", 256);
     return WorkTask.create(
-            text(id, "任务编号", 256),
+            taskId,
             text(title, "任务名称", 500),
             sop,
             actor.employeeId(),
@@ -254,9 +326,16 @@ public final class WorkTasks implements TaskReferences, mailuo.workbench.platfor
   }
 
   private static WorkTask checkVersion(WorkTask task, Long version) {
+    if (task.projectId() != null) throw new IllegalStateException("请在所属项目中办理及核查此任务");
     if (version == null || version < 1) throw new IllegalArgumentException("请提供有效的任务版本");
     if (version != task.version()) throw new IllegalStateException("任务已改变，请刷新后重试");
     return task;
+  }
+
+  private static void requireOrdinaryId(String id) {
+    if (id.startsWith(mailuo.workbench.platform.task.api.MeetingWorkItems.PREFIX))
+      throw new IllegalArgumentException("会议任务编号由会议确认流程生成");
+    if (id.startsWith(WorkTask.PROJECT_TASK_PREFIX)) throw new IllegalArgumentException("项目任务编号由项目办理流程生成");
   }
 
   private WorkTask save(WorkTask current, WorkTask next) {

@@ -20,10 +20,11 @@ function activate(action:Action){if(action==='inspect')emit('inspect');else emit
 </script>
 <template>
   <div class="task-actions">
-    <ElButton size="small" :disabled="busy" class="task-primary-action" @click="activate(available[0])">
+    <RouterLink v-if="task.projectId" class="design-task-link" :to="{name:'project-detail',params:{id:task.projectId},query:{step:'design',task:task.id,rdRole:'developer'}}">办理研发任务</RouterLink>
+    <ElButton v-else size="small" :disabled="busy" class="task-primary-action" @click="activate(available[0])">
       <component :is="icons[available[0]]" :size="14" aria-hidden="true" />{{labels[available[0]]}}
     </ElButton>
-    <ElDropdown v-if="available.length>1" trigger="click" :disabled="busy" @command="activate">
+    <ElDropdown v-if="!task.projectId && available.length>1" trigger="click" :disabled="busy" @command="activate">
       <button class="task-more" type="button" :aria-label="'更多操作 · '+task.title" :disabled="busy"><Ellipsis :size="18"/></button>
       <template #dropdown><ElDropdownMenu><ElDropdownItem v-for="op in available.slice(1)" :key="op" :command="op" :divided="op==='delete'">
         <component :is="icons[op]" :size="14" aria-hidden="true" />{{labels[op]}}
@@ -33,6 +34,7 @@ function activate(action:Action){if(action==='inspect')emit('inspect');else emit
 </template>
 <style scoped>
 .task-actions{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.design-task-link{font-size:13px;color:var(--mw-accent,#265c45);text-underline-offset:3px}
 .task-primary-action{min-height:29px;border-radius:6px;--el-button-border-color:var(--mw-line);font-size:12px}
 .task-primary-action :deep(span){gap:4px}
 .task-actions .task-more{display:grid;width:30px;height:30px;place-items:center;border-radius:6px;color:var(--mw-secondary)}
