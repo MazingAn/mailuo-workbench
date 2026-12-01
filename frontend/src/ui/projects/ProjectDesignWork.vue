@@ -6,14 +6,41 @@ import { viewer } from '../../application/session'
 import type { DesignView, WorkProposal, DesignDocument } from '../../api/project-design'
 import { errorMessage } from '../../api/workstation'
 import MessageMarkdown from '../../agent/MessageMarkdown.vue'
+import ProjectDictation from './ProjectDictation.vue'
+import { projectActions } from '../../application/projects'
+import { designPackages, readProjectSource } from '../../application/project-intake'
+import type { ProjectMaterial } from '../../api/projects'
 import DesignWorkflowLab from './DesignWorkflowLab.vue'
 import { confirmAction } from '../primitives/confirm-action'
 
-const props = defineProps<{ projectId: string; active: boolean; initialTask?: string; initialMode: 'architect'|'developer' }>()
+const props = defineProps<{ projectId: string; active: boolean; initialTask?: string; showTools?:boolean; initialMode: 'architect'|'developer' }>()
 const view = ref<DesignView>(), title = ref(''), body = ref(''), baseVersion = ref(0)
 const original = ref({title:'',body:''}), mode = ref(props.initialMode)
 const lab = ref<InstanceType<typeof DesignWorkflowLab>>()
+const advanced=ref(!!props.showTools)
 const taskDetail = ref<HTMLElement>(), workTools = ref<HTMLElement>()
+const sources = ref<ProjectMaterial[]>([]), choosing = ref(false), voiceBusy = ref(false)
+const ordinarySource = (doc:ProjectMaterial) => !doc.tags.some(tag=>['财务','FINANCE'].includes(tag.trim().toUpperCase()))
+async function chooseSource() {
+  await run(async()=>{sources.value=(await projectActions.materials(props.projectId)).filter(ordinarySource); choosing.value=true})
+}
+async function insertSource(id:string) {
+  await run(async()=>{
+    const doc=await projectActions.material(props.projectId,id)
+    if (!ordinarySource(doc)) throw new Error('该资料已变更分类，请重新选择')
+    let excerpt=doc.excerpt
+    if (!excerpt.trim() && /\.xlsx$/i.test(doc.filename)) {
+      const bytes=await projectActions.downloadMaterial(props.projectId,id)
+      excerpt=(await readProjectSource(new File([bytes],doc.filename))).text
+    }
+    if (!excerpt.trim()) throw new Error('这份原件没有可提取的正文，请选择其他资料或语音补充')
+    const next=[body.value,excerpt].filter(Boolean).join('\n\n')
+    if(next.length>60000) throw new Error('合并后超过设计正文长度，请分份整理')
+    title.value ||= doc.title.replace(/\.[^.]+$/,'').slice(0,160)
+    body.value=next; choosing.value=false
+    notice.value=doc.extractionNote || '已填入原文，可编辑后保存'
+  })
+}
 const selected = ref(''), evidence = ref(''), conclusion = ref(''), oldDoc = ref<DesignDocument>()
 const busy = ref(false), error = ref(''), notice = ref(''), errorPanel = ref<HTMLElement>()
 type Candidate = WorkProposal & {ownerId:string}
@@ -63,7 +90,7 @@ async function discard(message:string) {
   try { await confirmAction(message,'放弃未保存的修改',{ type:'warning' }); return true } catch { return false }
 }
 async function leave() {
-  if(busy.value)return false
+  if(busy.value || voiceBusy.value)return false
   const localLab = lab.value
   if(docDirty.value || localLab?.hasChanges || evidence.value.trim() || conclusion.value.trim() || (candidateSnapshot.value && candidateEdits()!==candidateSnapshot.value)) {
     if(!await discard('设计正文、拆解草稿或办理意见仍有修改。离开会放弃这些修改。'))return false
@@ -73,14 +100,32 @@ async function leave() {
   return true
 }
 defineExpose({leave})
-async function save() {
-  await run(async()=>{ const v=await designWork.save(props.projectId,baseVersion.value,title.value,body.value); if(!alive)return
-    view.value=v; resetEditor(v); resetCandidates(); notice.value='已保存设计文档 V'+baseVersion.value
-  })
+async function persistDesign(text=body.value) {
+  const saved=await designWork.save(props.projectId,baseVersion.value,title.value,text)
+  if (!alive) return
+  view.value=saved; resetEditor(saved); resetCandidates()
+  notice.value='已保存设计文档 V'+baseVersion.value
 }
-async function breakdown() {
-  await run(async()=>{ const data=await designWork.breakdown(props.projectId); if(!alive)return
-    if(data.documentVersion!==baseVersion.value)throw new Error('其他人已更新文档，请重新读取后拆解。')
+async function save() {await run(()=>persistDesign())}
+async function breakdown(saveFirst = false) {
+  await run(async()=>{
+    if (saveFirst && docDirty.value) await persistDesign()
+    if (!alive) return
+    let data=await designWork.breakdown(props.projectId)
+    if (!alive) return
+    if (data.documentVersion!==baseVersion.value) throw new Error('其他人已更新文档，请重新读取后拆解')
+    if (saveFirst && !data.items.length && !data.issues.length) {
+      const rows=await designPackages(body.value)
+      if (!alive) return
+      if (!rows.length) throw new Error('设计正文已保存。还缺能对应到交付物的实施或检查依据，可口述补充后重试')
+      const next=[body.value,...rows].join('\n\n')
+      if (next.length>60000) throw new Error('设计正文已保存。拆解后超过长度限制，请分份整理')
+      await persistDesign(next)
+      if (!alive) return
+      data=await designWork.breakdown(props.projectId)
+      if (!alive) return
+      if (data.documentVersion!==baseVersion.value) throw new Error('设计版本已变更，请重新读取交付项')
+    }
     proposals.value=data.items.map(item=>({...item,ownerId:viewer.value?.employeeId || ''}))
     breakdownVersion.value=data.documentVersion; issues.value=data.issues; candidateSnapshot.value=candidateEdits()
   })
@@ -102,7 +147,7 @@ async function selectTask(id:string) {
 }
 async function useAssignment() {
   if(!current.value || !lab.value)return
-  if(lab.value.useAssignment(current.value))mode.value='developer'
+  if(lab.value.useAssignment(current.value)){mode.value='developer';advanced.value=true}
   await nextTick()
   workTools.value?.scrollIntoView({block:'start'})
 }
@@ -128,19 +173,30 @@ async function source(version:number) {
   <p v-if="notice" role="status" class="design-notice">{{notice}}</p>
   <template v-if="view">
     <header class="design-head"><div><h3>技术设计文档</h3><span>{{baseVersion?'已保存 V'+baseVersion:'尚未建立设计文档'}}{{docDirty?' · 有未保存修改':''}}</span></div>
-      <div v-if="view.canManage" class="design-modes" aria-label="设计工具"><button type="button" :aria-pressed="mode==='architect'" @click="mode='architect'">架构师</button><button type="button" :aria-pressed="mode==='developer'" @click="mode='developer'">程序员</button></div>
+      <div v-if="view.canManage" class="design-modes" aria-label="设计工具"><button type="button" :aria-pressed="mode==='architect'" @click="mode='architect';advanced=true">架构师</button><button type="button" :aria-pressed="mode==='developer'" @click="mode='developer';advanced=true">程序员</button></div>
     </header>
     <fieldset v-if="view.canManage" :disabled="busy" class="design-editor">
+      <div class="design-buttons">
+        <ElButton @click="chooseSource">从项目资料填入</ElButton>
+        <ProjectDictation :context-key="projectId+'/design'" :context="body" :disabled="busy"
+          @busy="voiceBusy=$event" @text="value=>{body=[body,value].filter(Boolean).join('\n\n')}" />
+      </div>
+      <div v-if="choosing"><span v-if="!sources.length">当前没有可填入的项目资料</span>
+        <ElButton v-for="doc in sources" :key="doc.id" text @click="insertSource(doc.id)">{{doc.filename}}</ElButton>
+        <ElButton text @click="choosing=false">收起</ElButton></div>
       <label>文档标题<input v-model="title" maxlength="160" aria-label="文档标题" placeholder="为这份设计命名"></label>
       <label>设计正文<textarea v-model="body" maxlength="60000" rows="7" aria-label="设计正文" placeholder="写下需求来源、业务流程、参与人、数据怎么流转，以及失败时怎么处理。"></textarea></label>
-      <div ref="workTools"><DesignWorkflowLab ref="lab" :body="body" :editable="!busy" :mode="mode" @update-body="body=$event" /></div>
-      <div class="design-buttons"><ElButton type="primary" :disabled="busy || !docDirty || !title.trim() || !body.trim()" @click="save">保存设计文档</ElButton>
-        <ElButton :disabled="busy || docDirty || !baseVersion" @click="breakdown">按设计拆解</ElButton><small v-if="docDirty">保存后可拆解当前版本。</small></div>
+      <details ref="workTools" :open="advanced" @toggle="advanced=($event.target as HTMLDetailsElement).open"><summary>{{mode==='architect'?'流程建模与仿真':'领域拆解工具'}}</summary><DesignWorkflowLab ref="lab" :body="body" :editable="!busy" :mode="mode" @update-body="body=$event" /></details>
+      <div class="design-buttons">
+        <ElButton type="primary" :disabled="busy || voiceBusy || !title.trim() || !body.trim()" @click="breakdown(true)">保存并拆解</ElButton>
+        <ElButton :disabled="busy || voiceBusy || !docDirty || !title.trim() || !body.trim()" @click="save">保存设计文档</ElButton>
+        <ElButton v-if="baseVersion && !docDirty" text :disabled="busy || voiceBusy" @click="breakdown()">按设计拆解</ElButton>
+      </div>
     </fieldset>
     <template v-else><MessageMarkdown v-if="view.document" :text="view.document.body"/><p v-else>项目负责人尚未保存设计文档。</p></template>
     <section v-if="breakdownVersion" aria-label="待确认交付项" class="design-section">
       <h3>待确认交付项 <small>源自 V{{breakdownVersion}}</small></h3>
-      <p v-if="!proposals.length">可用“程序员”工具生成交付项，或在正文用“## 交付项：名称”列出“实施：…”和“验证：…”，保存后再拆解。</p>
+      <p v-if="!proposals.length">请补充这项工作要交付什么、怎样实施、由什么结果判断完成，再选择“保存并拆解”。</p>
       <p v-for="issue in issues" :key="issue">{{issue}}</p>
       <article v-for="row in proposals" :key="row.sourceKey">
         <h4>{{row.sourceTitle}}</h4>

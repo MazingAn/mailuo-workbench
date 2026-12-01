@@ -30,7 +30,9 @@ public final class Projects implements ProjectReferences {
     return new Context(directory.allOrganizations().stream()
         .filter(org -> access.permits(actor, "projects.read", org.id(), actor.employeeId()))
         .map(org -> new OrganizationOption(org.id(), org.displayName(),
-            access.permits(actor, "projects.manage", org.id(), actor.employeeId())))
+            access.permits(actor, "projects.manage", org.id(), actor.employeeId()),
+            access.permits(actor, "knowledge.read", org.id(), actor.employeeId()) &&
+            access.permits(actor, "knowledge.manage", org.id(), actor.employeeId())))
         .sorted(Comparator.comparing(OrganizationOption::name)).toList());
   }
 

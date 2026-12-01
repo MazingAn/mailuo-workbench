@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +74,16 @@ public final class ContractScanOcr implements AutoCloseable {
   boolean available() {
     return !closed && python != null && Files.isRegularFile(python) && models != null
         && WEIGHTS.stream().allMatch(name -> Files.isRegularFile(models.resolve(name)));
+  }
+
+  /** Reads a supplied document page through the existing resident OCR worker. */
+  public List<String> readPage(PDDocument document,int page) {
+    if (!available()) throw new IllegalStateException("本机文字识别引擎未就绪");
+    var lines = new ArrayList<String>();
+    scan(document,List.of(page),false,ignored -> {},(number,result) -> {
+      if (result != null && !result.lowConfidence()) lines.addAll(result.lines());
+    });
+    return List.copyOf(lines);
   }
 
   record ScanPage(int page, List<String> lines, boolean lowConfidence, boolean blank,

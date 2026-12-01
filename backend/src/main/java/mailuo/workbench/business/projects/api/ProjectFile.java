@@ -53,7 +53,7 @@ public final class ProjectFile {
   public record Candidate(String contractId, String number, String title, String customerId,
                           long revision, int score, List<String> reasons) {}
   public record Confirm(long version, long contractRevision, String role, String note, boolean confirmed) {}
-  public record OrganizationOption(String id, String name, boolean canManage) {}
+  public record OrganizationOption(String id, String name, boolean canManage, boolean canArchiveIntake) {}
   public record PersonOption(String id, String name) {}
   public record Context(List<OrganizationOption> organizations) {}
 }

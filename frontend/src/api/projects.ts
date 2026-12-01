@@ -25,7 +25,7 @@ export interface ProjectView {
   project: ProjectRecord; missingRequired: string[]; contractSummaries: ProjectContractSummary[]; ownerName: string
 }
 export interface Page<T> { items: T[]; nextOffset: number; hasMore: boolean }
-export interface ProjectContext { organizations: { id: string; name: string; canManage: boolean }[] }
+export interface ProjectContext { organizations: { id: string; name: string; canManage: boolean; canArchiveIntake: boolean }[] }
 export interface PersonOption { id: string; name: string }
 export interface ContractCandidate { contractId: string; number: string; title: string; customerId: string; revision: number; score: number; reasons: string[] }
 export interface ArchiveTarget { id: string; name: string }
@@ -62,6 +62,9 @@ export interface ProjectReview extends ProjectReviewInput { projectId:string;upd
 
 const request = <T>(operation: string, args: Record<string, unknown> = {}) => command<T>('project_request', { request: { operation, ...args } })
 export const projectsApi = {
+  intakeScope: () => request<[string,string]>('intake-scope'),
+  interpret: (input: { purpose: 'fields'|'tasks'; text: string; fields?: Record<string,string>; segments?:string[] }) =>
+    request<unknown>('interpret-source', {input}),
   templates: () => request<ProjectTemplate[]>('templates'),
   context: () => request<ProjectContext>('context'),
   owners: (organizationId: string, query = '') => request<PersonOption[]>('owners', { organizationId, query }),
@@ -87,7 +90,7 @@ export const projectsApi = {
   review: (id:string)=>request<ProjectReview>('review',{id}),
   saveReview: (id:string,input:ProjectReviewInput)=>request<ProjectReview>('save-review',{id,input}),
   downloadMaterial: (id:string,documentId:string)=>command<ArrayBuffer>('read_project_material_file',{id,documentId}),
-  uploadMaterial: async(id:string,file:File,input:{title:string;section:string;summary:string|null;tags:string[];sourceContractId?:string})=>{
+  uploadMaterial: async(id:string,file:File,input:{title:string;section:string;summary:string|null;tags:string[];sourceContractId?:string;requestId?:string})=>{
     const attachmentId=crypto.randomUUID()
     try{await intakeApi.openAttachment(attachmentId);for(let offset=0;offset<file.size;offset+=512*1024)await intakeApi.appendAttachment(attachmentId,await file.slice(offset,offset+512*1024).arrayBuffer());return await command<ProjectMaterial>('upload_project_material',{id,attachmentId,input:{...input,filename:file.name}})}finally{await intakeApi.closeAttachment(attachmentId).catch(()=>{})}
   },

@@ -65,7 +65,11 @@ async function load(resetContext = false) {
 watch([() => route.fullPath, authorized, () => viewer.value?.employeeId], () => {
   offset.value = 0; query.value = ''; notice.value = ''; registering.value = false; allocating.value = false; importing.value = false
   shownInvoice.value = balanceTab.value && typeof route.query.bill === 'string' ? route.query.bill : ''
-  void load(true)
+  const requestedPath = route.fullPath
+  void load(true).then(() => {
+    if (requestedPath === route.fullPath && route.query.action === 'import' && !flowId.value &&
+        !balanceTab.value && authorized.value && organizationId.value && !error.value) importing.value = true
+  })
 }, {immediate:true})
 onBeforeUnmount(() => generation++)
 function list(openInvoices = false, org = organizationId.value) {

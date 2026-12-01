@@ -2,6 +2,7 @@ use crate::java_api::{ApiError, JavaApi};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
+mod intake;
 mod quantity_check;
 mod stage_coach;
 
@@ -38,6 +39,14 @@ fn design_task_id(value: Option<&str>) -> Result<&str, ApiError> {
 #[tauri::command]
 pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -> Result<Value, ApiError> {
     let input = request.input.unwrap_or(json!({}));
+    if request.operation == "intake-scope" {
+        let generation = api.session_generation().await?;
+        let actor: Value = JavaApi::json(api.get_for_session("/api/v1/me", generation).await?).await?;
+        return Ok(json!([api.server_address(), actor["employeeId"]]));
+    }
+    if request.operation == "interpret-source" {
+        return intake::interpret(&api, input).await;
+    }
     if request.operation == "coach-stage" {
         return stage_coach::ask(&api, identifier(request.id.as_deref())?, identifier(request.step_id.as_deref())?, input).await;
     }

@@ -47,7 +47,7 @@ class LocalSpeechProcessTests {
       assertEquals(3,frames.size());assertEquals(3,completed.get("frames"));assertEquals(true,completed.get("done"));
     }
   }
-  List<String> fixture(){return List.of(Path.of(System.getProperty("java.home"),"bin","java").toString(),Path.of("backend/src/test/java/mailuo/workbench/ai/transcription/SpeechFixture.java").toAbsolutePath().toString());}
+  List<String> fixture(){return List.of(Path.of(System.getProperty("java.home"),"bin","java").toString(),Path.of("src/test/java/mailuo/workbench/ai/transcription/SpeechFixture.java").toAbsolutePath().toString());}
   @Test void cancellingActiveAndQueuedTasksKeepsWorkerResidentAndReleasesChannel()throws Exception{
     try(var process=new LocalSpeechProcess(fixture(),JsonMapper.builder().build());var tasks=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
       var before=process.process(new Request("health",null,null));String id=java.util.UUID.randomUUID().toString();
@@ -84,11 +84,11 @@ class LocalSpeechProcessTests {
         "/mnt/e/AI/tools/mailuo-speech/venv/bin/python", "-u", "/mnt/e/mailuo-workbench/backend/speech/qwen_worker.py");
     try (var process = new LocalSpeechProcess(command, JsonMapper.builder().build())) {
       var audio = java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(
-          Path.of("acceptance/离线语音/2026-11-24/官方中文样例.wav")));
+          Path.of("../acceptance/离线语音/2026-11-24/官方中文样例.wav")));
       var result = process.process(new Request("recognize", audio, null));
       assertTrue(result.get("text").toString().contains("交易几乎停滞"));
       assertEquals("Qwen3-ASR-0.6B", result.get("model"));
-      java.nio.file.Files.writeString(Path.of("acceptance/离线语音/2026-11-24/Java真实识别.json"), JsonMapper.builder().build().writeValueAsString(result));
+      java.nio.file.Files.writeString(Path.of("../acceptance/离线语音/2026-11-24/Java真实识别.json"), JsonMapper.builder().build().writeValueAsString(result));
     }
   }
   @Test void rejectsBusinessCommandsAndOversizedInputs() {
@@ -98,7 +98,7 @@ class LocalSpeechProcessTests {
   }
   @Test void workerRemainsResidentAndProtocolReturnsTechnicalData() {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var source = Path.of("backend/src/test/java/mailuo/workbench/ai/transcription/SpeechFixture.java").toAbsolutePath().toString();
+    var source = Path.of("src/test/java/mailuo/workbench/ai/transcription/SpeechFixture.java").toAbsolutePath().toString();
     try (var process = new LocalSpeechProcess(List.of(java, source), JsonMapper.builder().build())) {
       assertEquals(1, ((Number)process.process(new Request("health", null, null)).get("sequence")).intValue());
       assertEquals(2, ((Number)process.process(new Request("health", null, null)).get("sequence")).intValue());

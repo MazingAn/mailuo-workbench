@@ -9,6 +9,7 @@ import { viewer } from '../../application/session'
 import { errorMessage } from '../../api/workstation'
 import AdminPageToolbar from '../AdminPageToolbar.vue'
 import { confirmAction } from '../primitives/confirm-action'
+import ProjectIntake from './ProjectIntake.vue'
 import ProjectEditor from './ProjectEditor.vue'
 import ProjectContracts from './ProjectContracts.vue'
 import ProjectContractSummary from './ProjectContractSummary.vue'
@@ -26,6 +27,12 @@ const context = shallowRef<ProjectContext>(), templates = shallowRef<ProjectTemp
 const view = shallowRef<ProjectView>(), error = ref(''), loading = ref(false), editing = ref(false)
 const query = ref(''), status = ref(''), knowledge = shallowRef<KnowledgeSpace>(), knowledgeError = ref('')
 const showUnfilled = ref(false)
+const intake = ref<InstanceType<typeof ProjectIntake>>()
+const manual = ref(false), receipt = ref(''), receiptProject = ref('')
+const intakeAvailable = computed(()=>context.value?.organizations.some(o=>o.canManage && o.canArchiveIntake))
+async function switchEntry(value:boolean) {
+  if (await mayLeave()) manual.value=value
+}
 const editor = ref<InstanceType<typeof ProjectEditor>>()
 const executionPanel = ref<InstanceType<typeof ProjectExecution>>()
 const designPanel = ref<InstanceType<typeof ProjectDesignWork>>()
@@ -104,13 +111,15 @@ async function load() {
   } catch (failure) { if (current === sequence) error.value = errorMessage(failure) }
   finally { if (current === sequence) loading.value = false }
 }
-async function saved(result: ProjectView) {
+async function saved(result: ProjectView, message = '') {
+  receipt.value = message; receiptProject.value = result.project.id
   view.value = result; editing.value = false
-  if (isNew.value) await router.replace({ name: 'project-detail', params: { id: result.project.id }, query: {step:'execution',...projectQuery()} })
+  if (isNew.value) await router.replace({ name: 'project-detail', params: { id: result.project.id }, query: {step:message?'information':'execution',...projectQuery()} })
 }
 async function mayLeave() {
   if (!viewer.value) return true
   if (tab.value === 'design' && designPanel.value && !await designPanel.value.leave()) return false
+  if (intake.value && !await intake.value.leave()) return false
   if (editor.value?.busy) return false
   if (!editor.value?.hasChanges) return true
   try { await confirmAction('离开后，本次未保存的项目修改将丢失。', '放弃项目修改', { type: 'warning' }); return true } catch { return false }
@@ -168,8 +177,14 @@ onBeforeRouteUpdate(mayLeave)
     <ElAlert v-if="error" type="error" :title="error" :closable="false" show-icon />
     <p v-if="loading" role="status">正在读取项目…</p>
     <template v-else-if="context && !error">
-      <ProjectEditor v-if="isNew || editing" ref="editor" :key="id || 'new'" :templates="templates" :context="context" :existing="view?.project" @saved="saved" @cancel="cancel" />
+      <div v-if="isNew && intakeAvailable" class="entry-methods" aria-label="项目建档方式">
+        <ElButton :type="manual ? 'default':'primary'" :aria-pressed="!manual" @click="switchEntry(false)">资料建档</ElButton>
+        <ElButton :type="manual ? 'primary':'default'" :aria-pressed="manual" @click="switchEntry(true)">手工填表</ElButton>
+      </div>
+      <ProjectIntake v-if="isNew && intakeAvailable && !manual" ref="intake" :templates="templates" :context="context" @saved="saved"/>
+      <ProjectEditor v-else-if="isNew || editing" ref="editor" :key="id || 'new'" :templates="templates" :context="context" :existing="view?.project" @saved="saved" @cancel="cancel" />
       <template v-else-if="view">
+        <ElAlert v-if="receipt && receiptProject===id" type="success" :title="receipt" @close="receipt = ''"/>
         <dl class="project-overview">
           <div><dt><PanelsTopLeft aria-hidden="true" />项目模板</dt><dd>{{ view.project.template.name }}</dd></div>
           <div><dt><Building2 aria-hidden="true" />归属部门</dt><dd>{{ organizationName(view.project.information.organizationId) }}</dd></div>
@@ -187,7 +202,7 @@ onBeforeRouteUpdate(mayLeave)
             </ProjectExecution>
           </ElTabPane>
           <ElTabPane label="设计与任务" name="design" lazy>
-            <ProjectDesignWork ref="designPanel" :key="view.project.id" :project-id="view.project.id" :active="tab === 'design'" :initial-mode="designMode" :initial-task="targetTask" />
+            <ProjectDesignWork ref="designPanel" :key="view.project.id" :project-id="view.project.id" :active="tab === 'design'" :initial-mode="designMode" :show-tools="!!route.query.designTool" :initial-task="targetTask" />
           </ElTabPane>
           <ElTabPane label="项目信息" name="information">
             <ElAlert v-if="view.missingRequired.length" type="info" :closable="false" :title="'尚待补充 ' + view.missingRequired.length + ' 个必填项，可继续编辑草稿'" />

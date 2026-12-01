@@ -179,7 +179,7 @@ fn parse_object(s: &str) -> Option<Value> {
         .trim();
     serde_json::from_str(clean.trim_end_matches("```").trim()).ok()
 }
-async fn extract(
+pub(crate) async fn extract(
     api: &JavaApi,
     model: &str,
     prompt: &str,

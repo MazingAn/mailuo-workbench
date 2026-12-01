@@ -32,6 +32,7 @@ Thumbs.db
 # 大文件与本机运行数据
 /runtime/
 /data/
+/backend/data/
 /models/
 
 # 工作区专用工具和 Maven 缓存

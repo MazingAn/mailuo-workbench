@@ -91,6 +91,7 @@ function run() { return withIsolatedWorkbench(async ({request,login,admin,base,s
       await page.locator(".mw-business-nav").waitFor({state:"visible"});await page.locator(".mw-business-nav").getByRole("link",{name:"项目管理",exact:true}).click();
       stage="选模板新建项目";
       await page.getByRole("button",{name:"新建项目",exact:true}).click();
+      await page.getByRole("button",{name:"手工填表",exact:true}).click();
       await page.getByRole("radio").first().waitFor();assert.equal(await page.getByRole("radio").count(),10);
       await screenshot(page,"projects-template-selection.png");
       await page.getByRole("radio",{name:/软件开发/}).check();await page.getByRole("button",{name:"使用此模板",exact:true}).click();

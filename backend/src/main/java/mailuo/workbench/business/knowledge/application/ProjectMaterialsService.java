@@ -86,6 +86,9 @@ public final class ProjectMaterialsService {
     if (sourceContract != null) projects.requireConfirmedContract(actor, project, sourceContract);
   }
   public Document upload(Actor actor,String project,Upload input,InputStream source)throws IOException{
+    return prepareUpload(actor,project,input,source).apply(actor);
+  }
+  public java.util.function.Function<Actor,Document> prepareUpload(Actor actor,String project,Upload input,InputStream source)throws IOException{
     requireUpload(actor,project,input.sourceContractId());var space=knowledge.open(actor,project);
     if(input.filename()==null||input.filename().length()>240||input.filename().chars().anyMatch(Character::isISOControl)||input.filename().contains("/")||input.filename().contains("\\")||!input.filename().toLowerCase(Locale.ROOT).matches(".*\\.(pdf|docx|txt|md|csv|json|log|xlsx|png|jpg|jpeg)$"))throw new IllegalArgumentException("请选择PDF、Office、文字或图片项目资料");
     if(space.sections().stream().noneMatch(s->s.code().equals(input.section())))throw new IllegalArgumentException("请选择本项目的知识分区");
@@ -95,9 +98,27 @@ public final class ProjectMaterialsService {
     var extracted=text.read(input.filename(),bytes);
     if(extracted.text().isBlank()&&summary==null)throw new IllegalArgumentException("这份资料暂不能提取文字，请填写人工摘要后上传");
     var blob=originals.put(new ByteArrayInputStream(bytes));
-    requireUpload(actor,project,input.sourceContractId());
-    var result=new Document(UUID.randomUUID().toString(),project,1,input.filename(),title,input.section(),summary,extracted.text(),tags,extracted.note(),actor.employeeId(),clock.instant());
-    store.insert(new ProjectMaterialsStore.Stored(result,blob,input.sourceContractId()));return result;
+    return current -> {
+      if (!current.employeeId().equals(actor.employeeId())) throw new AccessDenied();
+      requireUpload(current,project,input.sourceContractId());
+      String documentId = UUID.randomUUID().toString();
+      if (input.requestId() != null) {
+        var key = UUID.fromString(input.requestId());
+        documentId = UUID.nameUUIDFromBytes((project + "/" + actor.employeeId() + "/" + key)
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        var stored = store.document(documentId);
+        if (stored.isPresent()) {
+          var previous = stored.get();
+          var d = previous.document();
+          if (previous.original().equals(blob) && Objects.equals(input.sourceContractId(),previous.sourceContractId())
+              && d.filename().equals(input.filename()) && d.title().equals(title) && d.section().equals(input.section())
+              && Objects.equals(summary,d.summary()) && tags.equals(d.tags())) return d;
+          throw new IllegalStateException("同一归档请求的内容已有变化，请重新选择资料");
+        }
+      }
+      var result=new Document(documentId,project,1,input.filename(),title,input.section(),summary,extracted.text(),tags,extracted.note(),actor.employeeId(),clock.instant());
+      store.insert(new ProjectMaterialsStore.Stored(result,blob,input.sourceContractId()));return result;
+    };
   }
   public Review review(Actor actor, String project) {
     var scope = read(actor, project);

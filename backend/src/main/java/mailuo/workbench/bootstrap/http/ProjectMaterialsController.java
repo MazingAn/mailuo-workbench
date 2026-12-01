@@ -21,8 +21,9 @@ public final class ProjectMaterialsController {
   @GetMapping("/materials/{documentId}") public Detail get(HttpServletRequest r,@PathVariable String id,@PathVariable String documentId){return materials.detail(actor(r),id,documentId);}
   @PostMapping(path="/materials",consumes="application/octet-stream") public Document upload(HttpServletRequest r,@PathVariable String id)throws IOException{
     actor(r);var input=new DataInputStream(r.getInputStream());int length=input.readInt();if(length<1||length>16000)throw new IllegalArgumentException("资料信息无效");
-    var data=json.readValue(input.readNBytes(length),Upload.class);var bytes=input.readNBytes(20*1024*1024+1);
-    return writer.call(()->{try{return materials.upload(actor(r),id,data,new ByteArrayInputStream(bytes));}catch(IOException failure){throw new UncheckedIOException(failure);}});
+    var data=json.readValue(input.readNBytes(length),Upload.class);
+    var commit=materials.prepareUpload(actor(r),id,data,input);
+    return writer.call(()->commit.apply(actor(r)));
   }
   @GetMapping("/materials/{documentId}/original") public ResponseEntity<InputStreamResource> original(HttpServletRequest r,@PathVariable String id,@PathVariable String documentId)throws IOException{
     var actor=actor(r);var info=materials.document(actor,id,documentId);

@@ -41,6 +41,8 @@ public final class PositionWorkbenches {
       card("contract-follow-up", "合同跟进", "选择合同，打开履约跟进查看计划和实际进度。", "contract-intake",
           "view","ledger", "scope","list", "activity","follow-up"),
       card("projects", "项目管理", "查阅项目进度、合同与相关资料。", "projects"),
+      card("project-intake", "从资料新建项目", "上传立项资料或口述需求，建立项目并归档原件。", "project-new"),
+      card("bank-import", "导入银行流水", "预览收支明细，核对后确认入账。", "finance-funds", "action", "import"),
       card("funds", "银行流水与核销", "登记或导入银行流水，办理收付核销。", "finance-funds"),
       card("balances", "发票核销进度", "核对发票已核销和待核销金额。", "finance-funds", "tab","invoices"),
       card("invoices", "发票台账", "查看销售和采购发票。", "invoices"),
@@ -49,9 +51,9 @@ public final class PositionWorkbenches {
       card("domain-development", "领域流程与开发任务", "按领域流程查看前端开发、后端实现与接口测试任务。", "projects",
           "rdRole","developer", "step","design", "designTool","domain"));
   private static final List<Template> TEMPLATES = List.of(
-      template("basic","基础工作台"), template("sales","市场销售","interviews","follow-ups","contracts"),
-      template("finance","财务","funds","balances","invoices"), template("architect","架构师","workflow-design"),
-      template("developer","程序员","domain-development"),
+      template("basic","基础工作台"), template("sales","市场销售","interviews","follow-ups","customers","contract-follow-up","contracts","project-intake","projects"),
+      template("finance","财务","funds","bank-import","balances","invoices","contract-follow-up"), template("architect","架构师","workflow-design","project-intake","projects"),
+      template("developer","程序员","domain-development","project-intake","projects"),
       template("real-estate","地产业务","customers","interviews","contracts","projects","contract-follow-up"));
 
   private final DirectoryAdminStore directory;
@@ -130,11 +132,19 @@ public final class PositionWorkbenches {
       var t = template(configuration.templateId());
       var cards = configuration.componentIds().stream()
           .map(id -> CARDS.stream().filter(c -> c.id().equals(id)).findFirst()).flatMap(Optional::stream)
-          .filter(c -> visible(actor, position, c)).toList();
+          .filter(c -> visible(actor, position, c))
+          .map(c -> Set.of("bank-import","project-intake").contains(c.id()) ? inDepartment(c,position.organizationId()) : c)
+          .toList();
       boards.add(new Board(position.id(), position.displayName(), names.get(position.organizationId()),
           t.label(), configuration.version() > 0, cards));
     }
     return List.copyOf(boards);
+  }
+
+  private static Card inDepartment(Card card,String organization) {
+    var query=new LinkedHashMap<>(card.query());
+    query.put("org",organization);
+    return new Card(card.id(),card.label(),card.description(),card.route(),Map.copyOf(query));
   }
 
   private boolean visible(Actor actor, Position position, Card card) {
@@ -147,7 +157,9 @@ public final class PositionWorkbenches {
       case "follow-ups" -> market.currentPositions(actor).containsKey(position.id());
       case "contracts" -> contracts.mayOpenLedger(actor,org);
       case "contract-follow-up" -> contracts.mayOpenFollowUp(actor,org);
-      case "funds", "balances" -> access.permits(actor,"finance.reconcile",org,null);
+      case "project-intake" -> java.util.stream.Stream.of("projects.manage","projects.read","knowledge.manage","knowledge.read")
+          .allMatch(permission -> access.permits(actor,permission,org,actor.employeeId()));
+      case "funds", "balances", "bank-import" -> access.permits(actor,"finance.reconcile",org,null);
       case "invoices" -> access.permits(actor,"invoices.read",org,actor.employeeId());
       case "projects", "domain-development", "workflow-design" -> access.permits(actor,"projects.read",org,actor.employeeId());
       default -> false;

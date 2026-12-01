@@ -3,7 +3,7 @@ import { BookUser, BriefcaseBusiness, ClipboardCheck, ClipboardList, FilePenLine
 import type { WorkbenchCard } from '../../api/position-workbench'
 
 const icons: Record<string,typeof FolderClosed> = {
-  customers:UsersRound, interviews:Headset, 'follow-ups':UsersRound, contracts:FilePenLine,
+  'project-intake':FolderClosed, 'bank-import':Landmark, customers:UsersRound, interviews:Headset, 'follow-ups':UsersRound, contracts:FilePenLine,
   'contract-follow-up':ListChecks, projects:FolderClosed, funds:Landmark, balances:ClipboardCheck, invoices:ReceiptText,
   'workflow-design':Workflow, 'domain-development':GitBranch, tasks:ClipboardList, directory:BookUser,
 }

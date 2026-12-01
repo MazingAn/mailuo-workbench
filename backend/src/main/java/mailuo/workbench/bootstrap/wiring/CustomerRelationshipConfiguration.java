@@ -61,13 +61,16 @@ public class CustomerRelationshipConfiguration {
   @Bean CustomerSignedContracts customerSignedContracts(CustomerIdentityQuery customers, LatestSignedContracts contracts, SharedBusinessReader employees) {
     return new CustomerSignedContracts(customers, contracts, employees);
   }
-  @Bean ContractIntakeService contractIntake(ContractManagement contracts, ContractRegister register, OriginalFiles originals, Clock clock,
+  @Bean(destroyMethod="close") ContractScanOcr sharedOcr(
       @Value("${mailuo.contract.ocr.python:${MAILUO_CONTRACT_OCR_PYTHON:}}") String python,
       @Value("${mailuo.contract.ocr.models:${MAILUO_CONTRACT_OCR_MODELS:}}") String models,
-      @Value("${mailuo.contract.ocr.device:${MAILUO_CONTRACT_OCR_DEVICE:auto}}") String device, JsonMapper json,
-      GatewayContractModel model) {
+      @Value("${mailuo.contract.ocr.device:${MAILUO_CONTRACT_OCR_DEVICE:auto}}") String device, JsonMapper json) {
+    return new ContractScanOcr(python,models,device,json);
+  }
+  @Bean ContractIntakeService contractIntake(ContractManagement contracts, ContractRegister register, OriginalFiles originals,
+      Clock clock, ContractScanOcr ocr, JsonMapper json, GatewayContractModel model) {
     return new ContractIntakeService(contracts, register, originals, clock,
-        new mailuo.workbench.business.contracts.adapter.out.document.LocalContractDocuments(contracts, clock, new ContractScanOcr(python, models, device, json), model, json));
+        new mailuo.workbench.business.contracts.adapter.out.document.LocalContractDocuments(contracts, clock, ocr, model, json));
   }
   @Bean ContractFulfillment contractFulfillment(ContractManagement contracts, ContractLifecycleStore store, Clock clock) {
     return new ContractFulfillment(contracts, store, clock);

@@ -11,6 +11,8 @@ export function projectFileIssue(file: File) {
 export const canReadProjects = (account: Viewer) => account.permissions.includes('projects.read')
 export const canManageProjects = (account: Viewer) => account.permissions.includes('projects.manage')
 export const projectActions = {
+  intakeScope: () => withSession(projectsApi.intakeScope),
+  interpret: (...args: Parameters<typeof projectsApi.interpret>) => withSession(() => projectsApi.interpret(...args)),
   templates: () => withSession(projectsApi.templates),
   context: () => withSession(projectsApi.context),
   owners: (organizationId: string, query = '') => withSession(() => projectsApi.owners(organizationId, query)),

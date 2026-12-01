@@ -18,11 +18,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 文档暂存、识别进程、按页队列及清理统一由技术适配器持有。 */
 public final class LocalContractDocuments implements ContractDocumentProcessing {
-  private final ContractScanOcr ocr;
   private final ContractTextExtractor extractor;
   private final ContractExtractionJobs jobs;
   public LocalContractDocuments(ContractManagement access, Clock clock, ContractScanOcr ocr, ContractModel model, JsonMapper json) {
-    this.ocr = ocr;
     extractor = new ContractTextExtractor(ocr);
     jobs = new ContractExtractionJobs(access, extractor, clock, model == null ? null : new ContractPageVision(model, json));
   }
@@ -56,5 +54,5 @@ public final class LocalContractDocuments implements ContractDocumentProcessing 
       return staged;
     } catch (IOException | RuntimeException failure) { Files.deleteIfExists(staged); throw failure; }
   }
-  @Override public void close() { jobs.close(); if (ocr != null) ocr.close(); }
+  @Override public void close() { jobs.close(); }
 }

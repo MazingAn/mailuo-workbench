@@ -5,7 +5,11 @@ import java.time.Instant;
 import java.util.List;
 public final class ProjectMaterials {
   private ProjectMaterials() {}
-  public record Upload(String filename,String title,String section,String summary,List<String> tags,String sourceContractId) {}
+  public record Upload(String filename,String title,String section,String summary,List<String> tags,String sourceContractId,String requestId) {
+    public Upload(String filename,String title,String section,String summary,List<String> tags,String sourceContractId) {
+      this(filename,title,section,summary,tags,sourceContractId,null);
+    }
+  }
   public record Document(String id,String projectId,long version,String filename,String title,String section,String summary,
       String excerpt,List<String> tags,String extractionNote,String uploadedBy,Instant uploadedAt) {
     public Document { tags=tags==null?List.of():List.copyOf(tags); }

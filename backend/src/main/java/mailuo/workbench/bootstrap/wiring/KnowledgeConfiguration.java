@@ -28,10 +28,13 @@ import tools.jackson.databind.json.JsonMapper;
 public class KnowledgeConfiguration {
   @Bean MongoKnowledge knowledgeStore(MongoDatabase db, JsonMapper json) { return new MongoKnowledge(db, json); }
   @Bean MongoProjectMaterials projectMaterialsStore(MongoDatabase db,JsonMapper json){return new MongoProjectMaterials(db,json);}
-  @Bean ProjectMaterialText projectMaterialText(ConversationAttachments reader){return (name,bytes)->{
-    try{var result=reader.read(name,bytes);return new ProjectMaterialText.Extracted(result.text(),result.truncated()?"已提取文字节选，原件完整保留":null);}
-    catch(IllegalArgumentException unavailable){return new ProjectMaterialText.Extracted("","未提取正文，使用人工摘要："+unavailable.getMessage());}
-  };}
+  @Bean ProjectMaterialText projectMaterialText(ConversationAttachments reader,
+      mailuo.workbench.business.contracts.adapter.out.document.ContractScanOcr ocr) {
+    return new mailuo.workbench.business.knowledge.adapter.out.document.ProjectSourceReader((name,bytes)->{
+      var result = reader.read(name,bytes);
+      return new ProjectMaterialText.Extracted(result.text(),result.truncated() ? "正文仅提取节选，请核对完整原件" : null);
+    },ocr::readPage);
+  }
   @Bean ProjectKnowledgeAccess projectKnowledgeAccess(ResourceAccess permissions, SharedBusinessReader employees, ContentLabelPolicy labels) {
     return new ProjectKnowledgeAccess(permissions, employees, labels);
   }

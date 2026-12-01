@@ -10,7 +10,7 @@ import type {SpeechCandidate,SpeechContextPack} from '../api/speech-lexicon'
 import {recordHumanSpeechFeedback,undoHumanSpeechFeedback,isSpeechAuthorizationFailure} from '../application/speech-lexicon'
 import {inputVocabulary,vocabularyWithin,speechRecognitionContext,uncertainSpeechCandidates,resolvePeopleInDialogue,humanSpeechCorrection,lastSpeechInputTiming} from '../application/speech-input-processing'
 
-const props = defineProps<{ disabled?: boolean; contextKey?: string; draftId?: string; context?:string }>()
+const props = defineProps<{ disabled?: boolean; contextKey?: string; draftId?: string; context?:string; formInput?:boolean }>()
 const emit = defineEmits<{ submit: [text: string]; insert: [text: string]; busy: [active: boolean] }>()
 const active=ref(false), recording=ref(false), finishing=ref(false), recognizing=ref(false), proofreading=ref(false), preparing=ref(false)
 const seconds=ref(0), error=ref(''), audio=ref(''), result=ref<Recognition>()
@@ -180,13 +180,13 @@ defineExpose({active,recording,processing,canSend,start,send,cancel})
       <p>可能涉及：<span v-for="candidate in candidates" :key="candidate.term.id">{{candidate.term.text}}</span>。请核对文字，系统不会自动替换姓名。</p>
       <textarea v-model="reviewText" aria-label="核对语音文字" rows="3" :disabled="processing" />
       <label><input v-model="remember" type="checkbox" :disabled="processing">记住这处人工改字，仅本人使用</label>
-      <div><button type="button" :disabled="processing||!reviewText.trim()" @click="confirmReview()">确认文字并发送</button><button type="button" :disabled="processing" @click="confirmReview(true)">保留原话发送</button></div>
+      <div><button type="button" :disabled="processing||!reviewText.trim()" @click="confirmReview()">{{formInput?'确认文字并填入':'确认文字并发送'}}</button><button type="button" :disabled="processing" @click="confirmReview(true)">{{formInput?'填入原话':'保留原话发送'}}</button></div>
     </div>
-    <p v-if="recording" class="speech-hint">说完点击右侧发送</p>
-    <p v-else-if="!processing && !error && !reviewing" class="speech-hint">已达40秒，点击发送</p>
+    <p v-if="recording" class="speech-hint">{{formInput?'说完点击完成录入':'说完点击右侧发送'}}</p>
+    <p v-else-if="!processing && !error && !reviewing" class="speech-hint">{{formInput?'已达40秒，点击完成录入':'已达40秒，点击发送'}}</p>
     <p v-else-if="processing" class="speech-hint">可随时取消本次语音</p>
-    <SpeechNotice v-if="error" title="语音未能发送" :message="error">
-      <button v-if="canSend" type="button" @click="send">重试发送</button><button v-else type="button" @click="recordAgain">重新录音</button>
+    <SpeechNotice v-if="error" :title="formInput ? '语音未能填入' : '语音未能发送'" :message="error">
+      <button v-if="canSend" type="button" @click="send">{{formInput?'重试录入':'重试发送'}}</button><button v-else type="button" @click="recordAgain">重新录音</button>
       <template v-if="result?.text"><button type="button" @click="insert">转为文字编辑</button><div class="speech-transcript"><span>已识别文字</span><p>{{result.text}}</p></div></template>
     </SpeechNotice>
   </section>

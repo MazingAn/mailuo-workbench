@@ -100,7 +100,7 @@ class ContractOcrBenchmark {
           .putInt(metadata.length).put(metadata).put(pdf).array());
     }
     var ocr = worker("cuda");
-    try (var intake = new ContractIntakeService(benchmarkAccess(), null, null, Clock.systemUTC(), new LocalContractDocuments(benchmarkAccess(), Clock.systemUTC(), ocr, null, null));
+    try (ocr; var intake = new ContractIntakeService(benchmarkAccess(), null, null, Clock.systemUTC(), new LocalContractDocuments(benchmarkAccess(), Clock.systemUTC(), ocr, null, null));
          var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
       emit("upload-warmup", "cuda", measure(new ContractTextExtractor(ocr), makePdf(root.resolve("warm.pdf"), 6, 1, false)));
       var controller = new ContractIntakeController(intake, Actor::new, null, json);

@@ -8,9 +8,10 @@ use crate::speech_lexicon_commands::{conversation_candidates, CONVERSATION_CANDI
 use mailuo_speech_lexicon::{ContextPack, Term};
 
 #[tauri::command]
-pub async fn preview_chat_attachment(api: State<'_, JavaApi>, files: State<'_, ContractAttachments>, filename: String, attachment_id: String) -> Result<Value, ApiError> {
+pub async fn preview_chat_attachment(api: State<'_, JavaApi>, files: State<'_, ContractAttachments>, filename: String, attachment_id: String, project: Option<bool>) -> Result<Value, ApiError> {
     let attachment = files.take(&attachment_id).await?;
-    JavaApi::json(api.post_contract_file("/api/v1/agent/attachments/preview", &json!({"filename":filename}), attachment).await?).await
+    let path = if project == Some(true) { "/api/v1/projects/intake/preview" } else { "/api/v1/agent/attachments/preview" };
+    JavaApi::json(api.post_contract_file(path, &json!({"filename":filename}), attachment).await?).await
 }
 
 const CONVERSATIONS: &str = "/api/v1/agent/conversations";
