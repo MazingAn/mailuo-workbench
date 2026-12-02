@@ -87,6 +87,7 @@ export const meetingApi = {
   budget: () => invoke<MeetingBudget>('budget'),
   updateBudget: (input:MeetingBudgetUpdate) => invoke<MeetingBudget>('budget-update',{input}),
   taskSource: (id:string) => invoke<MeetingTaskSource>('task-source',{id}),
+  published: () => invoke<{meetingId:string; topic:string; startAt:string; summary:string; myTasks:number}[]>('my-minutes'),
   list: (offset: number) => invoke<Meeting[]>('list',{offset}),
   calendar: (from:string,to:string) => invoke<CalendarEntry[]>('calendar',{from,to}),
   addBusy: (input:CalendarEntry) => invoke<CalendarEntry>('calendar-add',{input}),

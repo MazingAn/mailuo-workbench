@@ -2,6 +2,9 @@ package mailuo.workbench.bootstrap.http;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
+import mailuo.workbench.business.projects.application.GovernProjects;
+import mailuo.workbench.business.projects.api.ProjectGovernance.AssignedTask;
 import mailuo.workbench.bootstrap.ops.WorkstationDirectoryWriter;
 import mailuo.workbench.bootstrap.ops.TaskWorkbench;
 import mailuo.workbench.platform.directory.application.DirectoryAccess;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public final class WorkTaskController {
   private final WorkTasks tasks;
+  private final GovernProjects governance;
   private final TaskWorkbench workbench;
   private final SessionAuthenticator identity;
   private final DirectoryAccess directory;
@@ -26,22 +30,26 @@ public final class WorkTaskController {
       SessionAuthenticator identity,
       AccessControl access,
       DirectoryAdminStore store,
-      WorkstationDirectoryWriter writer, TaskWorkbench workbench) {
+      WorkstationDirectoryWriter writer, TaskWorkbench workbench, GovernProjects governance) {
     this.tasks = tasks;
     this.identity = identity;
     this.directory = new DirectoryAccess(store, access);
     this.writer = writer;
     this.workbench = workbench;
+    this.governance = governance;
   }
 
   private Actor actor(HttpServletRequest r) {
     return identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization")));
   }
 
+  public record Inbox(List<WorkTask> active, List<WorkTask> history, List<AssignedTask> governanceTasks) {}
   @GetMapping("/api/v1/me/tasks")
-  public WorkTasks.ByPerson mine(HttpServletRequest r) {
+  public Inbox mine(HttpServletRequest r) {
     var actor = actor(r);
-    return tasks.forPerson(actor, actor.employeeId());
+    var stored = tasks.forPerson(actor, actor.employeeId());
+    var assigned = governance.assignedProjects(actor, "", Integer.MAX_VALUE).values().stream().flatMap(List::stream).toList();
+    return new Inbox(stored.active(), stored.history(), assigned);
   }
 
   @GetMapping("/api/v1/tasks/{id}")

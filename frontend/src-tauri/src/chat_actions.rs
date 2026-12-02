@@ -170,7 +170,7 @@ mod tests {
     }
 }
 
-fn parse_object(s: &str) -> Option<Value> {
+pub(crate) fn parse_object(s: &str) -> Option<Value> {
     let clean = s
         .trim()
         .strip_prefix("```json")

@@ -51,7 +51,7 @@
 }
 @media(max-width:540px){.finance-form-grid{column-gap:9px}.finance-metrics>div{padding:0 7px}.finance-metrics b{font-size:16px}.finance-amount-input{flex-wrap:wrap}}
 
-.finance-page {padding-block:clamp(8px,1.4vw,24px);gap:18px}
+.finance-page {padding-block:0 var(--space-4);gap:var(--space-3)}
 .finance-tabs button {padding:10px 12px;font-size:15px}
 .finance-record:focus-visible,.finance-tabs button:focus-visible,.finance-receipt-ref:focus-visible {outline:2px solid var(--el-color-primary);outline-offset:2px;border-radius:3px}
 .finance-ledger th {padding:12px 10px;font-weight:600}.finance-ledger td {padding:13px 10px}

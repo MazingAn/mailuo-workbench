@@ -63,17 +63,21 @@ async function create() {
         <ElOption v-for="person in choices" :key="person.id" :label="person.name" :value="person.id"/>
       </ElSelect></label>
       <p v-if="lookupError" class="meeting-error" role="alert">{{lookupError}} <button type="button" @click="lookup()">重新加载人员</button></p>
+      <details class="meeting-plan-options"><summary>排期范围 · {{from.slice(5,10)}} 至 {{to.slice(5,10)}}，{{duration}} 分钟</summary>
       <div class="meeting-fields-inline"><label>最早开始<input type="datetime-local" v-model="from"></label><label>最晚结束<input type="datetime-local" v-model="to"></label>
         <label>会议时长<select v-model="duration"><option v-for="n in [15,30,45,60,90,120]" :key="n" :value="n">{{n}} 分钟</option></select></label></div>
+      </details>
+      <details class="meeting-plan-options"><summary>地点与会议资料{{materials.length ? "（"+materials.length+"）" : ""}}</summary>
       <label>地点或入会方式<input v-model="location" maxlength="400" placeholder="会议室或线上入会方式（可选）"></label>
       <div class="meeting-row"><h3>会议资料</h3><ElButton @click="materials.push({title:'',url:''})" :icon="Plus" :disabled="!!busy">添加链接</ElButton></div>
       <div class="meeting-material" v-for="(material,index) in materials" :key="index">
         <input v-model="material.title" aria-label="资料名称" placeholder="资料名称"><input v-model="material.url" type="url" aria-label="文档链接" placeholder="https://">
         <ElButton :icon="Trash2" :disabled="!!busy" aria-label="移除资料" @click="materials.splice(index,1)"/>
       </div>
+      </details>
       <div><ElButton :type="plan?'default':'primary'" :loading="busy==='plan'" :disabled="!!busy" @click="recommend">推荐时间与议程</ElButton></div>
-    </fieldset></div><aside class="meeting-card meeting-suggestions"><header class="meeting-panel-head"><h2><Sparkles/> AI 排期建议</h2></header>
-      <p v-if="!plan" class="meeting-muted">填写会议安排后可查看推荐时段和议程。</p>
+    </fieldset></div><aside v-if="plan || error" class="meeting-card meeting-suggestions"><header class="meeting-panel-head"><h2><Sparkles/> AI 排期建议</h2></header>
+
       <fieldset class="meeting-fields" :disabled="!!busy"><template v-if="plan">
         <h3>推荐时段</h3>
         <label v-for="(slot,i) in plan.slots" :key="slot.startAt" class="meeting-slot">

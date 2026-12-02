@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.List;
 import mailuo.workbench.business.crm.application.CustomerCreationUnit;
 import mailuo.workbench.business.workforce.application.MarketFollowUpUnit;
+import mailuo.workbench.business.office.application.EmployeeOfficeRequests;
 import mailuo.workbench.business.contracts.application.ContractManagement;
 import mailuo.workbench.business.contracts.application.ContractSubmissionUnit;
 import mailuo.workbench.business.contracts.api.ContractFile;
@@ -141,7 +142,8 @@ public class WorkflowConfiguration {
   SopDefinitions sopDefinitions(MongoDatabase database, Workflows workflows) {
     var store = new MongoSopDefinitions(database);
     for (var definition : List.of(FileWorkUnits.example(), FileVerificationUnit.example(),
-        TaskCreationUnit.example(), CustomerCreationUnit.example(), ContractSubmissionUnit.sop(), MarketFollowUpUnit.sop())) {
+        TaskCreationUnit.example(), CustomerCreationUnit.example(), ContractSubmissionUnit.sop(), MarketFollowUpUnit.sop(),
+        EmployeeOfficeRequests.sop(ApprovalUnits.REVIEW))) {
       workflows.validate(definition);
       store.register(definition);
     }

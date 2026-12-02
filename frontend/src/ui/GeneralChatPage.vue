@@ -24,6 +24,7 @@ import {useReplyStream} from '../application/reply-stream'
 import { projectActions } from '../application/projects'
 import { resourceActions } from '../application/resources'
 import ChatActionCard from '../agent/ChatActionCard.vue'
+import OfficeChatCard from '../agent/OfficeChatCard.vue'
 import ContractProjectCard from '../agent/ContractProjectCard.vue'
 import { confirmationIntent, unverifiedBusinessClaim } from '../application/chat-confirmation'
 import { projectTranscript } from '../application/dsh-transcript.mjs'
@@ -327,12 +328,16 @@ async function send(message?: string,contextReferences:ResourceRef[]=references.
         <AgentMessage role="assistant">
           <ContractProjectCard v-if="turn.actionDraft?.kind==='CONTRACT_PROJECT'" :ref="card=>registerCard(turn.id,card)"
             :draft="turn.actionDraft" :conversation-id="routeId" :turn-id="turn.id" @loaded="cardLoaded(turn.id)" />
+          <OfficeChatCard v-else-if="turn.actionDraft?.kind==='OFFICE_REQUEST'" :ref="card=>registerCard(turn.id,card)"
+            :draft="turn.actionDraft" :conversation-id="routeId" :turn-id="turn.id" />
           <ChatActionCard v-else-if="turn.actionDraft" :ref="card=>registerCard(turn.id,card)" :draft="turn.actionDraft" :request-id="turn.id" />
           <section v-else-if="unverifiedBusinessClaim(turn)" class="unverified-turn" aria-label="历史答复缺少工作站回执"><strong>历史答复缺少工作站回执</strong><p>办理结果需到对应业务记录核对。</p><details><summary>查看当时的答复</summary><MessageMarkdown :text="answer" /></details></section>
           <MessageMarkdown v-else :text="answer" />
           <template v-for="part in turn.parts" :key="part.id">
             <ContractProjectCard v-if="part.actionDraft?.kind==='CONTRACT_PROJECT'" :ref="card=>registerCard(part.id,card)"
               :draft="part.actionDraft" :conversation-id="routeId" :turn-id="part.id" @loaded="cardLoaded(part.id)" />
+            <OfficeChatCard v-else-if="part.actionDraft?.kind==='OFFICE_REQUEST'" :ref="card=>registerCard(part.id,card)"
+              :draft="part.actionDraft" :conversation-id="routeId" :turn-id="part.id" />
             <ChatActionCard v-else-if="part.actionDraft" :ref="card=>registerCard(part.id,card)" :draft="part.actionDraft" :request-id="part.id" />
           </template>
           <ReferenceSources :references="turn.references" /><SpeechPlayback v-if="!turn.actionDraft && !unverifiedBusinessClaim(turn) && (turn.id!==current?.turns.at(-1)?.id || sending || !reply.audioState || reply.audioState==='stopped' || reply.audioError)" :context-key="current?.id" :text="answer" :disabled="sending" />

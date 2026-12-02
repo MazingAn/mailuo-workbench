@@ -39,7 +39,7 @@ export interface KnowledgeSpace {
   sourceContract: { id: string; number: string; title: string } | null
 }
 export type ExecutionState = 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE' | 'SKIPPED'
-export interface ExecutionStep { id: string; title: string; guidance: string | null; state: ExecutionState; ownerId: string; plannedOn: string | null; completedOn: string | null; evidence: string | null; note: string | null }
+export interface ExecutionStep { progressPercent?: number | null; id: string; title: string; guidance: string | null; state: ExecutionState; ownerId: string; plannedOn: string | null; completedOn: string | null; evidence: string | null; note: string | null }
 export interface StageGuide { goal: string; actions: string[]; contact: string; evidence: string; example: string; completion: string }
 export interface ExecutionView { plan: { projectId: string; version: number; historical: boolean; steps: ExecutionStep[] }; state: string; progress: number; nextStepId: string | null; canManage: boolean; phaseGuides: Record<string, StageGuide> }
 export interface StageNoteInput { requestId: string; version: number; note: string }
@@ -55,7 +55,16 @@ export interface StageCoachReply {
   answer: string; nextQuestion: string; evidenceDraft: string | null; noteDraft: string | null
   contextKey: string; historyId?: string; sources: {id: string; title: string; quote?: string}[]
 }
-export interface ProjectMaterial { id:string;projectId:string;version:number;filename:string;title:string;section:string;summary:string|null;excerpt:string;tags:string[];extractionNote:string|null;uploadedBy:string;uploadedAt:string }
+export interface StageSourceRef {id:string;version:number}
+export interface StageSourceChoice extends StageSourceRef {title:string;preview:string}
+export interface StageTopicTurn {
+  selectedSources?:StageSourceRef[]
+  id: string; question: string; intent: StageCoachInput['intent'] | null; reply: StageCoachReply
+  version: number; base: Pick<ExecutionStep, 'evidence' | 'note'>
+}
+export interface StageTopic {projectName:string; title:string; version:number; sources:StageSourceChoice[]; turns:StageTopicTurn[]}
+export interface StageTopicRequest {selectedSources?:StageSourceRef[]; id:string; after:string|null; question:string; intent?:StageCoachInput['intent']}
+export interface ProjectMaterial { id:string;projectId:string;version:number;filename:string;title:string;section:string;summary:string|null;excerpt:string;tags:string[];extractionNote:string|null;uploadedBy:string;uploadedAt:string;sizeBytes?:number|null }
 export interface ProjectMaterialDetail extends ProjectMaterial { sourceContract?: NonNullable<KnowledgeSpace['sourceContract']> }
 export interface ProjectReviewInput { version:number;expected:string|null;actual:string|null;causes:string|null;lessons:string|null;actions:string|null;documentIds:string[];published:boolean }
 export interface ProjectReview extends ProjectReviewInput { projectId:string;updatedBy:string|null;updatedAt:string|null }
@@ -83,6 +92,8 @@ export const projectsApi = {
     request<StageNoteReceipt>('confirm-stage-note', { id, stepId, input }),
   stageNoteReceipt: (id: string, stepId: string, requestId: string) =>
     request<{receipt: StageNoteReceipt | null}>('stage-note-receipt', { id, stepId, requestId }).then(result => result.receipt),
+  stageTopic: (id:string,stepId:string) => request<StageTopic>('stage-topic',{id,stepId}),
+  askStageTopic: (id:string,stepId:string,input:StageTopicRequest) => request<StageTopic>('stage-topic-ask',{id,stepId,input}),
   coachStage: (id: string, stepId: string, input: StageCoachInput) => request<StageCoachReply>('coach-stage', { id, stepId, input }),
   saveExecution: (id: string, input: Pick<ExecutionView['plan'],'version'|'historical'|'steps'>) => request<ExecutionView>('save-execution', { id, input }),
   materials: (id:string)=>request<ProjectMaterial[]>('materials',{id}),

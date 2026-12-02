@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FormSections from '../primitives/FormSections.vue'
 import AdminDialog from '../primitives/AdminDialog.vue'
 import { reactive, ref } from 'vue'
 import { Check } from '@element-plus/icons-vue'
@@ -6,6 +7,8 @@ import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect } fr
 import type { Employee, Organization } from '../../api/contracts'
 import { errorMessage } from '../../api/workstation'
 import { employmentLabels, emptyProfile, genderLabels, saveEmployeeProfile } from '../../application/employees'
+
+const section = ref('工作身份')
 
 const props = defineProps<{ employee?: Employee; departments: Organization[]; allowUnassigned: boolean }>()
 const emit = defineEmits<{ close: []; saved: [id: string] }>()
@@ -19,6 +22,7 @@ const error = ref('')
 async function submit() {
   if (busy.value || !id.value.trim() || !name.value.trim()) return
   if (!profile.homeOrganizationId && !props.allowUnassigned) {
+    section.value = '工作身份'
     error.value = '请选择归属部门'
     return
   }
@@ -37,7 +41,9 @@ async function submit() {
     align-center append-to-body :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" @close="emit('close')">
     <ElAlert v-if="error" class="admin-form-error" type="error" :title="error" :closable="false" show-icon />
     <ElForm class="admin-form" label-position="top" :disabled="busy" @submit.prevent="submit">
+      <FormSections v-model="section" label="员工档案栏目" :sections="['工作身份', '任职与联系', '专长与备注']" />
       <div class="admin-form-grid employee-profile-fields">
+        <template v-if="section === '工作身份'">
         <ElFormItem label="姓名" for="employee-name" required>
           <ElInput id="employee-name" v-model="name" />
         </ElFormItem>
@@ -53,6 +59,8 @@ async function submit() {
             <ElOption v-for="org in departments" :key="org.id" :label="org.displayName" :value="org.id" />
           </ElSelect>
         </ElFormItem>
+        </template>
+        <template v-else-if="section === '任职与联系'">
         <ElFormItem label="入职日期" for="employee-hire-date">
           <ElInput id="employee-hire-date" v-model="profile.hireDate" placeholder="例如 2026、2026.3 或 2026-03-15" />
         </ElFormItem>
@@ -74,6 +82,8 @@ async function submit() {
         <ElFormItem label="工作邮箱" for="employee-email">
           <ElInput id="employee-email" v-model="profile.workEmail" maxlength="254" />
         </ElFormItem>
+        </template>
+        <template v-else>
         <ElFormItem label="专业特长" for="employee-specialties">
           <ElSelect popper-class="admin-theme admin-select-menu" id="employee-specialties" v-model="profile.specialties" multiple filterable allow-create default-first-option
             :reserve-keyword="false" :multiple-limit="32" placeholder="输入后按回车">
@@ -89,6 +99,7 @@ async function submit() {
         <ElFormItem class="span-full" label="备注" for="employee-notes">
           <ElInput id="employee-notes" v-model="profile.notes" type="textarea" :rows="3" maxlength="2000" show-word-limit />
         </ElFormItem>
+      </template>
       </div>
       <div class="admin-form-actions">
         <ElButton class="admin-action" plain @click="emit('close')">取消</ElButton>

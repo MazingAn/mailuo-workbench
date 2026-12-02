@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openBusinessConversation } from '../../application/business-conversation'
 import {computed,ref,shallowRef,watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {ElAlert,ElButton,ElForm,ElFormItem,ElInput,ElOption,ElSelect,ElTag} from 'element-plus'
@@ -65,7 +66,7 @@ defineExpose({hasChanges,busy,cancel})
     <header class="relation-toolbar"><h2 class="admin-section-heading">客户关系</h2><div><ElButton :disabled="loading||saving||dialog" @click="load(page)">刷新</ElButton><ElButton v-if="canMaintain" :disabled="loading||!graph" @click="openRelationships">维护关系</ElButton></div></header>
     <p v-if="loading" role="status">正在读取客户关系与访谈…</p>
     <div v-else class="relation-people"><article v-for="person in people" :key="person.id"><span>{{role(person.id)}}</span><strong>{{person.name}}</strong><ElTag v-if="person.availableForCustomer===false" type="warning" size="small">当前不可安排工作</ElTag></article><p v-if="graph&&!people.length" class="relation-muted">尚未指定负责人或协作员工。</p></div>
-    <section v-if="contracts.length" class="relation-contracts" aria-label="客户关联合同"><h3>关联合同</h3><article v-for="contract in contracts" :key="contract.id"><div><strong>{{contract.name}}</strong><small>{{contract.contract?.number}}</small></div><ElButton v-if="contract.contract&&(contract.contract.canViewDraft||contract.contract.canFinance||contract.contract.canTechnical)" @click="details=contract.id">合同详情</ElButton><ElButton v-if="contract.contract&&(contract.contract.canMaintainFulfillment||contract.contract.canFinance)" @click="router.push({name:'contract-follow-up-chat',params:{contractId:contract.id}})">进入对话</ElButton></article></section>
+    <section v-if="contracts.length" class="relation-contracts" aria-label="客户关联合同"><h3>关联合同</h3><article v-for="contract in contracts" :key="contract.id"><div><strong>{{contract.name}}</strong><small>{{contract.contract?.number}}</small></div><ElButton v-if="contract.contract&&(contract.contract.canViewDraft||contract.contract.canFinance||contract.contract.canTechnical)" @click="details=contract.id">合同详情</ElButton><ElButton v-if="contract.contract&&(contract.contract.canMaintainFulfillment||contract.contract.canFinance)" @click="openBusinessConversation(router,{kind:'contract-follow-up',contractId:contract.id})">进入对话</ElButton></article></section>
     <header class="relation-toolbar"><h2 class="admin-section-heading">访谈与跟进</h2><ElButton v-if="canMaintain" type="primary" :disabled="loading" @click="openInterview">记录访谈</ElButton></header>
     <p v-if="!canMaintain" class="relation-muted">访谈记录由客户维护岗位查阅与登记。</p><p v-else-if="!loading&&!history?.items.length" class="relation-muted">暂无访谈记录。登记沟通结果与下一步后，可在这里持续回看。</p>
     <CustomerInterviewRecord v-for="record in history?.items||[]" :key="record.id" :record="record" can-open

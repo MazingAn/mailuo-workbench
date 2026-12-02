@@ -24,13 +24,22 @@ public final class PositionWorkbenches {
   public record EditView(String positionId, String positionName, Configuration configuration,
       List<Template> templates, List<Card> components) {}
   public record Board(String positionId, String positionName, String departmentName, String templateName,
-      boolean configured, List<Card> components) {}
+      boolean configured, List<Card> components, List<Card> employeeTools) {}
 
   private static Card card(String id, String label, String description, String route, String... params) {
     var query = new LinkedHashMap<String,String>();
     for (int i = 0; i < params.length; i += 2) query.put(params[i], params[i + 1]);
     return new Card(id, label, description, route, Map.copyOf(query));
   }
+  // These personal views derive their scope from the signed-in employee at the target service.
+  // They are independent of a position template, including previously saved configurations.
+  private static final List<Card> EMPLOYEE_TOOLS = List.of(
+      card("my-meetings", "我的会议", "回顾参会记录和会议待办", "meetings"),
+      card("my-projects", "我的项目", "查看我参与的项目、角色和进度", "my-projects"),
+      card("my-approvals", "办公与审批", "发起申请、查进度和处理待审事项", "my-approvals"),
+      card("my-model-usage", "个人模型用量", "查看最近 30 天的个人使用记录", "my-model-usage"),
+      card("my-work-records", "我的工作记录", "登记工时、目标和成长，整理周报", "my-work-records"));
+
   private static final List<Card> CARDS = List.of(
       card("tasks", "我的待办", "查看和处理分派给我的任务。", "my-tasks"),
       card("directory", "工作通讯录", "查询同事、岗位和部门负责人。", "workplace-directory"),
@@ -124,7 +133,7 @@ public final class PositionWorkbenches {
         .map(a -> a.positionId()).distinct().sorted().map(directory::findPosition).flatMap(Optional::stream).toList();
     if (positions.isEmpty())
       return List.of(new Board(null,"基础工作台",null,"基础工作台",false,
-          CARDS.stream().filter(c -> template("basic").componentIds().contains(c.id())).toList()));
+          CARDS.stream().filter(c -> template("basic").componentIds().contains(c.id())).toList(), EMPLOYEE_TOOLS));
     var names = directory.organizationNames(positions.stream().map(Position::organizationId).distinct().toList());
     var boards = new ArrayList<Board>();
     for (var position : positions) {
@@ -136,7 +145,7 @@ public final class PositionWorkbenches {
           .map(c -> Set.of("bank-import","project-intake").contains(c.id()) ? inDepartment(c,position.organizationId()) : c)
           .toList();
       boards.add(new Board(position.id(), position.displayName(), names.get(position.organizationId()),
-          t.label(), configuration.version() > 0, cards));
+          t.label(), configuration.version() > 0, cards, EMPLOYEE_TOOLS));
     }
     return List.copyOf(boards);
   }

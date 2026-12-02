@@ -141,6 +141,8 @@ class ProjectAcceptanceArchiveTests {
     assertEquals(document, materials.list(actor, "a").getFirst());
     assertEquals(contract.id(), saved.getFirst().sourceContractId());
     assertEquals(1, saved.getFirst().original().size());
+    assertEquals(1L, document.sizeBytes());
+    assertEquals(1L, materials.detail(actor,"a",document.id()).document().sizeBytes());
     contractReadable = false;
     upload(null);
     assertNull(saved.getLast().sourceContractId());

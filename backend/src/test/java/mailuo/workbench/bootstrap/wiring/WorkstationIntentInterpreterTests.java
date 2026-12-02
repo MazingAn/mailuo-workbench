@@ -543,6 +543,20 @@ class WorkstationIntentInterpreterTests {
     assertEquals(json.readTree("[\"SELF\"]"),freshInputs.get(0).path("sources"));
   }
 
+  @Test void groundedEchoInAConfirmationCardDoesNotTurnAnActionIntoAnUnsupportedFact() {
+    var action = new BusinessCapabilities.Definition("dispatch.prepare", "派车", "从原话准备一张派车申请卡",
+        false, List.of(), List.of(), BusinessCapabilities.Mode.CONFIRM);
+    var catalog = new BusinessCapabilities(List.of(() -> List.of(new BusinessCapabilities.Registration(action,
+        request -> { throw new AssertionError("意图解析不能提交申请"); }))));
+    var interpreter = new WorkstationIntentInterpreter(gateway, catalog);
+    provider.script = List.of("""
+        {"capability":"dispatch.prepare","subject":"西站试验场"}
+        """);
+    var decision = interpreter.interpret(employee, "请准备一张去西站试验场的派车申请卡", new TurnIntent.Context("","",List.of()));
+    assertEquals(action.id(), decision.capability());
+    assertEquals("", decision.subject());
+  }
+
   @Test void objectGapIsReviewedAgainstReadInputsAndOutputsWithoutOfferingWrites() {
     // An unrelated registration exercises the same review as the employee -> project relation.
     var read = new BusinessCapabilities.Definition("dispatch.assets","设备","列出领用人名下的设备",
@@ -1567,6 +1581,44 @@ class WorkstationIntentInterpreterTests {
       assertEquals(new TurnIntent.Decision("scene.current", ""), interpreter.interpret(employee,
           "这份合同约定何时付款",new TurnIntent.Context(null, null, List.of(scene))));
     }
+  }
+
+  @Test void routesMalformedActionPlansInTheCurrentContractToItsReadOnlySpecialist() {
+    var context = new TurnIntent.Context(null,null,List.of("CONTRACT_FOLLOW_UP"));
+    String question="项目验收的日期，实际验收就是二零二三年的十一月二十五号。你你现在登记一下，然后系统交付是二零二三年的十二月一号。";
+    provider.script=List.of("""
+        {"capability":"conversation.action","diagnostic":{"reason":"OPERATION"}}
+        ""","""
+        {"steps":[{"capability":"conversation.action","endPart":3},{"capability":"conversation.action","endPart":4}],"extra":true}
+        """);
+    assertEquals("scene.current",interpreter.interpret(employee,question,context).capability());
+    assertEquals(2,provider.calls);
+  }
+
+  @Test void aValidPlanForTwoContractNodesIsDelegatedOnceWithTheOriginalTurn() {
+    provider.answer="""
+        {"steps":[{"capability":"scene.current","endPart":1},{"capability":"scene.current","endPart":2}]}
+        """;
+    assertEquals("scene.current",interpreter.interpret(employee,"请登记系统交付日期为2023-12-01，再登记验收为2023-11-25。",
+        new TurnIntent.Context(null,null,List.of("CONTRACT_FOLLOW_UP"))).capability());
+  }
+
+  @Test void genericActionsCannotOpenTheContractSpecialistFromAnotherContext() {
+    provider.answer="{\"capability\":\"conversation.action\"}";
+    for (var context : List.of(fresh, new TurnIntent.Context(null,null,List.of("PROJECT","CONTRACT_FOLLOW_UP"))))
+      assertEquals("conversation.action",interpreter.interpret(employee,"登记两项实际日期",context).capability());
+  }
+
+  @Test void delegatesTheWholeScopedTurnWhenRepairLeavesOnlyRejectedSteps() {
+    provider.script=List.of("""
+        {"steps":[{"capability":"action.contract_project","endPart":2,"sourceStep":1},
+          {"capability":"project.latest_activity","endPart":4,"conditions":["实际验收就是二零二三年的十一月二十五号"]}]}
+        ""","""
+        {"capability":"action.contract_project","sourceStep":null,"subjectFrom":null}
+        """);
+    String question="项目验收的日期，实际验收就是二零二三年的十一月二十五号。你你现在登记一下，然后系统交付是二零二三年的十二月一号。";
+    var plan=interpreter.interpret(employee,question,new TurnIntent.Context(null,null,List.of("CONTRACT_FOLLOW_UP")));
+    assertEquals("scene.current",plan.capability(),plan::toString);
   }
 
   @Test void neverCallsAnUnauthorizedModelOrRetriesAroundAnExhaustedQuota() {

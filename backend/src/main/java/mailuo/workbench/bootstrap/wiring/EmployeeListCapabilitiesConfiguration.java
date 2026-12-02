@@ -7,6 +7,10 @@ import java.util.List;
 import java.util.Objects;
 import mailuo.workbench.ai.conversation.port.out.ResourceProvider;
 import mailuo.workbench.bootstrap.ops.StandingSops;
+import mailuo.workbench.bootstrap.ops.ApprovalInbox;
+import mailuo.workbench.ai.modelgateway.application.ModelGateway;
+import mailuo.workbench.business.meetings.application.SmartMeetings;
+import mailuo.workbench.business.projects.application.MyProjects;
 import mailuo.workbench.bootstrap.wiring.EmployeeListCapability.Page;
 import mailuo.workbench.bootstrap.wiring.EmployeeListCapability.Row;
 import mailuo.workbench.business.crm.api.MarketCustomerAccess;
@@ -21,6 +25,69 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class EmployeeListCapabilitiesConfiguration {
+  @Bean EmployeeListCapability employeeMeetings(SmartMeetings meetings) {
+    return new EmployeeListCapability("meeting.my_meetings", "会议", "列出我主持或参加的会议、会议时间和派给我的任务数。",
+        "MY_MEETINGS", "我的会议", false, List.of("会议主题","开始时间","确认派给本人的任务数"), (actor, term) -> {
+          var page = meetings.listMine(actor, 0, LIMIT + 1);
+          var rows = page.stream().limit(LIMIT).map(m -> {
+            var time = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                .withZone(java.time.ZoneId.of("Asia/Shanghai")).format(m.startAt());
+            var assigned = m.tasks().stream().filter(t -> actor.employeeId().equals(t.ownerId())).count();
+            return new Row(m.id(), m.topic() + "，北京时间 " + time + "，"
+                + (m.hostId().equals(actor.employeeId()) ? "我主持" : "我参会") + "，已派给我 " + assigned + " 项待办");
+          }).toList();
+          return new Page(rows, page.size() > LIMIT);
+        }, "我的会议");
+  }
+
+  @Bean EmployeeListCapability employeeProjects(MyProjects projects) {
+    return new EmployeeListCapability("project.my_participation", "项目", "列出本人实际负责项目、阶段或任务的项目，以及当前阶段和进度。",
+        "MY_PARTICIPATING_PROJECTS", "我参与的项目", false, List.of("参与项目","我的角色","我负责的环节","当前阶段","已完成阶段占比"), (actor, term) -> {
+          var page = projects.list(actor, null, LIMIT);
+          return new Page(page.items().stream().map(item -> {
+            var roles = item.roles().stream().map(role -> switch (role) {
+              case PROJECT_OWNER -> "项目负责人"; case STAGE_OWNER -> "阶段负责人"; case TASK_OWNER -> "任务负责人";
+            }).collect(java.util.stream.Collectors.joining("、"));
+            String stages = item.myStages().stream().map(stage -> stage.title()).collect(java.util.stream.Collectors.joining("、"));
+            return new Row(item.id(), item.name() + "，" + roles
+                + (stages.isEmpty() ? "" : "，我负责的环节 " + stages)
+                + (item.currentStage() == null ? "" : "，当前阶段 " + item.currentStage())
+                + (item.stagePercent() == null ? "，尚无阶段完成比例" : "，已完成阶段占比 " + item.stagePercent() + "%"));
+          }).toList(), page.nextAfter() != null);
+        }, "我的项目");
+  }
+
+  @Bean EmployeeListCapability employeeApprovalInbox(ApprovalInbox inbox) {
+    return new EmployeeListCapability("approval.my_inbox", "审批", "列出当前员工有权审核、等待本人或本部门审核人处理的普通审批单。",
+        "MY_APPROVAL_INBOX", "待我审批", false, List.of("待审标题","提交时间"), (actor, term) -> {
+          var page = inbox.pending(actor, 0, LIMIT + 1);
+          return new Page(page.stream().limit(LIMIT).map(r -> new Row(r.id(), r.item().title() + "，提交于 " + r.createdAt())).toList(),
+              page.size() > LIMIT);
+        }, "待我审批");
+  }
+
+  @Bean EmployeeListCapability employeeWeek(mailuo.workbench.business.workrecords.application.PersonalWorkRecords records,
+      java.time.Clock clock) {
+    return new EmployeeListCapability("worklog.my_week", "工时与周报", "概览本人本周登记的总工时、成长记录数量和个人周报保存状态。",
+        "MY_WORK_WEEK", "我的本周工作记录", false, List.of("本周已登记总分钟数","本周成长条数","个人周报保存状态"), (actor, term) -> {
+          var week = records.week(actor, java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Shanghai"))));
+          var minutes = week.hours().stream().mapToLong(e -> e.minutes()).sum();
+          return new Page(List.of(new Row(week.start().toString(), week.start() + " 至 " + week.end()
+              + "，已登记工时 " + minutes + " 分钟，成长记录 " + week.growth().size() + " 条，个人周报"
+              + (week.report() == null ? "尚未保存" : "已保存"))), false);
+        }, "我的本周工时");
+  }
+
+  @Bean EmployeeListCapability employeeQuota(ModelGateway models) {
+    return new EmployeeListCapability("model.my_quota", "个人额度", "查询本人按北京时间当日的模型额度、已计及占用 token。会议额度单列。",
+        "MY_MODEL_QUOTA", "我的今日模型额度", false, List.of("每日上限","已计 token","占用 token","剩余额度"), (actor, term) -> {
+          if (actor.superAdmin()) return new Page(List.of(new Row("admin", "管理员账号不受个人每日额度限制。")), false);
+          var quotas = models.personalQuotas(actor);
+          return new Page(quotas.stream().limit(LIMIT).map(q -> new Row(q.routeId(), q.name() + "，上限 " + q.limit()
+              + "，已计 " + q.charged() + "，占用 " + q.held() + "，剩余 " + q.remaining() + " token")).toList(), quotas.size() > LIMIT);
+        }, "我的模型额度");
+  }
+
   @Bean EmployeeListCapability myOpenTasks(WorkTasks tasks) {
     return new EmployeeListCapability("task.my_open", "待办", "列出当前员工本人收件箱中进行中的待办事项和登记的截止时间。"
         + "截止日升序，无截止日排在最后。仅查询，不包含其他人、已完成或归档事项。",

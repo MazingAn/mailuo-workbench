@@ -1,6 +1,7 @@
 package mailuo.workbench.platform.task.adapter.out.mongo;
 
 import static com.mongodb.client.model.Filters.*;
+import com.mongodb.client.model.Filters;
 import static com.mongodb.client.model.Indexes.ascending;
 import static com.mongodb.client.model.Sorts.*;
 import static com.mongodb.client.model.Updates.*;
@@ -25,12 +26,13 @@ import mailuo.workbench.platform.task.api.ProjectWorkItems.Entry;
 import mailuo.workbench.platform.task.api.ProjectWorkItems.Item;
 import mailuo.workbench.platform.task.api.ProjectWorkItems.Source;
 import mailuo.workbench.platform.task.api.ProjectWorkItems.State;
+import mailuo.workbench.platform.task.api.ProjectTaskAssignments;
 import mailuo.workbench.platform.task.domain.WorkTask;
 import mailuo.workbench.platform.task.port.out.WorkTaskStore;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 
-public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGuard {
+public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGuard, ProjectTaskAssignments {
   private final MongoCollection<Document> tasks;
 
   public MongoWorkTasks(MongoDatabase database) {
@@ -42,6 +44,8 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
   }
 
   public void initializeIndexes() {
+    tasks.createIndex(ascending("ownerId", "projectId"),
+        new IndexOptions().partialFilterExpression(Filters.exists("projectTask")));
     tasks.createIndex(ascending("history.toOwnerId"));
     tasks.createIndex(ascending("history.toOrganizationId"));
     tasks.createIndex(ascending("history.actorId"));
@@ -113,6 +117,31 @@ public final class MongoWorkTasks implements WorkTaskStore, DirectoryReferenceGu
   @Override public List<Item> projectTasks(String projectId) {
     return tasks.find(eq("projectId", projectId)).sort(com.mongodb.client.model.Sorts.ascending("createdAt", "_id"))
         .map(MongoWorkTasks::projectItem).into(new ArrayList<>());
+  }
+
+  private static Bson participatingTask() {
+    return and(Filters.exists("projectTask"), ne("filing", WorkTask.Filing.DELETED.name()),
+        in("status", WorkTask.Status.IN_PROGRESS.name(), WorkTask.Status.COMPLETED.name()),
+        in("projectTask.state", State.IN_PROGRESS.name(), State.IN_REVIEW.name(), State.RETURNED.name(), State.PASSED.name()));
+  }
+  @Override public List<String> assignedProjectsAfter(String employeeId, String after, int limit) {
+    var scope = and(eq("ownerId", employeeId), participatingTask(), gt("projectId", after));
+    return tasks.aggregate(List.of(com.mongodb.client.model.Aggregates.match(scope),
+        com.mongodb.client.model.Aggregates.group("$projectId"), com.mongodb.client.model.Aggregates.sort(ascending("_id")),
+        com.mongodb.client.model.Aggregates.limit(limit))).map(row -> row.getString("_id")).into(new ArrayList<>());
+  }
+
+  @Override public List<Row> teamTasks(List<String> projectIds) {
+    return tasks.find(and(in("projectId", projectIds), participatingTask()))
+        .projection(com.mongodb.client.model.Projections.include("projectId", "title", "ownerId", "projectTask.state"))
+        .sort(ascending("projectId", "createdAt", "_id")).map(row -> new Row(row.getString("projectId"),
+            row.getString("title"), row.getString("ownerId"),
+            State.valueOf(row.get("projectTask", Document.class).getString("state")))).into(new ArrayList<>());
+  }
+
+  @Override public boolean assignedTo(String projectId, String employeeId) {
+    return tasks.find(and(eq("projectId", projectId), eq("ownerId", employeeId), participatingTask()))
+        .projection(new Document("_id", 1)).first() != null;
   }
 
   @Override public Item changeProjectTask(Item current, Entry entry) {

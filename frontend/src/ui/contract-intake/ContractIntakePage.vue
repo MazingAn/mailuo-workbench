@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openBusinessConversation } from '../../application/business-conversation'
 import { confirmAction } from '../primitives/confirm-action'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -134,7 +135,7 @@ async function newManual() {
 async function openWorking(id: string, view: 'agent' | 'ledger') { await router.push(contractLocation(view, { draft: id })) }
 async function continueContract(id: string) {
   try {
-    await router.push({ name: 'contract-follow-up-chat', params: { contractId: id } })
+    await openBusinessConversation(router, {kind:'contract-follow-up',contractId:id})
   } catch (failure) {
     ElMessage.error(errorMessage(failure))
   }

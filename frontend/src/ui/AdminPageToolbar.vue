@@ -7,7 +7,7 @@ defineProps<{ title: string; titleId: string; icon: Component; count?: number }>
 <template>
   <header class="admin-page-toolbar">
     <div class="admin-toolbar mw-page-heading">
-      <div><h1 :id="titleId" class="admin-heading">{{ title }}<span v-if="count !== undefined">{{ count }}</span></h1>
+      <div><h1 :id="titleId" class="admin-heading"><component :is="icon" class="admin-title-icon" aria-hidden="true" />{{ title }}<span v-if="count !== undefined">{{ count }}</span></h1>
       <slot name="title-meta" /></div>
       <div v-if="$slots.actions" class="admin-toolbar-actions"><slot name="actions" /></div>
     </div>

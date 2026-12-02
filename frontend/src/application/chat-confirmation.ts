@@ -42,7 +42,7 @@ export function confirmationIntent(text:string,turn?:GeneralTurn):'confirm'|'rev
   if(!turn?.actionDraft || !/^(?:我(?:已|来)?|已|好的[，,。 ]*)?(?:确认|确定|同意|可以保存|请保存|保存这|按草稿保存)/u.test(value))return
   if(/不|别|仅|暂|只保存|只要|只办|部分|先保存|改[为成到]|换|取消|稍后|[?？]|是否/u.test(value))return 'review'
   const draft=turn.actionDraft
-  if(draft.kind==='CONTRACT_PROJECT')return 'review'
+  if(draft.kind==='CONTRACT_PROJECT' || draft.kind==='OFFICE_REQUEST')return 'review'
   if(draft.kind==='PROJECT_NOTE' && /访谈|联系人|待办/.test(value))return 'review'
   if(draft.kind==='CRM_INTERVIEW' && /项目|阶段|备注/.test(value))return 'review'
   const stripped=value.replace(/[\s，,。.!！：:、“”「」]/gu,'')

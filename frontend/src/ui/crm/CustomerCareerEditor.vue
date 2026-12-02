@@ -59,6 +59,7 @@ async function submit() {
           <ElInput v-model="draft.endedOn" placeholder="可留空，支持年或年月" :maxlength="32" />
         </ElFormItem>
       </div>
+      <details class="supplemental-fields"><summary>补充任职职责与业务归口</summary>
       <ElFormItem label="主管范围">
         <ElInput v-model="draft.managedScope" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" :maxlength="2000"
           placeholder="主管哪些团队、事项、产品线或区域" />
@@ -71,6 +72,7 @@ async function submit() {
         <ElInput v-model="draft.businessScope" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" :maxlength="2000"
           placeholder="例如采购对接、技术论证或项目验收" />
       </ElFormItem>
+      </details>
       <div class="admin-form-actions">
         <ElButton @click="emit('close')">取消</ElButton>
         <ElButton :icon="Check" type="primary" native-type="submit" :loading="saving" :disabled="!canSave">保存</ElButton>

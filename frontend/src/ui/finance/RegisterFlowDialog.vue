@@ -41,9 +41,13 @@ async function save() {
         <ElFormItem label="记账日期" required><ElDatePicker v-model="form.bookedOn" aria-label="记账日期" value-format="YYYY-MM-DD" :disabled-date="(date: Date) => date > new Date()" /></ElFormItem>
         <ElFormItem label="银行流水号" required><ElInput v-model="form.reference" aria-label="银行流水号" maxlength="128" /></ElFormItem>
         <ElFormItem class="finance-full" label="交易对方" required><ElInput v-model="form.counterparty" aria-label="交易对方" maxlength="200" placeholder="与银行凭证一致的单位名称" /></ElFormItem>
-        <ElFormItem label="币种" required><ElInput v-model="form.currency" aria-label="币种" maxlength="3" /></ElFormItem>
         <ElFormItem label="流水金额" required><ElInput v-model="form.amount" aria-label="流水金额" inputmode="decimal" :placeholder="isRefund(form.direction)?'填写实际退款正金额':'0.00'" maxlength="17" /></ElFormItem>
+        <details class="finance-full supplemental-fields"><summary>币种与备注 · {{form.currency}}</summary>
+          <div class="finance-form-grid">
+        <ElFormItem label="币种" required><ElInput v-model="form.currency" aria-label="币种" maxlength="3" /></ElFormItem>
         <ElFormItem class="finance-full" label="备注"><ElInput v-model="form.notes" aria-label="备注" type="textarea" :rows="2" maxlength="1000" /></ElFormItem>
+          </div>
+        </details>
       </div>
       <div class="finance-dialog-actions"><ElButton :disabled="busy" @click="emit('close')">取消</ElButton>
         <ElButton type="primary" native-type="submit" :disabled="!valid" :loading="busy">确认登记流水</ElButton></div>

@@ -111,6 +111,9 @@ public final class MongoProjects implements ProjectStore, DirectoryReferenceGuar
     return projects.find(and(eq("ownerId", ownerId), gt("_id", after))).sort(Indexes.ascending("_id"))
         .limit(limit).map(this::read).into(new java.util.ArrayList<>());
   }
+  @Override public List<Project> findAll(List<String> ids) {
+    return projects.find(in("_id", ids)).sort(Indexes.ascending("_id")).map(this::read).into(new java.util.ArrayList<>());
+  }
   @Override public void checkPersonDeletion(String id) {
     if (projects.countDocuments(or(eq("ownerId", id), eq("createdBy", id))) > 0)
       throw new IllegalStateException("人员仍被项目档案引用");

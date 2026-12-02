@@ -13,6 +13,11 @@ public interface ModelStore {
   default Optional<String> defaultRoute() { return Optional.empty(); }
   default void selectDefault(String routeId) { throw new UnsupportedOperationException(); }
 
+  record DailyQuota(String routeId, String name, long limit, long charged, long held) {
+    public long remaining() { return Math.max(0L, limit - charged - held); }
+  }
+  default List<DailyQuota> personalQuotas(String personId) { throw new UnsupportedOperationException(); }
+
   List<Allowance> allowances(String personId);
 
   void allow(Allowance allowance);

@@ -19,10 +19,38 @@ a { color: inherit; text-decoration: none; }
 
 .workspace.mw-shell { position: relative; height: 100dvh; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
 .workspace > .mw-sidebar { position: relative; min-height: 0; overflow: hidden; }
+.workspace.mw-shell.is-compact { --page-gutter:var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.workspace.is-compact > .mw-sidebar { display: none; }
+.workspace.is-compact.nav-collapsed > .mw-sidebar {
+  display: flex; position: absolute; inset: 0 auto 0 0; width: min(var(--mw-sidebar-width), 85vw);
+  z-index: 10; box-shadow: 8px 0 24px var(--mw-shadow);
+}
+.workspace.is-compact .mw-sidebar-resizer { display: none; }
 .workspace > .mw-main { min-height: 0; }
 .workspace .mw-location { flex: none; }
 .workspace .mw-business-tabs { flex: none; margin-inline: var(--page-gutter); }
 .workspace .workspace-body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--page-gutter) var(--space-3); }
+.workspace .workspace-body:has(> .design-chat-page) { padding:0; background:white; overflow:hidden; }
+.workspace .workspace-body > :where(section, main, article, div):only-child {
+  min-inline-size: 0;
+  max-block-size: 100%;
+  box-sizing: border-box;
+}
+/* Document-style routes own their scroll. Chat, table and recording layouts already use dedicated panes. */
+.workspace .workspace-body > :is(.project-page,.finance-page,.invoice-page,.visit-work,.crm-person-page,.market-work,.position-board,.appointment-page,.meeting-page) {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.workspace .workspace-body > :is(.project-page,.finance-page,.invoice-page,.visit-work,.crm-person-page,.market-work,.position-board,.appointment-page) > :is(.admin-page-toolbar,.board-heading,header:first-child) {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface,#fff);
+}
+/* These routes sit inside the padded work area; their internal panels own only their vertical spacing. */
+.workspace .workspace-body > :is(.task-inbox, .visit-work, .market-work, .position-board) { padding-inline: 0; }
 .workspace .workspace-body:has(.intake-page-chat) { padding: 0; background: var(--surface-canvas); }
 .workspace .mw-sidebar-bottom .el-dropdown { width: 100%; }
 .workspace .mw-mode-link { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 6px; }
@@ -47,7 +75,7 @@ a { color: inherit; text-decoration: none; }
 .workspace .breadcrumb-label .el-icon { display: none; }
 .workspace .breadcrumbs .el-breadcrumb__separator { margin-inline: var(--space-2); font-weight: 400; }
 .workspace .breadcrumb-label[aria-current="page"] { color: var(--text); font-weight: 500; }
-.workspace .el-button--primary:not(.is-link):not(.is-text):not(.is-plain) { background: var(--brand); color: #fff; border: 1px solid var(--brand); }
+.workspace .el-button--primary:where(:not(.is-link,.is-text,.is-plain,.is-disabled)):enabled { background: var(--brand); color: #fff; border: 1px solid var(--brand); }
 .workspace .el-button.is-disabled { cursor: default; }
 .brand, .login-heading { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .brand-mark { width: 32px; height: 32px; border-radius: 8px; }
@@ -87,3 +115,7 @@ a { color: inherit; text-decoration: none; }
 .workspace-account-facts { display:grid;gap:18px;margin:0; }
 .workspace-account-facts dt { color:var(--muted);font-size:12px; }
 .workspace-account-facts dd { margin:5px 0 0;font-size:13px; }
+
+.supplemental-fields > summary { padding-block: 8px; cursor: pointer; font-weight: 550; }
+.supplemental-fields[open] > summary { margin-bottom: 8px; }
+:is(.admin-dialog,.invoice-page,.crm-person-page) form:has(.form-sections) .admin-form-actions, .admin-dialog .finance-dialog-actions, .admin-dialog.career-editor .admin-form-actions { position: sticky; inset-block-end: 0; z-index: 2; background: var(--surface,#fff); padding-block: 8px; }

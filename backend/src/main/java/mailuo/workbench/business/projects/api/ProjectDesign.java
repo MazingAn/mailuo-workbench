@@ -9,6 +9,9 @@ public final class ProjectDesign {
   private ProjectDesign() {}
   public record Document(long version, String title, String body, String authorId, Instant updatedAt) {}
   public record Edit(Long version, String title, String body) {}
+  public record TopicTurn(java.util.UUID id, String section, String question, String answer, String insertText) {}
+  public record RecentTopic(String projectId, String mode, String projectName) {}
+  public record TopicEdit(java.util.UUID after, TopicTurn turn) {}
   public record Proposal(String sourceKey, String sourceTitle, String sourceText, String title,
       String guidance, String criterion, String existingTaskId, String parentTaskId) {}
   public record Suggestions(long documentVersion, String method, List<Proposal> items, List<String> issues) {}

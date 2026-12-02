@@ -28,7 +28,10 @@ export async function refreshSession() {
   const request = revision
   if (!activeViewer.value) return
   const account = await withSession(() => workstation.viewer())
-  if (request === revision && activeViewer.value) activeViewer.value = account
+  // /me is also the workstation connection check. Keep consumers stable when the snapshot is identical.
+  if (request === revision && activeViewer.value && JSON.stringify(activeViewer.value) !== JSON.stringify(account)) {
+    activeViewer.value = account
+  }
 }
 
 export async function signOut() {

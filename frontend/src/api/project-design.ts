@@ -1,6 +1,8 @@
 import { command } from './workstation'
 import type { PersonOption } from './projects'
 
+export type DesignMode = 'architect' | 'developer'
+export interface DesignTurn { id:string; section:string; question:string; answer:string; insertText:string }
 export interface DesignDocument { version: number; title: string; body: string; authorId: string; updatedAt: string }
 export interface WorkProposal {
   sourceKey: string; sourceTitle: string; sourceText: string; title: string; guidance: string; criterion: string; existingTaskId: string | null

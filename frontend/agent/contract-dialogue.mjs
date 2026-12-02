@@ -63,8 +63,15 @@ export function dialogueReply(text, request) {
   const answer = object.answer.trim()
   const section = sections.has(object.section) ? object.section : null
   if (!Array.isArray(object.changes) || object.changes.length > 8) return { answer, section, changes: [], rejected: true }
-  if (request?.readOnly) return { answer, section: null, changes: [], rejected: !!object.changes.length,
-    actions: followUpActions(object.actions, request) }
+  if (request?.readOnly) {
+    const actions = followUpActions(object.actions, request)
+    const cards = actions.map(payload => ({version:1,type:'contract.actual',slot:'reply',payload}))
+    if (request.allowActualForms && !cards.length && (section === 'fulfillment' || object.view === 'priorities'))
+      cards.push({version:1,type:'contract.priorities',slot:'reply'})
+    const review = actions.map(item => item.label + '：' + (item.date || '实际日期待核对')).join('；')
+    return { answer: review ? '待确认：' + review + '。请分别核对后保存。' : answer,
+      section: null, changes: [], rejected: !!object.changes.length, actions, cards }
+  }
   const changes = []
   const keys = new Set()
   for (const edit of object.changes) {

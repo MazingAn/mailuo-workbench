@@ -18,12 +18,13 @@ class ProjectTemplateTests {
   private Input input(Status status, Map<String, String> values, Map<String, Boolean> required, List<Field> extra) {
     return new Input(0, "试用项目", "sales", "alice", null, "general", 1, status, values, required, extra);
   }
-  @Test void tenTemplatesHaveUsableGuidanceAndIndependentKnowledgeLayouts() throws Exception {
+  @Test void templatesHaveUsableGuidanceAndIndependentKnowledgeLayouts() throws Exception {
     var templates = catalog().list();
     var goals = new HashSet<String>();
     var examples = new HashSet<String>();
-    assertEquals(10, templates.size());
-    assertEquals(10, templates.stream().map(Template::id).distinct().count());
+    assertEquals(11, templates.size());
+    assertEquals(11, templates.stream().map(Template::id).distinct().count());
+    assertEquals(List.of("项目启动与对齐", "方案设计与评审", "系统开发与联调", "试运行与优化", "交付验收", "项目收尾与归档"), catalog().require("platform-delivery", 1).phases());
     for (var template : templates) {
       assertFalse(template.phases().isEmpty());
       assertTrue(template.knowledgeSections().size() >= 6);

@@ -7,6 +7,7 @@ import { meetings } from '../../application/meetings'
 import { useMeetingBudget } from '../../application/meeting-budget'
 import AdminPage from '../primitives/AdminPage.vue'
 import AdminPageToolbar from '../AdminPageToolbar.vue'
+import SystemSettingsNav from '../SystemSettingsNav.vue'
 import MeetingBudgetSummary from './MeetingBudgetSummary.vue'
 const {budget,error,refresh}=useMeetingBudget()
 const daily=ref<string|number>(''),warning=ref<string|number>(''),baseVersion=ref(-1),saving=ref(false),saveError=ref(''),notice=ref('')
@@ -35,8 +36,9 @@ async function save(){
 </script>
 <template>
   <AdminPage aria-label="公司会议额度">
-    <AdminPageToolbar title="会议额度" title-id="meeting-budget-title" :icon="Cpu">
+    <AdminPageToolbar title="系统配置" title-id="meeting-budget-title" :icon="Cpu">
       <template #actions><ElButton @click="$router.push({name:'company-model-usage'})">用量与费用</ElButton><ElButton @click="refresh">刷新用量</ElButton></template>
+      <template #sections><SystemSettingsNav /></template>
     </AdminPageToolbar>
     <div class="budget-scroll">
       <p v-if="error" role="alert">{{error}} <ElButton link @click="refresh">重新读取</ElButton></p>

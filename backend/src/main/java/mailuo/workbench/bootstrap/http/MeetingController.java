@@ -36,6 +36,9 @@ public final class MeetingController {
   @PutMapping("/budget") public MeetingBudget.Snapshot budget(HttpServletRequest r, @RequestBody MeetingBudget.Settings settings) {
     return budgets.update(actor(r), settings);
   }
+  @GetMapping("/my-minutes") public List<PublishedMinutes> publishedToMe(HttpServletRequest request) {
+    return meetings.publishedToMe(actor(request));
+  }
   @GetMapping("/participants") public List<Person> participants(HttpServletRequest r, @RequestParam(defaultValue = "") String q) {
     return meetings.participants(actor(r), q);
   }

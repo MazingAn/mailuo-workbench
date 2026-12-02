@@ -1,4 +1,5 @@
 import { command } from './workstation'
+import type { AssignedGovernanceTask } from './project-governance'
 
 export type Filing = 'INBOX' | 'ARCHIVED' | 'DELETED'
 export type TaskStatus = 'IN_PROGRESS' | 'COMPLETED' | 'EXPIRED'
@@ -18,11 +19,12 @@ export interface WorkTask {
   completedAt:string|null
   canReopen?:boolean
   version:number
+  governance?: AssignedGovernanceTask
 }
 export interface ContractTaskSummary {taskId:string;contractTitle:string;nodeLabel:string;plannedOn:string|null}
 export interface InterviewTaskSource {taskId:string;customerId:string;interviewId:string;customerName:string;subject:string}
 export const workTaskApi={
-  mine:()=>command<{active:WorkTask[];history:WorkTask[]}>('read_my_work_tasks'),
+  mine:()=>command<{active:WorkTask[];history:WorkTask[];governanceTasks?:AssignedGovernanceTask[]}>('read_my_work_tasks'),
   detail:(id:string)=>command<WorkTask>('read_work_task',{id}),
   change:(operation:TaskOperation,id:string,version:number)=>command<WorkTask>('change_work_task',{operation,id,version}),
   interviews:(taskIds:string[])=>command<InterviewTaskSource[]>('read_interview_task_sources',{taskIds}),

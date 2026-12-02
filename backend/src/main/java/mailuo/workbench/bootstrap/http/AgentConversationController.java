@@ -97,7 +97,7 @@ public final class AgentConversationController {
   @PostMapping("/{id}/turns")
   public Turn append(HttpServletRequest request, @PathVariable String id, @RequestBody NewTurn body) {
     var actor=identity.currentActor(BearerSessionToken.from(request.getHeader("Authorization")));
-    if (body.actionDraft() != null && "CONTRACT_PROJECT".equals(body.actionDraft().kind())
+    if (body.actionDraft() != null && java.util.Set.of("CONTRACT_PROJECT","OFFICE_REQUEST").contains(body.actionDraft().kind())
         || body.references() != null && body.references().stream().anyMatch(ref -> ref != null
             && (mailuo.workbench.ai.conversation.application.ContractProjectRequest.RECEIPT.equals(ref.kind())
             || "BUSINESS_EVIDENCE".equals(ref.kind()) && ref.id() != null

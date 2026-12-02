@@ -221,7 +221,11 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
     boolean genericSpeech = path.equals("/api/v1/speech") || path.equals("/api/v1/speech/proofread")
         || path.equals("/api/v1/speech/stream") || speechPreviewPath(path)
         || contractDraft && path.endsWith("/speech") || meetingTranscription;
-    int bodyLimit = contractIntake ? mailuo.workbench.business.contracts.api.ContractIntake.MAX_LEGACY_JSON_BYTES : genericSpeech ? 2_100_000 : 1048576;
+    boolean officeRequest = path.equals("/api/v1/sops/employee.office-request/versions/1/runs")
+        || path.startsWith("/api/v1/agent/conversations/") && path.endsWith("/office-request/confirm")
+        || path.equals("/api/v1/me/standing-tasks/runs") && "employee.office-request".equals(raw.getParameter("sopId"));
+    int bodyLimit = officeRequest ? 5_650_000 : contractIntake
+        ? mailuo.workbench.business.contracts.api.ContractIntake.MAX_LEGACY_JSON_BYTES : genericSpeech ? 2_100_000 : 1048576;
     byte[] body = fileUpload ? new byte[0] : raw.getInputStream().readNBytes(bodyLimit + 1);
     if (body.length > bodyLimit) {
       response.sendError(413);
@@ -241,7 +245,7 @@ public final class OperationAuditFilter extends OncePerRequestFilter {
     response.setHeader("Cache-Control", "no-store");
     JsonNode data = null;
     // 私人对话内容由本人会话隔离，审计只记录访问元数据。
-    boolean privateConversation = path.equals("/api/v1/agent/conversations")
+    boolean privateConversation = officeRequest || path.equals("/api/v1/agent/conversations")
         || path.startsWith("/api/v1/agent/conversations/") || genericSpeech
         || path.equals("/api/v1/meetings") || path.startsWith("/api/v1/meetings/");
     try {

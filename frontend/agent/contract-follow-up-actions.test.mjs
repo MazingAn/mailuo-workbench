@@ -40,3 +40,56 @@ test('a request to preserve other facts does not block the explicitly requested 
     assert.deepEqual(result.changes, [])
   }
 })
+
+test('each of two spoken dates belongs to its own quoted fact in either order', () => {
+  const contract = structuredClone(request.contract)
+  contract.milestones.push({id:'delivery',label:'系统交付',kind:'DELIVERY',canEditActual:true})
+  const acceptance = { ...action, date:'2023-11-25', evidence:'实际验收就是二零二三年的十一月二十五号',nodeMention:'验收' }
+  const delivery = { ...action, nodeId:'delivery',date:'2023-12-01',evidence:'系统交付是二零二三年的十二月一号',nodeMention:'系统交付' }
+  for (const question of [
+    '项目验收的日期，实际验收就是二零二三年的十一月二十五号。你你现在登记一下，然后系统交付是二零二三年的十二月一号。',
+    '请一起补录：系统交付是二零二三年的十二月一号，实际验收就是二零二三年的十一月二十五号。',
+  ]) {
+    const turn = {...request, contract, question}
+    const result = reply([acceptance,delivery],turn)
+    assert.deepEqual(result.actions.map(a=>[a.nodeId,a.date,a.evidence]),[
+      ['acceptance','2023-11-25',acceptance.evidence],['delivery','2023-12-01',delivery.evidence],
+    ])
+    for (const wrong of [{...delivery,date:acceptance.date},{...delivery,evidence:acceptance.evidence,nodeMention:'验收'}, {...delivery,evidence:''}]) {
+      assert.deepEqual(reply([acceptance,wrong],turn).actions.map(a=>a.date),[acceptance.date,null])
+    }
+    assert.deepEqual(result.changes,[])
+    assert.ok(result.answer.includes('待确认') && result.answer.includes(acceptance.date) && result.answer.includes(delivery.date))
+  }
+})
+
+test('verified date cards determine the reply even if the model says it already saved', () => {
+  const turn = dialogueReply(JSON.stringify({answer:'已经保存了。',changes:[],actions:[action]}),request)
+  assert.doesNotMatch(turn.answer,/已经保存/)
+  assert.match(turn.answer,/待确认.*2022-10-08/)
+})
+
+test('reply cards are generated from approved projections only', () => {
+  assert.deepEqual(reply([action]).cards, reply([action]).actions.map(payload => ({
+    version: 1, type: 'contract.actual', slot: 'reply', payload,
+  })))
+  const model = { answer: '请查看履约清单', changes: [], view: 'priorities',
+    cards: [{ type: 'remote.html', slot: 'tools', payload: '<div>外部组件</div>' }] }
+  assert.deepEqual(dialogueReply(JSON.stringify(model), request).cards,
+    [{ version: 1, type: 'contract.priorities', slot: 'reply' }])
+  assert.deepEqual(dialogueReply(JSON.stringify(model), { ...request, allowActualForms: false }).cards, [])
+  assert.deepEqual(dialogueReply(JSON.stringify({ ...model, view: null }), request).cards, [])
+})
+
+test('a numbered quote and unique literal label suffice when the provider omits the repeated label', () => {
+  const question = '实际验收就是二零二三年的十一月二十五号。现在登记，然后系统交付是二零二三年的十二月一号。'
+  const delivery = { id: 'delivery', label: '系统交付', kind: 'DELIVERY', canEditActual: true }
+  const contract = { ...request.contract, milestones: [...request.contract.milestones, delivery] }
+  const proposals = [{ type:'record_actual', nodeId:'acceptance', statement:1 },
+    { type:'record_actual', nodeId:'delivery', statement:2 }]
+  const dates = (actions, context) => reply(actions, { ...request, question, contract, ...context }).actions.map(a => a.date)
+  assert.deepEqual(dates(proposals), ['2023-11-25','2023-12-01'])
+  assert.deepEqual(dates(proposals.map(p => ({ ...p, statement:3-p.statement }))), [null,null])
+  const ambiguous = { ...contract, milestones:[...contract.milestones,{...delivery, id:'second-delivery'}] }
+  assert.deepEqual(dates(proposals,{contract:ambiguous}), ['2023-11-25',null])
+})

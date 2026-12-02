@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openBusinessConversation } from '../../application/business-conversation'
 import AdminDrawer from '../primitives/AdminDrawer.vue'
 import { computed, onMounted, ref } from 'vue'
 import {useRoute,useRouter} from 'vue-router'
@@ -28,7 +29,7 @@ async function openConversation(){
   if(!plan.value||busy.value||navigating.value)return
   if(route.name==='contract-follow-up-chat'&&route.params.contractId===plan.value.contractId){emit('close');return}
   navigating.value=true
-  try{const failure=await router.push({name:'contract-follow-up-chat',params:{contractId:plan.value.contractId}});if(!failure)emit('close')}
+  try{const failure=await openBusinessConversation(router,{kind:'contract-follow-up',contractId:plan.value.contractId});if(!failure)emit('close')}
   catch(failure){error.value=errorMessage(failure)}finally{navigating.value=false}
 }
 const date = ref<string | null>(null)

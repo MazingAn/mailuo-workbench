@@ -144,6 +144,30 @@ public final class SqlModelStore implements ModelStore {
         });
   }
 
+  @Override public List<DailyQuota> personalQuotas(String personId) {
+    return db.transaction(c -> {
+      var result = new ArrayList<DailyQuota>();
+      try (var q = c.prepareStatement("""
+          select a.route_id, r.name, a.daily_limit,
+                 coalesce(sum(c.input_tokens + c.output_tokens) filter (where c.reported), 0),
+                 coalesce(sum(c.reserved_tokens) filter (where not c.reported), 0)
+            from model_allowances a join model_routes r on r.id = a.route_id
+            left join model_calls c on c.person_id = a.person_id and c.route_id = a.route_id
+              and c.meeting_operation is null and c.occurred_at >=
+                (date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai')
+           where a.person_id = ? and a.enabled and r.enabled
+           group by a.route_id, r.name, a.daily_limit order by r.name, a.route_id
+          """)) {
+        q.setString(1, personId);
+        try (var rows = q.executeQuery()) {
+          while (rows.next()) result.add(new DailyQuota(rows.getString(1), rows.getString(2),
+              rows.getLong(3), rows.getLong(4), rows.getLong(5)));
+        }
+      }
+      return List.copyOf(result);
+    });
+  }
+
   public List<Allowance> allowances(String personId) {
     return db.transaction(
         c -> {

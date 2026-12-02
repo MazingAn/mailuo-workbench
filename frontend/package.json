@@ -14,6 +14,7 @@
     "test:dsh-ui": "node --test tools/test-dsh-ui.mjs"
   },
   "dependencies": {
+    "@dagrejs/dagre": "1.1.5",
     "@deepseek-ai/dsh-client-store": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.3",

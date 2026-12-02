@@ -81,7 +81,14 @@ export interface CompanyUsageReport {
   rows: CompanyUsageLine[]
 }
 
+export interface PersonalModelBudget {
+  administrator: boolean
+  quotas: {routeId:string; name:string; limit:number; charged:number; held:number}[]
+  usage: (Pick<CompanyUsageLine,'currency'|'calls'|'inputTokens'|'outputTokens'|'unreportedCalls'|'unpricedCalls'> & {routeId:string; configuredCost:string|number})[]
+}
+
 export const modelsApi = {
+  personalBudget: () => command<PersonalModelBudget>('read_personal_model_budget'),
   usage: (from: string, to: string) => command<CompanyUsageReport>('read_company_model_usage', { from, to }),
   companyRoutes: () => command<ModelRoute[]>('list_company_models'),
   complete: (model: string, messages: ModelMessage[], maxTokens?: number) =>

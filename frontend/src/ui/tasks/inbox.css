@@ -2,8 +2,9 @@
 .inbox-heading,.inbox-heading-title,.inbox-tools,.inbox-back,.inbox-tabs,.inbox-group h2,.task-kind,.task-detail-top{display:flex;align-items:center}
 .inbox-heading{justify-content:space-between;gap:12px;margin-bottom:16px}
 .inbox-heading-title,.inbox-tools{gap:10px;min-width:0}
-.inbox-heading h1{font-size:24px;letter-spacing:-.04em;line-height:1.35}
-.inbox-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--mw-green-fill);color:var(--mw-green)}
+.inbox-heading h1{font-size:20px;letter-spacing:-.04em;line-height:1.35}
+.inbox-mark{width:18px;height:18px;display:grid;place-items:center;color:var(--text)}
+.inbox-mark svg{width:18px;height:18px}
 .inbox-back{gap:5px;color:var(--mw-secondary);text-decoration:none}
 .inbox-controls{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--mw-line);margin-bottom:4px}
 .inbox-controls .el-input{max-width:225px;min-width:0;margin-bottom:6px}

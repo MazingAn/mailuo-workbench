@@ -7,6 +7,7 @@ import type { Insights, Meeting, MeetingAction, SpeakerGroup } from '../../api/m
 import { errorMessage } from '../../api/workstation'
 import { displayTime, materialUrl, meetings, meetingStatus } from '../../application/meetings'
 import { useMeetingRecorder } from '../../application/meeting-recorder'
+import { personalMeetingReview } from '../../application/meeting-personal-review'
 import { viewer } from '../../application/session'
 import MeetingBudgetIndicator from './MeetingBudgetIndicator.vue'
 import MeetingSpeakers from './MeetingSpeakers.vue'
@@ -38,8 +39,9 @@ function sourceTime(key:string){
   return seg?new Date(seg.recordedAt).toLocaleTimeString('zh-CN',{hour12:false}):''
 }
 const compactPanel=ref<'main'|'related'>('main')
-async function reveal(key:string){
-  const id=source(key)
+const personalReview = computed(() => personalMeetingReview(props.meeting, viewer.value?.employeeId))
+async function reveal(key:string){ await revealSegment(source(key)) }
+async function revealSegment(id:string|undefined){
   if(!id)return
   compactPanel.value='related'
   await nextTick()
@@ -166,6 +168,15 @@ async function confirmMinutes(){
   </nav>
   <div class="meeting-workspace" :class="{review:!live}" :data-panel="compactPanel">
     <div v-if="!live && meeting.minutes" class="meeting-stack meeting-review">
+      <details v-if="meeting.status==='CONFIRMED' && (personalReview.mine.length || personalReview.mentions.length)" class="meeting-card meeting-card-body">
+        <summary>与我有关 · {{personalReview.mine.length}} 项待办 · {{personalReview.mentions.length}} 段姓名提及</summary>
+        <ul v-if="personalReview.mine.length">
+          <li v-for="task in personalReview.mine" :key="task.taskId"><RouterLink :to="{name:'my-task-detail',params:{taskId:task.taskId}}">{{task.title}}</RouterLink> · {{task.dueOn || '未设截止日期'}}</li>
+        </ul>
+        <ul v-if="personalReview.mentions.length">
+          <li v-for="segment in personalReview.mentions" :key="segment.id"><button type="button" class="source-link" @click="revealSegment(segment.id)">{{segment.text.slice(0,80)}}{{segment.text.length>80?'…':''}} · 查看原文</button></li>
+        </ul>
+      </details>
       <section class="meeting-card meeting-summary">
         <header class="meeting-panel-head"><h2><Sparkles/> 会议纪要</h2><small>{{meeting.status==='CONFIRMED'?'已确认':'AI 草稿'}}</small></header>
         <div class="meeting-card-body"><p class="meeting-prose">{{meeting.minutes.summary}}</p><h3>决策事项</h3>

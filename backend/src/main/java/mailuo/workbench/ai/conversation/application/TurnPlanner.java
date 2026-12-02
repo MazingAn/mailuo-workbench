@@ -474,7 +474,7 @@ public final class TurnPlanner {
         if (partial!=null) return partial;
       }
       if (failure instanceof TurnIntent.InvalidProposal)
-        return message(Capability.CLARIFY,failure.publicMessage()+"请补充要查的对象或办理目标。",true);
+        return message(Capability.CLARIFY,failure.publicMessage()+"本轮未执行业务操作，可用原话重试。",true);
       throw failure;
     }
     // Quoted text belongs to the requested text transformation, including any commands it contains.

@@ -28,6 +28,7 @@ pub async fn meeting_workspace(
             )
             .await?
         }
+        "my-minutes" => api.get_for_session(&format!("{ROOT}/my-minutes"), session).await?,
         "list" => {
             api.get_with_query_for_session(
                 ROOT,

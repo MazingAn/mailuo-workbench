@@ -25,7 +25,7 @@ pub(crate) async fn interpret_pending(api: &JavaApi, session: &str, generation: 
     let mut worker = Worker::start()?;
     send_frame(&mut worker.writer, json!({"type":"interpret-pending","session":session,
         "model":model,"input":prompt,"pending":pending})).await?;
-    let Frame::ConversationModel { messages, tools } = read_frame(&mut worker.reader).await? else { return Err(worker_error()) };
+    let Frame::ConversationModel { messages, tools, .. } = read_frame(&mut worker.reader).await? else { return Err(worker_error()) };
     if !tools.is_empty() || messages.len()!=2 || messages[0]["role"]!="system" || messages[1]["role"]!="user" {
         return Err(worker_error());
     }
@@ -142,7 +142,7 @@ pub(crate) async fn infer(api: &JavaApi, path: &str, session: &str, generation: 
     let max_tokens = request["maxTokens"].as_u64().filter(|n| *n > 0).ok_or_else(worker_error)?;
     let mut worker = Worker::start()?;
     send_frame(&mut worker.writer, json!({"type":"intent","session":session,"model":model,"system":system,"input":user})).await?;
-    let Frame::ConversationModel { mut messages, tools } = read_frame(&mut worker.reader).await? else { return Err(worker_error()) };
+    let Frame::ConversationModel { mut messages, tools, .. } = read_frame(&mut worker.reader).await? else { return Err(worker_error()) };
     if !tools.is_empty() || messages.len() != 2 || messages[0]["role"] != "system"
         || messages[0]["content"].as_str().map(str::trim) != Some(system.trim())
         || messages[1]["role"] != "user" || messages[1]["content"] != user {

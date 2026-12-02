@@ -1712,5 +1712,185 @@
         "guidance": "方案 试点 培训和推广反馈"
       }
     ]
+  },
+  {
+    "id": "platform-delivery",
+    "version": 1,
+    "name": "平台交付",
+    "description": "从项目启动、方案评审和系统联调，到现场试运行、验收和移交归档。",
+    "fields": [
+      {
+        "code": "objective",
+        "label": "项目目标",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "希望解决什么问题 以什么结果判断项目完成",
+        "options": []
+      },
+      {
+        "code": "scope",
+        "label": "范围与边界",
+        "group": "项目概况",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "本次要交付什么 哪些事项需要另行协商",
+        "options": []
+      },
+      {
+        "code": "acceptance",
+        "label": "验收方式",
+        "group": "交付与验收",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "由谁根据什么材料确认交付完成",
+        "options": []
+      },
+      {
+        "code": "startOn",
+        "label": "计划开始日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "可以先留空 后续有计划再填写",
+        "options": []
+      },
+      {
+        "code": "endOn",
+        "label": "计划结束日期",
+        "group": "时间安排",
+        "kind": "DATE",
+        "required": false,
+        "guidance": "填写预期结束日期 并与合同履约日期分别记录",
+        "options": []
+      },
+      {
+        "code": "budget",
+        "label": "预算估算",
+        "group": "资源与商务",
+        "kind": "DECIMAL",
+        "required": false,
+        "guidance": "填写项目预算 金额来源可以是内部测算",
+        "options": []
+      },
+      {
+        "code": "currency",
+        "label": "预算币种",
+        "group": "资源与商务",
+        "kind": "SELECT",
+        "required": false,
+        "guidance": "填写预算采用的币种",
+        "options": [
+          "CNY",
+          "USD",
+          "EUR",
+          "OTHER"
+        ]
+      },
+      {
+        "code": "contractNumber",
+        "label": "已知合同编号",
+        "group": "资源与商务",
+        "kind": "TEXT",
+        "required": false,
+        "guidance": "用于查找候选合同 仍需人工确认关联",
+        "options": []
+      },
+      {
+        "code": "risks",
+        "label": "风险与约束",
+        "group": "资源与商务",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "记录时间 资源 技术与外部依赖等限制",
+        "options": []
+      },
+      {
+        "code": "systemBoundary",
+        "label": "系统边界",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "覆盖哪些子系统 与外部系统如何衔接",
+        "options": []
+      },
+      {
+        "code": "equipmentScope",
+        "label": "设备与集成范围",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": true,
+        "guidance": "列出设备 软件 安装和配置范围",
+        "options": []
+      },
+      {
+        "code": "interfaces",
+        "label": "接口与依赖",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "写明接口责任人 数据协议与外部依赖",
+        "options": []
+      },
+      {
+        "code": "siteReadiness",
+        "label": "现场准备条件",
+        "group": "类型引导",
+        "kind": "TEXTAREA",
+        "required": false,
+        "guidance": "供电 网络 场地 进场与数据条件",
+        "options": []
+      }
+    ],
+    "phases": [
+      "项目启动与对齐",
+      "方案设计与评审",
+      "系统开发与联调",
+      "试运行与优化",
+      "交付验收",
+      "项目收尾与归档"
+    ],
+    "knowledgeSections": [
+      {
+        "code": "overview",
+        "name": "项目概况",
+        "guidance": "启动依据、范围和里程碑"
+      },
+      {
+        "code": "contracts",
+        "name": "合同与商务",
+        "guidance": "按权限核对已确认合同"
+      },
+      {
+        "code": "design",
+        "name": "方案与架构",
+        "guidance": "设计方案、架构图和版本"
+      },
+      {
+        "code": "integration",
+        "name": "联调与测试",
+        "guidance": "联调报告、接口样例和测试记录"
+      },
+      {
+        "code": "trial",
+        "name": "试运行",
+        "guidance": "试点运行记录与反馈"
+      },
+      {
+        "code": "changes",
+        "name": "风险与变更",
+        "guidance": "风险处置、变更依据与决议"
+      },
+      {
+        "code": "communications",
+        "name": "沟通与决策",
+        "guidance": "项目会议与评审意见"
+      },
+      {
+        "code": "closure",
+        "name": "验收与归档",
+        "guidance": "验收原件、交接清单与复盘"
+      }
+    ]
   }
 ]

@@ -2,6 +2,7 @@
 import AdminPage from './primitives/AdminPage.vue'
 import AdminDialog from './primitives/AdminDialog.vue'
 import AdminPageToolbar from './AdminPageToolbar.vue'
+import SystemSettingsNav from './SystemSettingsNav.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Cpu, EditPen, Plus, RefreshRight, User } from '@element-plus/icons-vue'
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag } from 'element-plus'
@@ -183,14 +184,13 @@ async function saveAllowance() {
 
 <template>
   <AdminPage aria-labelledby="model-title">
-      <AdminPageToolbar title-id="model-title" title="大模型配置" :icon="Cpu">
+      <AdminPageToolbar title-id="model-title" title="系统配置" :icon="Cpu">
         <template #actions>
           <ElButton class="admin-action" @click="$router.push({ name: 'company-model-usage' })">公司模型用量</ElButton>
-          <ElButton class="admin-action" @click="$router.push({ name: 'meeting-budget-settings' })">会议额度</ElButton>
-          <ElButton class="admin-action" @click="$router.push({ name: 'speech-configuration' })">语音配置</ElButton>
           <ElButton class="admin-action" :icon="RefreshRight" :disabled="busy" @click="refresh">刷新</ElButton>
           <ElButton class="admin-action" type="primary" :icon="Plus" :disabled="busy || !availableProviders.length" @click="edit()">添加模型</ElButton>
         </template>
+        <template #sections><SystemSettingsNav /></template>
       </AdminPageToolbar>
       <ElAlert v-if="error" class="admin-load-error" type="error" show-icon :title="error" :closable="false" />
       <div class="table-frame admin-table-frame">

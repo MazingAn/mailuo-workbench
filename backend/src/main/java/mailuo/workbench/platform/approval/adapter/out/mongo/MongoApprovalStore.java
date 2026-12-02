@@ -57,15 +57,17 @@ public final class MongoApprovalStore implements ApprovalStore, DirectoryReferen
       return candidate;
     } catch (MongoWriteException failure) {
       if (failure.getError().getCategory() != ErrorCategory.DUPLICATE_KEY) throw failure;
-      var existing = requests.find(and(eq("submittedBy", candidate.submittedBy()), eq("sopId", candidate.sopId()),
-          eq("sopVersion", candidate.sopVersion()), eq("requestKey", candidate.item().requestKey()))).first();
-      if (existing == null) throw failure;
-      return decode(existing);
+      return submission(candidate.submittedBy(), candidate.sopId(), candidate.sopVersion(), candidate.item().requestKey())
+          .orElseThrow(() -> failure);
     }
   }
 
   @Override public Optional<Request> find(String id) {
     return Optional.ofNullable(requests.find(eq("_id", id)).first()).map(this::decode);
+  }
+  @Override public Optional<Request> submission(String employeeId, String sopId, int version, String requestKey) {
+    return Optional.ofNullable(requests.find(and(eq("submittedBy", employeeId), eq("sopId", sopId),
+        eq("sopVersion", version), eq("requestKey", requestKey))).first()).map(this::decode);
   }
 
   @Override public List<Request> bySubmitter(String employeeId, int offset, int limit) {

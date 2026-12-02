@@ -249,3 +249,7 @@
   .meeting-capture-bar, .meeting-note, .meeting-action-footer { padding-block: 6px; }
   .meeting-title h1 { font-size: 24px; }
 }
+
+.meeting-plan-grid:not(:has(.meeting-suggestions)) { grid-template-columns: minmax(0, 44rem); }
+.meeting-plan-options summary { cursor: pointer; padding-block: 6px; font-weight: 550; }
+.meeting-plan-options[open] > :not(summary) { margin-top: 8px; }

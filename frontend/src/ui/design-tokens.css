@@ -9,13 +9,15 @@
   --space-8: 32px;
   --control-height: 32px;
   --table-row-height: 48px;
-  --form-gap: 16px;
+  --form-gap: var(--space-3);
+  --field-label-gap: 4px;
+  --control-radius: 6px;
   --page-gutter: 24px;
   --overlay-padding: 24px;
   color-scheme: light;
   --surface: #fff;
   --surface-canvas: #f7f8fb;
-  --surface-quiet: #f3f5f9;
+  --surface-quiet: #f6f7f9;
   --surface-hover: #e9edf5;
   --line: #dce1eb;
   --muted: #596378;
@@ -70,7 +72,7 @@
   --el-fill-color-blank: var(--surface);
   --el-bg-color: var(--surface);
   --el-bg-color-page: var(--surface-canvas);
-  --el-border-radius-base: 7px;
+  --el-border-radius-base: var(--control-radius);
   --el-border-radius-small: 5px;
   --el-box-shadow-light: var(--shadow-floating);
 }

@@ -175,7 +175,8 @@ public final class ExecuteProjects {
     if (previous == null) return showsWork(next);
     if (!showsWork(previous) && !showsWork(next)) return false;
     return previous.state() != next.state() || !Objects.equals(previous.completedOn(), next.completedOn())
-        || !Objects.equals(previous.evidence(), next.evidence()) || !Objects.equals(previous.note(), next.note());
+        || !Objects.equals(previous.evidence(), next.evidence()) || !Objects.equals(previous.note(), next.note())
+        || !Objects.equals(previous.progressPercent(), next.progressPercent());
   }
 
   private static final Pattern PERCENT_FIELD = Pattern.compile(
@@ -197,8 +198,8 @@ public final class ExecuteProjects {
     });
     return List.copyOf(entered);
   }
-  private record Progress(String state, int percent, Step next) {}
-  private Progress progress(Plan plan) {
+  record Progress(String state, int percent, Step next) {}
+  static Progress progress(Plan plan) {
     long done=plan.steps().stream().filter(s->terminal(s.state())).count();
     String state=done==plan.steps().size()?"COMPLETED":plan.steps().stream().anyMatch(s->s.state()==StepState.BLOCKED)?"BLOCKED"
         :plan.steps().stream().anyMatch(s->s.state()!=StepState.TODO)?"IN_PROGRESS":"NOT_STARTED";
@@ -210,7 +211,7 @@ public final class ExecuteProjects {
     return new View(plan,facts.state(),facts.percent(),facts.next() == null ? null : facts.next().id(),
         access.permits(actor,"projects.manage",p.information().organizationId(),p.information().ownerId()), phaseGuides(p.template()));
   }
-  private boolean terminal(StepState state) { return state==StepState.DONE||state==StepState.SKIPPED; }
+  private static boolean terminal(StepState state) { return state==StepState.DONE||state==StepState.SKIPPED; }
   private String text(String value,int max,String label) {
     if(value==null||value.isBlank())return null;
     if(value.length()>max||value.indexOf('\0')>=0)throw new IllegalArgumentException(label+"过长或包含无效字符");return value.strip();
@@ -263,7 +264,7 @@ public final class ExecuteProjects {
     String combined = stage.note() == null || stage.note().isEmpty() ? note : stage.note() + "\n" + note;
     if (combined.length() > 3000) throw new IllegalArgumentException("追加后的阶段说明超过3000字，请缩短备注");
     steps.set(steps.indexOf(stage), new Step(stage.id(), stage.title(), stage.guidance(), stage.state(), stage.ownerId(),
-        stage.plannedOn(), stage.completedOn(), stage.evidence(), combined));
+        stage.plannedOn(), stage.completedOn(), stage.evidence(), combined, stage.progressPercent()));
     var updated = revisedPlan(current, current.historical(), steps, actor);
     var receipt = new NoteReceipt(input.requestId(), id, stepId, stage.title(), updated.version());
     if (store.saveWithNote(updated, current.version(), new ConfirmedNote(actor.employeeId(), noteHash, receipt))) return receipt;
@@ -294,7 +295,7 @@ public final class ExecuteProjects {
       if(!input.historical()&&!priorDone&&step.state()!=StepState.TODO)throw new IllegalArgumentException("请先处理前面的阶段；补录过往项目时可选择历史项目");
       if(!input.historical()&&project.information().status()!=Status.ACTIVE&&step.state()!=StepState.TODO)throw new IllegalStateException("请先补齐并启用项目，再开始执行");
       priorDone=priorDone&&terminal(step.state());
-      steps.add(new Step(step.id(),title,text(step.guidance(),2000,"阶段引导"),step.state(),step.ownerId(),planned,completed,evidence,note));
+      steps.add(new Step(step.id(),title,text(step.guidance(),2000,"阶段引导"),step.state(),step.ownerId(),planned,completed,evidence,note,step.progressPercent()));
     }
     var originalIds=current.steps().stream().map(Step::id).toList();
     if(!ids.containsAll(originalIds))throw new IllegalArgumentException("已有阶段不能直接移除，可填写理由后标记跳过");

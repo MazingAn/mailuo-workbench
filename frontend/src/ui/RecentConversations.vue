@@ -11,6 +11,18 @@ import { saveConversationOrganization } from '../application/conversation-organi
 import ConversationOrganizer from './history/ConversationOrganizer.vue'
 import { confirmAction } from './primitives/confirm-action'
 
+import {designWork} from '../application/project-design'
+const designTopics=shallowRef<Awaited<ReturnType<typeof designWork.recent>>>([])
+let designSequence=0
+async function loadDesignTopics(){
+  const stamp=++designSequence
+  if(!viewer.value?.permissions.includes('projects.read')) {designTopics.value=[];return}
+  try{const data=await designWork.recent();if(stamp===designSequence)designTopics.value=data}
+  catch{if(stamp===designSequence)designTopics.value=[]}
+}
+watch(()=>viewer.value,()=>{designTopics.value=[];void loadDesignTopics()},{immediate:true})
+onMounted(()=>window.addEventListener('design-topic-updated',loadDesignTopics))
+onBeforeUnmount(()=>{designSequence++;window.removeEventListener('design-topic-updated',loadDesignTopics)})
 defineEmits<{ create: [] }>()
 const route = useRoute(), router = useRouter()
 const rows = shallowRef<HistoryItem[]>([]), loading = ref(false), error = ref(''), query = ref(''), hasMore = ref(false)
@@ -75,7 +87,7 @@ async function action(key: string, command: string) {
 <template>
   <div class="recent-conversations">
   <AgentConversationList :items="items" :selected="selected" :loading="loading" :has-more="hasMore" :disabled="actionBusy" manageable remote-search
-    @select="open" @action="action" @create="$emit('create')" @more="load(true)" @search="search"><template #shortcuts><slot /></template></AgentConversationList>
+    @select="open" @action="action" @create="$emit('create')" @more="load(true)" @search="search"><template #shortcuts><slot /><nav v-if="designTopics.length" class="design-recents" aria-label="最近方案对话"><small>最近方案对话</small><RouterLink v-for="t in designTopics" :key="t.projectId+t.mode" :to="{name:'project-design-chat',params:{id:t.projectId},query:{rdRole:t.mode}}">{{t.projectName}} · {{t.mode==='architect'?'架构':'开发'}}</RouterLink></nav></template></AgentConversationList>
   <p v-if="error" class="recent-error" role="alert">{{ error }} <ElButton link @click="load()">重试</ElButton></p>
   </div>
   <ConversationOrganizer v-if="organizing" :kind="organizing.subject.kind" :subject-id="organizing.subject.id" :title="organizing.subject.title" @close="organizing=undefined" @saved="organizing=undefined;load()" />
@@ -84,4 +96,5 @@ async function action(key: string, command: string) {
 <style scoped>
 .recent-error { padding: 8px; color: var(--el-color-danger); font-size: 12px; overflow-wrap: anywhere; }
 .recent-conversations { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.design-recents{display:grid;gap:2px;margin:5px 6px}.design-recents small{color:#627369}.design-recents a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;padding:4px 6px;border-radius:5px;text-decoration:none}.design-recents a:hover{background:#edf2ed}
 </style>

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
-import { BookOpen, Download, FileText, FileUp, Folder, FolderOpen, LibraryBig, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { BookOpen, Download, FileText, FileUp, Folder, FolderOpen, LibraryBig, Plus } from 'lucide-vue-next'
 import { ElAlert, ElButton, ElInput, ElMessage, ElOption, ElSelect } from 'element-plus'
 import type { KnowledgeSpace, ProjectMaterial, ProjectMaterialDetail } from '../../api/projects'
 import { projectActions, projectFileIssue } from '../../application/projects'
 import { errorMessage } from '../../api/workstation'
+import AdminDialog from '../primitives/AdminDialog.vue'
 import AdminDrawer from '../primitives/AdminDrawer.vue'
 
-const props = defineProps<{ projectId: string; projectName: string; space: KnowledgeSpace; canManage: boolean; initialSection?: string }>()
+const props = defineProps<{ projectId: string; projectName: string; space: KnowledgeSpace; canManage: boolean; initialSection?: string; initialMaterial?:string }>()
 const emit = defineEmits<{ archiveEnded: [section: string] }>()
 const archiveSource = shallowRef(props.space.sourceContract)
 const initialSection = props.space.sections.find(s => s.code === (archiveSource.value ? 'closure' : props.initialSection))?.code || ''
@@ -21,8 +22,10 @@ const open = ref(false), composing = ref(!!archiveSource.value && props.canManag
 const loadError = ref(''), actionError = ref('')
 const active = ref(initialSection)
 const title = ref(''), section = ref(archiveSource.value ? initialSection : props.space.sections[0]?.code || ''), summary = ref(''), tags = ref('')
-const sectionEdited = ref(false)
+const sectionEdited = ref(false), extraFields = ref(false)
+const hasDraft = computed(() => !!(chosen.value || title.value || summary.value || tags.value || sectionEdited.value))
 const picker = ref<HTMLInputElement>(), composerToggle = ref<HTMLButtonElement>()
+const selectedSection = computed({get:() => active.value || '*', set:(value:string) => { active.value = value === '*' ? '' : value }})
 const category = computed(() => props.space.sections.find(s => s.code === active.value))
 const visibleRows = computed(() => active.value ? rows.value.filter(r => r.section === active.value) : rows.value)
 const counts = computed(() => {
@@ -65,6 +68,7 @@ function selectFile(event: Event) {
 function resetFields() {
   chosen.value = undefined
   sectionEdited.value = false
+  extraFields.value = false
   title.value = ''; summary.value = ''; tags.value = ''
   if (picker.value) picker.value.value = ''
 }
@@ -102,11 +106,14 @@ async function upload() {
     await nextTick()
     composerToggle.value?.focus()
     receipt.value = saved
-  } catch (failure) { actionError.value = errorMessage(failure) }
+  } catch (failure) {
+    actionError.value = errorMessage(failure)
+    if (actionError.value.includes('摘要')) extraFields.value = true
+  }
   finally { busy.value = false }
 }
 let detailSequence = 0
-async function showDetail(row: ProjectMaterial) {
+async function showDetail(row: Pick<ProjectMaterial,'id'>) {
   const request = ++detailSequence
   selected.value = undefined; detailError.value = ''; actionError.value = ''; open.value = true
   try {
@@ -116,6 +123,9 @@ async function showDetail(row: ProjectMaterial) {
     if (request === detailSequence && open.value) detailError.value = errorMessage(failure)
   }
 }
+watch(()=>props.initialMaterial, id => {
+  if (id) void showDetail({id})
+}, {immediate:true})
 async function download(row: ProjectMaterial) {
   busy.value = true
   actionError.value = ''
@@ -134,6 +144,9 @@ async function download(row: ProjectMaterial) {
   <section class="project-materials" aria-label="项目资料上传与查看">
     <nav class="knowledge-nav" aria-label="知识分区">
       <h2><LibraryBig aria-hidden="true" />知识分区</h2>
+      <ElSelect v-model="selectedSection" placeholder="全部资料" class="section-picker" aria-label="浏览知识分区">
+        <ElOption label="全部资料" value="*"/><ElOption v-for="part in space.sections" :key="part.code" :value="part.code" :label="part.name + '（' + (counts.get(part.code) || 0) + '）'"/>
+      </ElSelect>
       <div class="knowledge-nav-items">
         <button type="button" :aria-current="!active ? 'true' : undefined" @click="active = ''">
           <BookOpen /><span>全部资料</span><small>{{ rows.length }}</small>
@@ -151,10 +164,9 @@ async function download(row: ProjectMaterial) {
           <p v-if="category?.guidance">{{ category.guidance }}</p>
         </div>
         <div class="shelf-actions">
-          <button type="button" class="shelf-refresh" title="刷新资料" aria-label="刷新资料" :disabled="loading || busy" @click="load"><RefreshCw /></button>
           <button v-if="canManage" ref="composerToggle" type="button" class="shelf-add" :disabled="busy"
             :aria-expanded="composing" aria-controls="project-material-composer" @click="toggleComposer">
-            <component :is="composing ? X : Plus" />{{ composing ? '收起表单' : '补充项目资料' }}
+            <Plus />{{ hasDraft ? '继续补充资料' : '补充项目资料' }}
           </button>
         </div>
       </header>
@@ -162,8 +174,10 @@ async function download(row: ProjectMaterial) {
         <span role="status">已保存到{{ sectionName(receipt.section) }} · <strong>{{ receipt.title }}</strong></span>
         <ElButton link type="primary" @click="showDetail(receipt)">查看已存资料</ElButton>
       </div>
-      <ElAlert v-if="loadError || (!composing && actionError)" :title="loadError || actionError" type="error" :closable="false" show-icon />
-      <form v-if="canManage" v-show="composing" id="project-material-composer" class="material-upload" aria-label="补充项目资料" @submit.prevent="upload">
+      <ElAlert v-if="loadError || (!composing && actionError)" :title="loadError || actionError" type="error" :closable="false" show-icon><ElButton v-if="loadError" link @click="load">重试</ElButton></ElAlert>
+      <AdminDialog v-if="canManage" :model-value="composing" title="补充项目资料" width="min(640px,96vw)" :show-close="!busy" :close-on-click-modal="false"
+        @update:model-value="(value:boolean) => { if (!value && !busy) composing=false }" @opened="picker?.focus()">
+      <form id="project-material-composer" class="material-upload" aria-label="补充项目资料" @submit.prevent="upload">
         <p v-if="archiveSource" class="archive-origin">归档项目 · {{ projectName }}<br />来源合同 · {{ archiveSource.number }} {{ archiveSource.title }}</p>
         <label class="file-choice" :class="{'is-invalid':fileIssue}">
           <FileUp aria-hidden="true" />
@@ -175,15 +189,18 @@ async function download(row: ProjectMaterial) {
           <label>资料标题 · 必填<ElInput v-model="title" aria-label="项目资料标题" :disabled="busy" /></label>
           <label>知识分区 · 必填<ElSelect v-model="section" aria-label="资料知识分区" :disabled="busy" placeholder="请选择本项目的验收归档分区" @change="sectionEdited = true">
             <ElOption v-for="part in space.sections" :key="part.code" :value="part.code" :label="part.name" /></ElSelect></label>
-          <label class="material-wide">人工摘要<ElInput v-model="summary" type="textarea" :rows="2" aria-label="项目资料摘要" :disabled="busy" placeholder="扫描件、图片和表格请补充摘要，说明需要核对的内容" /></label>
-          <label class="material-wide">标签 · 选填<ElInput v-model="tags" aria-label="项目资料标签" :disabled="busy" placeholder="多个标签用逗号分隔" /></label>
+          <ElButton class="material-more" link :aria-expanded="extraFields" @click="extraFields=!extraFields">补充说明与标签</ElButton>
+          <label v-if="extraFields" class="material-wide">人工摘要<ElInput v-model="summary" type="textarea" :rows="2" aria-label="项目资料摘要" :disabled="busy" placeholder="扫描件、图片和表格请补充摘要，说明需要核对的内容" /></label>
+          <label v-if="extraFields" class="material-wide">标签 · 选填<ElInput v-model="tags" aria-label="项目资料标签" :disabled="busy" placeholder="多个标签用逗号分隔" /></label>
         </div>
         <ElAlert v-if="actionError" :title="actionError" type="error" :closable="false" show-icon />
-        <footer><small role="status">{{ fileIssue ? '' : missing || ('归档至 ' + sectionName(section)) }}</small><div class="material-submit-actions">
-          <ElButton :disabled="busy" @click="cancelUpload">取消</ElButton>
-          <ElButton type="primary" native-type="submit" :disabled="!!fileIssue || !!missing" :loading="busy">上传到项目</ElButton>
-        </div></footer>
-      </form>
+        </form>
+      <template #footer><div class="upload-footer"><small role="status">{{ fileIssue ? '' : missing || ('归档至 ' + sectionName(section)) }}</small><div class="material-submit-actions">
+                    <ElButton v-if="hasDraft || archiveSource" link :disabled="busy" @click="cancelUpload">取消</ElButton>
+          <ElButton :disabled="busy" @click="composing=false">{{hasDraft ? '暂存并关闭' : '关闭'}}</ElButton>
+          <ElButton type="primary" native-type="submit" form="project-material-composer" :disabled="!!fileIssue || !!missing" :loading="busy">上传到项目</ElButton>
+        </div></div></template>
+      </AdminDialog>
       <p v-if="loading && !rows.length" class="material-empty" role="status">正在读取项目资料…</p>
       <table v-else-if="visibleRows.length" class="material-table">
         <thead><tr><th scope="col">资料名称</th><th scope="col">归档信息</th><th scope="col">操作</th></tr></thead>
@@ -208,12 +225,12 @@ async function download(row: ProjectMaterial) {
         <div class="material-name"><span class="material-file-icon"><FileText /></span><div><h2>{{ selected.title }}</h2><small>{{ selected.filename }}</small></div></div>
         <p class="preview-meta">{{ sectionName(selected.section) }} · {{ date.format(new Date(selected.uploadedAt)) }} · 版本 {{ selected.version }}</p>
         <p v-if="selected.sourceContract" class="preview-meta">来源合同 · {{ selected.sourceContract.number }} {{ selected.sourceContract.title }}</p>
-        <h3>人工摘要</h3><p>{{ selected.summary || '未填写' }}</p>
+        <template v-if="selected.summary"><h3>人工摘要</h3><p>{{ selected.summary }}</p></template>
         <ElAlert v-if="selected.extractionNote" :title="selected.extractionNote" type="info" :closable="false" />
         <h3>正文节选</h3><p>{{ selected.excerpt || '未提取正文，可下载原件核对' }}</p>
         <ElAlert v-if="actionError" :title="actionError" type="error" :closable="false" />
-        <ElButton :disabled="busy" @click="download(selected)"><Download :size="15" />下载原件</ElButton>
-      </article>
+        </article>
+      <template #footer><ElButton v-if="selected" :disabled="busy" @click="download(selected)"><Download :size="15"/>下载原件</ElButton><ElButton @click="open=false">关闭</ElButton></template>
     </AdminDrawer>
   </section>
 </template>
@@ -245,20 +262,23 @@ async function download(row: ProjectMaterial) {
 .shelf-actions button:disabled { cursor: default; opacity: .6; }
 .knowledge-nav-items button:focus-visible, .shelf-actions button:focus-visible, .file-choice:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .material-shelf > .el-alert { width: auto; margin: 0 16px 12px; }
-.material-upload { margin: 0 16px 16px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-canvas); }
+.material-upload { min-width:0; }
+.material-more { justify-self:start; grid-column:1 / -1; }
+.section-picker { display:none; }
 .archive-origin { margin: 0 0 12px; color: var(--text); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .file-choice { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; border: 1px dashed var(--el-border-color-hover); color: var(--brand); background: var(--surface); border-radius: 8px; cursor: pointer; }
 .file-choice > svg { flex: none; width: 26px; height: 26px; }
 .file-choice strong, .file-choice small, .material-name small, .material-archive small { display: block; }
 .file-choice strong { font-size: 14px; overflow-wrap: anywhere; }
-.file-choice small, .material-upload footer small, .material-name small, .material-archive small { color: var(--muted); margin-top: 3px; font-size: 12px; }
+.file-choice small, .upload-footer small, .material-name small, .material-archive small { color: var(--muted); margin-top: 3px; font-size: 12px; }
 .file-choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .material-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-block: 14px; }
 .material-fields label { display: grid; gap: 5px; min-width: 0; color: var(--text); font-size: 13px; }
 .material-wide { grid-column: 1 / -1; }
-.material-upload footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.upload-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .material-upload > .el-alert { margin-bottom: 10px; }
-.material-submit-actions { display: flex; margin-left: auto; }
+.material-submit-actions { display:flex; margin-left:auto; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.material-submit-actions :deep(.el-button) { margin:0; }
 .material-table { width: 100%; border-spacing: 0; table-layout: fixed; color: var(--text); font-size: 13px; }
 .material-table th, .material-table td { text-align: left; padding: 13px 10px; vertical-align: middle; overflow-wrap: anywhere; }
 .material-table th { padding-block: 7px; background: var(--surface-canvas); border-block: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 500; }
@@ -287,18 +307,21 @@ async function download(row: ProjectMaterial) {
   .project-materials { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .knowledge-nav { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; }
   .knowledge-nav h2 { margin: 0; }
-  .knowledge-nav-items { display: flex; flex-wrap: wrap; gap: 4px; }
+  .knowledge-nav-items { display:none; }
+  .section-picker { display:block; flex:1; min-width:100px; }
   .knowledge-nav-items button { width: auto; min-height: 30px; padding: 5px 8px; }
 }
 @container project-workspace (max-width: 620px) {
   .shelf-header { padding: 14px; }
-  .material-upload { margin-inline: 10px; padding: 12px; }
+
   .material-table, .material-table tbody { display: block; }
   .material-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .material-table tr { display: grid; gap: 5px; padding: 12px; border-top: 1px solid var(--line); }
   .material-table tr td, .material-table tr td:first-child { display: block; border: 0; padding: 0; }
   .material-table td.material-archive, .material-row-actions { padding-left: 42px; }
+  .material-table tbody tr + tr td { border:0; }
   .material-archive small { display: inline; margin-left: 8px; }
   .material-fields { grid-template-columns: minmax(0,1fr); }
 }
+@media(max-width:620px) { .material-fields { grid-template-columns:minmax(0,1fr); } }
 </style>

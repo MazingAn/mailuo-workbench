@@ -7,8 +7,8 @@ export const followUpPrompt = `你协助跟进已登记合同，也可以回答�
 用户明确要求更新实际履约事实时，可以提出打开实际记录表单的建议，由用户核对并确认保存。不能声称已经保存，不能直接登记或修改合同。
 只使用本轮 canEditActual=true 且未停止的 PAYMENT 或 DELIVERY 节点的原始 id。用户明确提供实际日期时采用 YYYY-MM-DD；未明确时 date=null，请用户在表单选择。不得根据验收日倒推实际交付日，不得把“后面都正常”变成已付款或已完成等事实。
 实际验收日确认保存后，系统会按合同规则重算相关预计期限，不能把推算的期限写成实际日期。只需简短说明并引导核对表单，不要再回复“只能查询，不能修改”。
-返回 JSON {"answer":"简短答复","section":null,"changes":[],"actions":[]}。
-actions 仅用于用户明确提出修改时，格式为 {"type":"record_actual","nodeId":"本轮节点id","date":"2022-10-08"}。没有修改请求或没有可编辑节点时留空。最多3项。`
+返回 JSON {"answer":"简短答复","section":null,"changes":[],"actions":[]}。用户要查看当前合同待跟进事项、缺失的履约日期或办理入口时，可加 "view":"priorities" 提供履约跟进卡。普通问答省略 view。
+actions 仅用于用户明确提出修改当前合同实际记录时。逐项阅读 datedStatements，为每个要求登记的实际节点各给一张表单 {"type":"record_actual","nodeId":"本轮节点id","statement":原话日期片段序号,"nodeMention":"该片段和节点名称中共有的业务词"}。例如一句口述登记两件实际发生的事，应一次返回两项 actions。片段中的计划、推算或否定不生成表单。没有对应日期片段可给 date=null 供核对。其他业务操作不生成履约表单。最多3项。`
 
 function calendarDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -34,23 +34,62 @@ function statedDates(question) {
   return dates
 }
 
-export function followUpActions(actions, request) {
+export function datedStatements(question) {
+  const rows = []
+  for (const sentence of question.split(/[。；;！？!?\n]/u)) {
+    const clauses = statedDates(sentence).size > 1 ? sentence.split(/[，,]/u) : [sentence]
+    for (const clause of clauses) {
+      const dates = statedDates(clause)
+      if (dates.size === 1 && calendarDate([...dates][0]))
+        rows.push({ statement: rows.length + 1, quote: clause.trim(), date: [...dates][0] })
+    }
+  }
+  return rows
+}
+
+export function requestsActualReview(request) {
   const question = request?.question ?? ''
-  if (!request?.allowActualForms || !Array.isArray(actions) || actions.length > 3
-      || !/(更新|修改|改成|改为|补录|录入|登记|记录|更正|调整|填入|设置|同步)/.test(question)
-      || /(?:不要|别|不用|禁止|无需|不能)(?:直接|自动|擅自)?(?:更新|修改|登记|记录|调整)(?!其他|其它|其余)/.test(question)) return []
+  return !!request?.allowActualForms && /(更新|修改|改成|改为|补录|录入|登记|记录|更正|调整|填入|设置|同步)/.test(question)
+    && !/(?:不要|别|不用|禁止|无需|不能)(?:直接|自动|擅自)?(?:更新|修改|登记|记录|调整)(?!其他|其它|其余)/.test(question)
+}
+
+export function followUpActions(actions, request) {
+  if (!requestsActualReview(request) || !Array.isArray(actions) || actions.length > 3) return []
+  const question = request.question
   const nodes = [...(request.contract?.payments ?? []), ...(request.contract?.milestones ?? [])]
   const explicit = statedDates(question), seen = new Set(), result = []
+  const statements = datedStatements(question)
+  const multipleNodes = new Set(actions.map(action => action?.nodeId)).size > 1
   for (const action of actions) {
     const node = nodes.find(node => node.id === action?.nodeId)
     if (action?.type !== 'record_actual' || !node?.canEditActual || node.state === 'STOPPED'
         || !['PAYMENT', 'DELIVERY'].includes(node.kind) || seen.has(node.id)) continue
     // 无明确原话依据的模型日期不预填；仍允许打开空表单供经办人选择。
-    const date = calendarDate(action.date) && explicit.has(action.date)
-      && (!request.contract.referenceOn || action.date <= request.contract.referenceOn) ? action.date : null
+    const excerpt = typeof action.evidence === 'string' && action.evidence.trim()
+    const statement = statements.find(item => item.statement === action.statement)
+    const cited = statement?.quote || (excerpt && excerpt.length <= 500 && question.includes(excerpt) ? excerpt : '')
+    const mention = typeof action.nodeMention === 'string' && action.nodeMention.trim()
+    // A speaker can omit a label prefix. Keep the longest literal suffix in the
+    // cited clause only when it still identifies exactly one node of this kind.
+    let anchor = mention || ''
+    while (anchor.length > 1 && !cited.includes(anchor)) anchor = anchor.slice(1)
+    const identifies = candidate => (candidate.label || candidate.text || '').includes(anchor)
+    const dated = cited ? statedDates(cited) : explicit
+    // Providers may return just the authorized node id and the numbered quote.
+    // Accept that reference only when the quote itself uniquely names this node.
+    const label = candidate => candidate.label || candidate.text || ''
+    const named = statement ? nodes.filter(candidate => candidate?.kind === node.kind
+      && label(candidate).length >= 2 && cited.includes(label(candidate))) : []
+    const literalBinding = named.length === 1 && named[0].id === node.id
+      && (!mention || (mention.includes(label(node)) && cited.includes(mention)))
+    const bound = literalBinding || (!multipleNodes && explicit.size <= 1) || (anchor.length >= 2 && (node.label || node.text || '').includes(mention)
+      && identifies(node) && nodes.filter(candidate => candidate?.kind === node.kind && identifies(candidate)).length === 1)
+    const value = statement?.date ?? action.date
+    const date = (action.statement == null || !!statement) && (!statement || !action.date || action.date === value) && bound && dated.size === 1 && calendarDate(value) && dated.has(value)
+      && (!request.contract.referenceOn || value <= request.contract.referenceOn) ? value : null
     seen.add(node.id)
     result.push({ type: 'record_actual', nodeId: node.id, label: node.label || node.text,
-      date, evidence: question.trim().slice(0, 500) })
+      date, evidence: (cited || question.trim()).slice(0, 500) })
   }
   return result
 }

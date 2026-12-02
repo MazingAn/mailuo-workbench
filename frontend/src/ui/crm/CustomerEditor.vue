@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import FormSections from '../primitives/FormSections.vue'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { Check, OfficeBuilding, Plus } from '@element-plus/icons-vue'
 import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElRate, ElSelect, ElSwitch } from 'element-plus'
 import type { CrmContext, CrmOption, CustomerCard, CustomerType } from '../../api/crm'
 import { errorMessage } from '../../api/workstation'
 import { findCustomers, readCustomer, saveCustomer } from '../../application/crm'
+
+const section = ref('身份与归口')
 
 const props = defineProps<{
   type: CustomerType
@@ -143,7 +146,8 @@ async function submit() {
     @update:model-value="!$event && emit('close')">
     <ElAlert v-if="error" class="admin-form-error" type="error" :title="error" :closable="false" show-icon />
     <ElForm label-position="top" class="admin-form" :disabled="busy" @submit.prevent="submit">
-      <h3 v-if="inline" class="admin-section-heading">身份与归口</h3>
+      <FormSections v-model="section" label="客户档案栏目" :sections="['身份与归口', '联系方式', '档案补充']" />
+      <template v-if="section === '身份与归口'">
       <div class="admin-form-grid">
         <ElFormItem :label="isPerson ? '姓名' : '单位名称'" required>
           <ElInput v-model="draft.name" :maxlength="200" :placeholder="isPerson ? '输入客户姓名' : '输入单位全称'" />
@@ -172,14 +176,17 @@ async function submit() {
       <ElFormItem v-else-if="existing?.contactName" label="原登记联系人">
         <ElInput v-model="draft.contactName" :maxlength="200" />
       </ElFormItem>
-      <ElFormItem v-if="!isPerson" label="别称与内部代号">
+      </template>
+      <ElFormItem v-if="!isPerson && section === '档案补充'" label="别称与内部代号">
         <ElInput v-model="aliasText" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" :maxlength="6029"
           placeholder="每行一个别称、曾用名或内部代号，最多 30 个" />
       </ElFormItem>
-      <h3 v-if="inline" class="form-section-title">联系方式</h3>
-      <div class="admin-form-grid">
+      <div v-if="section === '联系方式'" class="admin-form-grid">
         <ElFormItem label="电话"><ElInput v-model="draft.phone" :maxlength="64" inputmode="tel" /></ElFormItem>
         <ElFormItem label="邮箱"><ElInput v-model="draft.email" :maxlength="254" inputmode="email" /></ElFormItem>
+        </div>
+      <template v-if="section === '档案补充'">
+      <div class="admin-form-grid">
         <ElFormItem label="客户编号">
           <ElInput v-if="editing" :model-value="draft.customerNumber || '—'" readonly />
           <ElInput v-else v-model="draft.id" :maxlength="128" placeholder="留空由系统分配" />
@@ -206,6 +213,7 @@ async function submit() {
       <ElFormItem label="备注">
         <ElInput v-model="draft.notes" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" :maxlength="2000" />
       </ElFormItem>
+      </template>
       <footer class="admin-form-actions">
         <ElSwitch v-model="draft.enabled" class="admin-form-status" aria-label="启用客户" active-text="启用客户" />
         <ElButton class="admin-action" @click="emit('close')">取消</ElButton>

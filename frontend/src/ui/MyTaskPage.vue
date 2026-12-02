@@ -5,7 +5,8 @@ import { ElButton,ElInput } from 'element-plus'
 import { Archive,ArrowLeft,CalendarDays,CheckCheck,ClipboardList,FileText,Inbox,ListTodo,RefreshCw,Search,Trash2 } from 'lucide-vue-next'
 import type { ContractTaskSummary,InterviewTaskSource,TaskOperation,WorkTask } from '../api/work-tasks'
 import { errorMessage } from '../api/workstation'
-import { deadline,deadlineLabel,shanghaiDate,isReminder,laneOf,lanes,statusText,taskActions,taskPriority,type Lane } from '../application/work-tasks'
+import { deadline,deadlineLabel,governanceInboxRow,shanghaiDate,isReminder,laneOf,lanes,statusText,taskActions,taskPriority,type Lane } from '../application/work-tasks'
+import { governanceTaskLocation } from '../application/project-governance'
 import { viewer } from '../application/session'
 import { isMeetingTask, meetings } from '../application/meetings'
 import type { MeetingTaskSource } from '../api/meetings'
@@ -27,7 +28,7 @@ const search=computed({
  set:(q:string)=>{void router.replace({query:{...route.query,q:q||undefined}})}
 })
 const detailLane=computed(()=>detail.value?laneOf(detail.value,me.value):activeLane.value)
-const kind=(t:WorkTask)=>t.projectId?'研发任务':isReminder(t)?'合同履约':isMeetingTask(t.id)?'会议待办':interviews.value[t.id]?'客户访谈':t.sopId?'流程任务':t.creatorId===me.value?'本人创建':'分派待办'
+const kind=(t:WorkTask)=>t.governance?'项目工作任务':t.projectId?'研发任务':isReminder(t)?'合同履约':isMeetingTask(t.id)?'会议待办':interviews.value[t.id]?'客户访谈':t.sopId?'流程任务':t.creatorId===me.value?'本人创建':'分派待办'
 const asTime=(v:string)=>new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai',hour12:false}).format(new Date(v))
 const groupLabels=['已逾期','今天截止','后续到期','未设期限']
 const icons={pending:Inbox,history:CheckCheck,archived:Archive,trash:Trash2}
@@ -41,7 +42,7 @@ const ordered=computed(()=>{
  return tasks.value.filter(t=>laneOf(t,me.value)===lane).map(t=>{
    const summary=summaries.value[t.id]
    return {t,summary,priority:taskPriority(t,now.value,summary),due:deadline(t,summary)?.at??Infinity}
- }).filter(({t,summary})=>!q||[t.title,summary?.contractTitle,summary?.nodeLabel,interviews.value[t.id]?.customerName,interviews.value[t.id]?.subject,kind(t),statusText(t)].some(v=>v?.toLocaleLowerCase().includes(q)))
+ }).filter(({t,summary})=>!q||[t.title,t.governance?.projectName,summary?.contractTitle,summary?.nodeLabel,interviews.value[t.id]?.customerName,interviews.value[t.id]?.subject,kind(t),statusText(t)].some(v=>v?.toLocaleLowerCase().includes(q)))
    .sort((a,b)=>(lane==='pending'?(a.priority-b.priority || a.due-b.due):0)||b.t.updatedAt.localeCompare(a.t.updatedAt)||a.t.id.localeCompare(b.t.id))
 })
 const groups=computed(()=>{
@@ -111,7 +112,7 @@ async function load(){
      detail.value=t
    }else{
      const data=await taskActions.mine();if(seq!==serial)return
-     tasks.value=[...data.active,...data.history]
+     tasks.value=[...data.active,...data.history,...(data.governanceTasks || []).map(governanceInboxRow)]
    }
    const rows=detail.value?[detail.value]:tasks.value
    async function readSources<T extends {taskId:string}>(ids:string[],readBatch:(batch:string[])=>Promise<T[]>){
@@ -235,10 +236,12 @@ async function change(t:WorkTask,op:TaskOperation){
           <label v-if="organizing" class="task-checkbox"><input type="checkbox" :aria-label="'选择 '+t.title" :checked="picked.has(t.id)" :disabled="!!changing||t.ownerId!==me||!!t.projectId" @change="pick(t,($event.target as HTMLInputElement).checked)"/></label>
           <span v-else class="task-symbol"><component :is="isReminder(t)?FileText:t.status==='COMPLETED'?CheckCheck:ClipboardList" :size="18"/></span>
           <div class="task-copy">
-            <RouterLink v-if="t.ownerId===me" class="task-title" :to="{name:'my-task-detail',params:{taskId:t.id},query:route.query}">{{t.title}}</RouterLink>
+            <RouterLink v-if="t.governance" class="task-title" :to="governanceTaskLocation(t.governance.projectId,t.governance.itemId)">{{t.title}}</RouterLink>
+            <RouterLink v-else-if="t.ownerId===me" class="task-title" :to="{name:'my-task-detail',params:{taskId:t.id},query:route.query}">{{t.title}}</RouterLink>
             <strong v-else class="task-title">{{t.title}}</strong>
             <p><span>{{kind(t)}}</span><template v-if="summary"><i>·</i>{{summary.contractTitle}}<i>·</i>{{summary.nodeLabel}}</template><template v-else-if="interviews[t.id]"><i>·</i>{{interviews[t.id].customerName}}<i>·</i>{{interviews[t.id].subject}}</template>
-              <template v-if="activeLane!=='pending'"><i>·</i>{{t.ownerId!==me?'已移交':statusText(t)}}</template>
+              <template v-if="t.governance"><i>·</i>{{t.governance.projectName}}<i>·</i>{{statusText(t)}}</template>
+              <template v-else-if="activeLane!=='pending'"><i>·</i>{{t.ownerId!==me?'已移交':statusText(t)}}</template>
             </p>
           </div>
           <time v-if="deadlineLabel(t,summary,now)" class="task-due" :datetime="t.dueAt??summary?.plannedOn??undefined">

@@ -28,6 +28,11 @@ pub async fn complete_company_model(api: State<'_, JavaApi>, input: ModelInput) 
 }
 
 #[tauri::command]
+pub async fn read_personal_model_budget(api: State<'_, JavaApi>) -> Result<serde_json::Value, ApiError> {
+    JavaApi::json(api.get("/api/v1/me/model-budget").await?).await
+}
+
+#[tauri::command]
 pub async fn read_company_model_usage(api: State<'_, JavaApi>, from: String, to: String) -> Result<serde_json::Value, ApiError> {
     JavaApi::json(api.get_query("/api/v1/admin/models/company-usage", &[("from", from), ("to", to)]).await?).await
 }

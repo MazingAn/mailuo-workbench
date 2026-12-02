@@ -4,15 +4,15 @@
 
 ## 已登记的对话操作
 
-当前目录有 29 项。21 项读取或分析授权资料，3 项生成待确认办理卡，5 项负责通用生成、专用场景转交、澄清及不可办理提示。一次模型分解可以选用多项。目录列出可调用的操作，数据是否存在、当前员工能否查看，以及办理是否已经保存，均取决于本次运行结果。
+查询、待确认办理卡、通用生成和场景转交共用同一注册目录。员工自助能力及其办理边界见[员工工作台与业务闭环盘点](business-research/employee-workspace-capability-audit.md)。一次模型分解可以选用多项。目录列出可调用的操作，数据是否存在、当前员工能否查看，以及办理是否已经保存，均取决于本次运行结果。
 
 | 用途 | 注册标识 | 交付结果 |
 | --- | --- | --- |
 | 工作通讯录 | `employee.count`、`employee.roster`、`employee.identity`、`department.count`、`department.roster`、`department.manager` | 当前在职人数、名单和工作身份，或指定部门的人员与现任负责人 |
 | 台账选择与关联查询 | `project.latest_activity`、`contract.highest_amount`、`contract.latest_signed`、`contract.linked_projects`、`project.contract_amount` | 按对应口径选项目或合同，读取有依据的合同额、签约客户、项目关联或进度 |
 | 具体档案 | `resource.project`、`resource.contract`、`resource.customer` | 根据引用、名称或编号读取授权字段及摘要，必要时将获准的依据交给模型分析 |
-| 日常工作查询 | `task.my_open`、`approval.my_submissions`、`workflow.my_standing`、`invoice.search`、`knowledge.search`、`market.my_customers`、`workflow.published` | 本人工作清单与员工可见的领域检索结果，适用范围见下表 |
-| 办理前核对 | `action.contract_project`、`action.customer_interview`、`action.project_note` | 在对话中打开关联、访谈或备注卡，由原业务域处理确认并保存 |
+| 日常工作查询 | `task.my_open`、`approval.my_submissions`、`workflow.my_standing`、`invoice.search`、`knowledge.search`、`market.my_customers`、`workflow.published`、`meeting.my_meetings`、`project.my_participation`、`approval.my_inbox`、`worklog.my_week`、`model.my_quota` | 本人工作清单与员工可见的领域检索结果，适用范围见下表 |
+| 办理前核对 | `action.contract_project`、`action.customer_interview`、`action.project_note`、`action.office_request` | 在对话中打开关联、访谈、备注或本人办公申请卡，由原业务域处理确认并保存 |
 | 对话与转交 | `conversation.general`、`scene.current`、`conversation.clarify`、`conversation.unsupported`、`conversation.action` | 通用生成、转回专用合同工具，或逐项说明缺少的对象、资料及尚未接通的操作 |
 
 ## 新增的只读对话能力
@@ -45,11 +45,11 @@
 | 项目知识库与复盘 | 知识空间分区和模板、资料上传/列表/摘要/原件、合同归档目标、复盘及发布。输入项目、分区、文件或文档版本 | 项目可见性、知识读/维护权和财务标签逐项核验。入口 `/projects/{id}/knowledge-space`、`materials`、`retrospective`。打开知识空间可能初始化目录 | `knowledge.search` 只调用资料标签检索。`DOCUMENT` 可单独引用。上传、布局、原件归档和复盘发布走正式页面/API |
 | 发票 | 查询台账、客户/合同/项目关联预览、草稿维护、确认登记、附件与作废。输入票号、购销方、金额、归属、关联标识、版本 | `invoices.read/manage/confirm` 各自按资源范围生效，确认登记需检查必填字段、金额与可读关联，作废需权限和原因。入口 `/invoices`、`/{id}/attachments`、`/{id}/void` | `invoice.search` 查目录。`INVOICE` 可作为可重核资料引用。登记、作废、上传和按关联对象筛选走正式入口。价税合计取自发票登记，收入和回款需各自核对事实 |
 | 待办和交接 | 本人事项、详情、工作盘，创建、转派/移交、完成、过期、归档、删除、恢复和重开 | 当前员工、负责人/部门、任务版本。跨范围读取与委派另行核验。变更走 `/tasks/{create,transfer,move,complete,expire,archive,delete,restore,reopen}` | `task.my_open`。`TASK` 可作资料引用。CRM 核对卡可附带该次访谈待办。其余任务变更走正式入口 |
-| 审批与版本核对 | 本人发起、可审收件箱、事项详情、通过和退回。通用审批单与领域送审批次分开 | 事项标识与决定，退回填写原因。审批收件箱按 `approvals.review` 及组织范围过滤，禁止自审。专用资源在所属业务核对。入口 `/me/approvals`、`/approvals/inbox`、`/approvals/{id}/decision` | `approval.my_submissions`。待我审核收件箱、签批及退回走正式入口 |
+| 审批与版本核对 | 本人发起、可审收件箱、事项详情、通过和退回。通用审批单与领域送审批次分开 | 事项标识与决定，退回填写原因。审批收件箱按 `approvals.review` 及组织范围过滤，禁止自审。专用资源在所属业务核对。入口 `/me/approvals`、`/approvals/inbox`、`/approvals/{id}/decision` | `approval.my_submissions` 与 `approval.my_inbox` 分别查本人申请和待审事项。`action.office_request` 为明确发起的办公申请生成核对卡，签批及退回走审批入口 |
 | 岗位 SOP、组件与文件 | 查工作单元和固定版本 SOP、组件模板，发布流程、岗位绑定、办理和结果回执。文件提交和核验 | 岗位入口按当前任职及固定版本绑定核验。运行按输入契约提交，需请求键的流程重试使用相同请求键。文件原件读取按提交权限和内容标签裁决。入口 `/work-units`、`/sops`、`/components`、`/me/standing-tasks`、`/file-receipts/{id}` | `workflow.my_standing` 查询本人岗位流程，`workflow.published` 查询已发布目录，`SOP` 可引用具体版本说明。发布 SOP、运行工作单元、上传文件或交接事项走原办理入口 |
 | 月度指标 | 已实现任务完成量 `task-completions`。按月查询汇总、分页核查证据 | 输入 `YYYY-MM`、报告标识和游标。员工入口 `/me/reports` 只读本人。企业代理或显式委托通过各自认证入口查询公司范围 | 正式 API，尚无通用对话执行器 |
 
-本次按表中的 **13 个业务领域** 计数。工作通讯录覆盖表列的员工查询。CRM、市场、合同登记、项目执行、项目知识库、发票、待办、审批、岗位 SOP 共 **9 个领域部分接入**，其中市场名单和流程目录分别使用 `market.my_customers` 和 `workflow.published`。合同录入与履约 **1 个领域** 依靠专用场景衔接。人事维护与考核、月度指标 **2 个领域** 尚无独立通用对话操作。每个领域的办理出口和未接操作见上表。这一计数按领域统计，单个领域可含多个查询、表单或流程。
+上表是此前首批 **13 个业务领域** 的覆盖口径。当前员工办公、会议和工作记录的覆盖情况见[员工工作台盘点](business-research/employee-workspace-capability-audit.md)。工作通讯录覆盖表列的员工查询。CRM、市场、合同登记、项目执行、项目知识库、发票、待办、审批、岗位 SOP 共 **9 个领域部分接入**，其中市场名单和流程目录分别使用 `market.my_customers` 和 `workflow.published`。合同录入与履约 **1 个领域** 依靠专用场景衔接。人事维护与考核、月度指标 **2 个领域** 尚无独立通用对话操作。每个领域的办理出口和未接操作见上表。这一计数按领域统计，单个领域可含多个查询、表单或流程。
 
 工作台将 `EMPLOYEE`、`CUSTOMER`、`PROJECT`、`CONTRACT`、`DOCUMENT`、`INVOICE`、`TASK`、`SOP` 作为员工可选来源。聊天组织、语音识别及合成、词库、附件、模型网关、身份令牌、审计和权限配置承担基础服务职责。
 

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod access_commands;
+mod approval_commands;
+mod office_request_commands;
 mod contract_attachment;
 mod contract_harness;
 mod contract_intake_commands;
@@ -217,6 +219,7 @@ fn main() {
             conversation_commands::read_general_pending_input,
             conversation_commands::append_general_turn,
             model_commands::complete_company_model,
+            model_commands::read_personal_model_budget,
             model_commands::read_company_model_usage,
             model_commands::read_model_configuration,
             model_commands::discover_provider_models,
@@ -238,6 +241,13 @@ fn main() {
             contract_intake_commands::save_follow_up_date,
             read_my_work_tasks,
             work_task_commands::read_work_task,
+            approval_commands::list_approvals,
+            approval_commands::read_approval,
+            approval_commands::office_chat_action,
+            approval_commands::decide_approval,
+            office_request_commands::submit_office_request,
+            office_request_commands::draft_office_request,
+            office_request_commands::read_office_receipt,
             meeting_commands::meeting_workspace,
             position_workbench_commands::my_position_workbench,
             position_workbench_commands::position_workbench_configuration,

@@ -69,6 +69,7 @@ final class EmployeeListCapability implements BusinessCapabilities.Module, Resou
       }
       if (page.more()) text.append("\n仅显示前 ").append(page.rows().size()).append(" 条，可到工作台查看其余记录。");
     }
+    identities.add(text.toString());
     return new Summary(new Label(new Ref(kind, id), title, "当前员工可见范围", List.of(title),
         AmountEvidenceVersion.of(identities)), text.toString());
   }

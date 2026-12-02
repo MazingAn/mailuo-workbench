@@ -7,13 +7,46 @@ import java.util.function.Predicate;
 import mailuo.workbench.business.knowledge.api.ProjectMaterials.*;
 import mailuo.workbench.business.knowledge.port.out.ProjectMaterialsStore;
 import mailuo.workbench.platform.directory.api.DirectoryReferenceGuard;
+import mailuo.workbench.platform.evidence.api.OriginalBlob;
 import org.bson.Document;
 import tools.jackson.databind.json.JsonMapper;
 public final class MongoProjectMaterials implements ProjectMaterialsStore,DirectoryReferenceGuard {
   private final MongoCollection<Document> documents,reviews;private final JsonMapper json;
-  public MongoProjectMaterials(MongoDatabase db,JsonMapper json){this.json=json;documents=db.getCollection("project_knowledge_documents").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);reviews=db.getCollection("project_retrospectives").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);documents.createIndex(com.mongodb.client.model.Indexes.compoundIndex(com.mongodb.client.model.Indexes.ascending("projectId"),com.mongodb.client.model.Indexes.descending("uploadedAt")));try(var cursor=documents.find(exists("labelData",false)).iterator()){while(cursor.hasNext()){var row=cursor.next();var doc=json.readValue(row.getString("data"),Stored.class).document();documents.updateOne(and(eq("_id",doc.id()),exists("labelData",false)),new Document("$set",labelFields(doc)));}}}
-  public List<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> list(String project){return documents.find(eq("projectId",project)).sort(com.mongodb.client.model.Indexes.descending("uploadedAt","_id")).map(row->json.readValue(row.getString("data"),Stored.class).document()).into(new ArrayList<>());}
-  public Optional<Stored> document(String id){return Optional.ofNullable(documents.find(eq("_id",id)).first()).map(row->json.readValue(row.getString("data"),Stored.class));}
+  public MongoProjectMaterials(MongoDatabase db,JsonMapper json) {
+    this.json=json;
+    documents=db.getCollection("project_knowledge_documents").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
+    reviews=db.getCollection("project_retrospectives").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
+    documents.createIndex(com.mongodb.client.model.Indexes.compoundIndex(com.mongodb.client.model.Indexes.ascending("projectId"),com.mongodb.client.model.Indexes.descending("uploadedAt")));
+    try(var cursor=documents.find(exists("labelData",false)).iterator()) {
+      while(cursor.hasNext()) {
+        var doc=readStored(cursor.next()).document();
+        documents.updateOne(and(eq("_id",doc.id()),exists("labelData",false)),new Document("$set",labelFields(doc)));
+      }
+    }
+  }
+
+  private record OriginalMetadata(String sha256, Long size) {}
+  private record StoredMetadata(mailuo.workbench.business.knowledge.api.ProjectMaterials.Document document,
+                                OriginalMetadata original, String sourceContractId) {}
+  private Stored readStored(Document row) {
+    // The archived blob descriptor is authoritative, including for uploads predating sizeBytes.
+    var stored=json.readValue(row.getString("data"),StoredMetadata.class);
+    var metadata=stored.original();
+    OriginalBlob original=metadata==null || metadata.size()==null || metadata.sha256()==null
+        ? null : new OriginalBlob(metadata.sha256(),metadata.size());
+    return new Stored(stored.document().withSize(original==null ? null : original.size()),original,stored.sourceContractId());
+  }
+  public List<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> list(String project) {
+    return documents.find(eq("projectId",project)).sort(com.mongodb.client.model.Indexes.descending("uploadedAt","_id"))
+        .map(row -> readStored(row).document()).into(new ArrayList<>());
+  }
+  public Optional<Stored> document(String id) {
+    return Optional.ofNullable(documents.find(eq("_id",id)).first()).map(this::readStored);
+  }
+  @Override public List<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> labels(String projectId, Set<String> ids) {
+    return documents.find(and(eq("projectId", projectId), in("_id", ids))).projection(new Document("labelData", 1))
+        .map(row -> json.readValue(row.getString("labelData"), mailuo.workbench.business.knowledge.api.ProjectMaterials.Document.class)).into(new ArrayList<>());
+  }
   public List<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> sectionLabels(String project, List<String> sections, int limit,
       Predicate<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> visible) {
     if (sections.isEmpty()) return List.of();
@@ -23,7 +56,7 @@ public final class MongoProjectMaterials implements ProjectMaterialsStore,Direct
     var legacy = and(exists("section", false), regex("labelData", "\"section\"\\s*:\\s*(?:" + codes + ")"));
     return visibleLabels(and(eq("projectId",project), or(in("section",sections), legacy)), limit, visible);
   }
-  private Document labelFields(mailuo.workbench.business.knowledge.api.ProjectMaterials.Document d){var label=new mailuo.workbench.business.knowledge.api.ProjectMaterials.Document(d.id(),d.projectId(),d.version(),d.filename(),d.title(),d.section(),d.summary(),"",d.tags(),null,d.uploadedBy(),d.uploadedAt());return new Document("labelData",json.writeValueAsString(label)).append("searchLabel",(d.title()+" "+d.filename()+" "+Objects.toString(d.summary(),"")+" "+String.join(" ",d.tags())).toLowerCase(Locale.ROOT));}
+  private Document labelFields(mailuo.workbench.business.knowledge.api.ProjectMaterials.Document d){var label=new mailuo.workbench.business.knowledge.api.ProjectMaterials.Document(d.id(),d.projectId(),d.version(),d.filename(),d.title(),d.section(),d.summary(),"",d.tags(),null,d.uploadedBy(),d.uploadedAt(),d.sizeBytes());return new Document("labelData",json.writeValueAsString(label)).append("searchLabel",(d.title()+" "+d.filename()+" "+Objects.toString(d.summary(),"")+" "+String.join(" ",d.tags())).toLowerCase(Locale.ROOT));}
   public List<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> searchLabels(Set<String> ids, String query, int limit,
       Predicate<mailuo.workbench.business.knowledge.api.ProjectMaterials.Document> visible) {
     if (ids.isEmpty()) return List.of();

@@ -72,6 +72,37 @@ public final class ProjectDesignWork {
         !owner && scope.reviewer() && item.state()==State.IN_REVIEW, source.parentTaskId(), source.parentDocumentVersion());
   }
   public View open(Actor actor,String project) { return view(actor,access(actor,project)); }
+  public List<RecentTopic> recentTopics(Actor actor) {
+    var result=new ArrayList<RecentTopic>();
+    for(var topic:documents.recentTopics(actor.employeeId())) {
+      try {
+        var scope=access(actor,topic.projectId());
+        if(scope.editor()) result.add(new RecentTopic(topic.projectId(),topic.mode(),scope.project().information().name()));
+      } catch(AccessDenied | Missing unavailable) { /* A prior conversation does not grant project access. */ }
+      if(result.size()==6) break;
+    }
+    return result;
+  }
+  public List<TopicTurn> topic(Actor actor,String project,String mode) {
+    access(actor,project).requireEditor();
+    if (!Set.of("architect","developer").contains(mode)) throw new IllegalArgumentException("设计专题无效");
+    return documents.topic(project,actor.employeeId(),mode);
+  }
+  public TopicTurn addTurn(Actor actor,String project,String mode,TopicEdit edit) {
+    var history=topic(actor,project,mode);
+    if (edit==null || edit.turn()==null || edit.turn().id()==null) throw new IllegalArgumentException("设计答复不完整");
+    var t=edit.turn();
+    var turn=new TopicTurn(t.id(),required(t.section(),"章节",80),required(t.question(),"设计问题",4000),
+        required(t.answer(),"答复",8000),t.insertText()==null || t.insertText().isBlank()?"":required(t.insertText(),"建议内容",12000));
+    for (var existing:history) if (existing.id().equals(turn.id())) {
+      if (existing.equals(turn)) return existing;
+      throw new IllegalStateException("本轮答复已保存，请重新打开专题");
+    }
+    if (!Objects.equals(edit.after(),history.isEmpty()?null:history.get(history.size()-1).id()))
+      throw new IllegalStateException("专题已有新消息，请刷新后继续");
+    documents.appendTurn(project,actor.employeeId(),mode,turn);
+    return turn;
+  }
   public Document revision(Actor actor,String project,long version) {
     projects.requireReadable(actor,project);
     return documents.revision(project,version).orElseThrow(Missing::new);

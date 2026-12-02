@@ -39,6 +39,10 @@ public final class ApprovalService implements Approvals {
   @Override public Optional<Request> find(String id) {
     return store.find(id).filter(request -> !ResourceReviews.PROCESS.equals(request.sopId()));
   }
+  @Override public Optional<Request> submission(String employeeId, String sopId, int version, String requestKey) {
+    if (ResourceReviews.PROCESS.equals(sopId)) return Optional.empty();
+    return store.submission(employeeId, sopId, version, requestKey);
+  }
   @Override public List<Request> bySubmitter(String employeeId, int offset, int limit) {
     page(offset, limit);
     return store.bySubmitter(employeeId, offset, limit);

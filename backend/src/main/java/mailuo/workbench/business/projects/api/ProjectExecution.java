@@ -6,7 +6,21 @@ public final class ProjectExecution {
   private ProjectExecution() {}
   public enum StepState { TODO, IN_PROGRESS, BLOCKED, DONE, SKIPPED }
   public record Step(String id, String title, String guidance, StepState state, String ownerId,
-      String plannedOn, String completedOn, String evidence, String note) {}
+      String plannedOn, String completedOn, String evidence, String note, Integer progressPercent) {
+    public Step(String id, String title, String guidance, StepState state, String ownerId,
+                String plannedOn, String completedOn, String evidence, String note) {
+      this(id, title, guidance, state, ownerId, plannedOn, completedOn, evidence, note, null);
+    }
+    public Step {
+      if (state == StepState.TODO || state == StepState.DONE) {
+        progressPercent = state == StepState.TODO ? 0 : 100;
+      } else if (state == StepState.SKIPPED) {
+        progressPercent = null;
+      } else if (progressPercent != null && (progressPercent < 0 || progressPercent >= 100)) {
+        throw new IllegalArgumentException("进行中或阻塞的阶段进度须为 0 至 99");
+      }
+    }
+  }
   public record Plan(String projectId, long version, boolean historical, List<Step> steps, String updatedBy, Instant updatedAt,
                      Instant lastActivityAt) {
     public Plan(String projectId, long version, boolean historical, List<Step> steps, String updatedBy, Instant updatedAt) {

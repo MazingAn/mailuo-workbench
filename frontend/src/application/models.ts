@@ -13,6 +13,7 @@ export const discoverProviderModels = (providerId: string, apiKey: string | null
   withSession(() => modelsApi.discover(providerId, apiKey))
 export const saveModel = (input: ModelSelection) => withSession(() => modelsApi.save(input))
 export const setDefaultModel = (id: string) => withSession(() => modelsApi.selectDefault(id))
+export const loadPersonalModelBudget = () => withSession(modelsApi.personalBudget)
 export const loadModelAllowances = (personId: string) => withSession(() => modelsApi.allowances(personId))
 export const saveModelAllowance = (input: ModelAllowance) => withSession(() => modelsApi.saveAllowance(input))
 export const loadModelEmployees = async () =>

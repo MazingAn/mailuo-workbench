@@ -53,6 +53,7 @@ public final class MeetingFile {
   }
   public record TaskReceipt(String actionId, String taskId, String title, String ownerId, LocalDate dueOn) {}
   public record TaskSource(String meetingId, String topic) {}
+  public record PublishedMinutes(String meetingId, String topic, Instant startAt, String summary, int myTasks) {}
   public record Meeting(String id, String topic, String hostId, List<String> participantIds,
                         List<Person> participants, boolean canConfirm, Instant startAt, Instant endAt,
                         List<String> agenda, List<Material> materials, List<Segment> segments, Minutes minutes,

@@ -43,6 +43,8 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: () => import('./ui/LoginPage.vue') },
     { path: '/restricted', name: 'restricted', meta: { label: '访问受限', icon: Lock }, component: () => import('./ui/RestrictedPage.vue') },
     { path: '/chat/:id?', name: 'general-chat', meta: { label: '普通对话', icon: ChatDotRound }, component: () => import('./ui/GeneralChatPage.vue') },
+    { path: '/chat/projects/:id/stages/:stageId', name: 'project-stage-chat', meta: { label: '阶段办理对话', icon: ChatDotRound, access: 'projects' }, component: () => import('./ui/projects/ProjectStageChat.vue') },
+    { path: '/chat/projects/:id/design', name: 'project-design-chat', meta: { label: '方案设计对话', icon: ChatDotRound, access: 'projects' }, component: () => import('./ui/projects/ProjectDesignChat.vue') },
     { path: '/chat/contracts/:draftId?', name: 'contract-conversation', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractIntakePage.vue') },
     { path: '/chat/contracts/:contractId/follow-up', name: 'contract-follow-up-chat', meta: { label: '合同对话', icon: ChatDotRound, access: 'contract-intake' }, component: () => import('./ui/contract-intake/ContractFollowUpPage.vue') },
     { path: '/history', name: 'conversation-history', redirect: { name: 'general-chat', query: { manage: '1' } } },
@@ -56,6 +58,10 @@ export const router = createRouter({
     { path: '/meetings', name: 'meetings', meta: { label: '智能会议', icon: Calendar }, component: () => import('./ui/meetings/MeetingList.vue') },
     { path: '/meetings/:id', name: 'meeting-detail', props: true, meta: { label: '会议详情', icon: Calendar }, component: () => import('./ui/meetings/MeetingDetail.vue') },
     { path: '/tasks/mine', name: 'my-tasks', meta: { label: '我的待办', icon: List }, component: () => import('./ui/MyTaskPage.vue') },
+    { path: '/me/approvals', name: 'my-approvals', meta: { label: '办公与审批', icon: Document }, component: () => import('./ui/office/ApprovalPage.vue') },
+    { path: '/me/projects', name: 'my-projects', meta: { label: '我的项目' }, component: () => import('./ui/projects/MyProjects.vue') },
+    { path: '/me/work-records', name: 'my-work-records', meta: { label: '我的工作记录' }, component: () => import('./ui/MyWorkRecords.vue') },
+    { path: '/me/model-usage', name: 'my-model-usage', meta: { label: '我的模型用量' }, component: () => import('./ui/MyModelUsage.vue') },
     { path: '/my-workbench', name: 'position-workbench', meta: { label: '我的岗位工作台', icon: Postcard }, component: () => import('./ui/positions/MyPositionWorkbench.vue') },
     { path: '/market/follow-ups', name: 'market-follow-ups', meta: { label: '客户跟进', icon: List }, component: () => import('./ui/crm/MyMarketFollowUps.vue') },
     { path: '/workplace-directory', name: 'workplace-directory', meta: { label: '工作通讯录', icon: Postcard },
@@ -138,6 +144,10 @@ router.beforeEach(to => {
   if (to.name === 'contract-intake' && to.query.view === 'agent') return {
     name: 'contract-conversation', params: { draftId: String(to.query.draft ?? to.query.contract ?? '') },
     query: { ...to.query, view: undefined, draft: undefined, scope: undefined, detail: undefined },
+  }
+  if (to.name === 'project-detail' && to.query.step === 'design') {
+    const {step, ...query} = to.query
+    return {name:'project-design-chat', params:{id:to.params.id}, query}
   }
   if (to.meta.access === 'projects' && !canReadProjects(account)) return { name: 'general-chat' }
   if(to.meta.access==='invoices'&&!canReadInvoices(account))return {name:'general-chat'}

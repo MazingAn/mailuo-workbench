@@ -9,8 +9,29 @@
 .workspace .mw-business-nav > a.is-current,.workspace .mw-side-links > a[aria-current=page] {
   color:var(--el-color-primary-dark-2);background:var(--el-color-primary-light-8);font-weight:600
 }
-.workspace .mw-sidebar-bottom {border-top:1px solid var(--line);margin-top:8px}
-.workspace .mw-location {background:var(--surface);min-height:43px}
+.workspace .mw-business-nav {flex:1;min-height:0}
+.workspace .mw-sidebar-bottom {
+  display:flex;align-items:center;gap:8px;flex:none;min-height:44px;margin-top:8px;padding:8px 10px 0;
+  border-top:1px solid var(--line);color:var(--ink-quiet);font-size:13px
+}
+.workspace .mw-sidebar-bottom > svg {width:18px;height:18px}
+.workspace .mw-connection-dot {width:7px;height:7px;border-radius:50%;background:var(--success)}
+.workspace .mw-sidebar-bottom.is-unavailable .mw-connection-dot {background:var(--warning)}
+.workspace .mw-location {background:var(--surface);min-height:48px;padding-inline:var(--page-gutter);gap:10px}
+.workspace .mw-location > .el-dropdown {flex:none}
+.workspace .mw-location :is(.mw-breadcrumb,.breadcrumbs) {min-width:0}
+.workspace .mw-location .mw-account {
+  width:auto;min-height:36px;max-width:200px;gap:7px;padding:2px 5px
+}
+.workspace .mw-account .mw-avatar {width:28px;height:28px;border:0;background:var(--el-color-primary-light-8);color:var(--brand);font-weight:600}
+.workspace .mw-account-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace .mw-account > svg {width:13px;height:13px}
+.workspace .mw-top-actions:empty {gap:0}
+.workspace .mw-top-actions:not(:empty) {padding-inline-end:10px;border-inline-end:1px solid var(--line)}
+.workspace.is-compact .mw-account-name {display:none}
+.workspace.is-compact .mw-location {gap:6px}
+.workspace.is-compact .mw-top-actions {gap:4px}
+.workspace.is-compact .mw-top-actions:not(:empty) {padding-inline-end:4px}
 .workspace .breadcrumbs .breadcrumb-label {font-variant-numeric:tabular-nums}
 .workspace .mw-nav-caption {font-weight:550;letter-spacing:.03em}
 .workspace .el-button--primary:not(.is-link,.is-text,.is-plain):disabled {

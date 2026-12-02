@@ -2,11 +2,9 @@ package mailuo.workbench.bootstrap.http;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import mailuo.workbench.bootstrap.ops.ApprovalInbox;
 import mailuo.workbench.bootstrap.ops.WorkstationDirectoryWriter;
 import mailuo.workbench.platform.approval.api.Approvals;
-import mailuo.workbench.platform.directory.port.out.DirectoryAdminStore;
 import mailuo.workbench.platform.identity.adapter.in.http.BearerSessionToken;
 import mailuo.workbench.platform.identity.api.*;
 import mailuo.workbench.platform.identity.application.AccessControl;
@@ -24,15 +22,15 @@ public final class ApprovalController {
   private static final String REVIEW = "approvals.review";
   private final Identity identity;
   private final ResourceAccess access;
-  private final DirectoryAdminStore directory;
+  private final ApprovalInbox inbox;
   private final Approvals approvals;
   private final WorkstationDirectoryWriter writer;
 
-  public ApprovalController(Identity identity, ResourceAccess access, DirectoryAdminStore directory,
+  public ApprovalController(Identity identity, ResourceAccess access, ApprovalInbox inbox,
                             Approvals approvals, WorkstationDirectoryWriter writer) {
     this.identity = identity;
     this.access = access;
-    this.directory = directory;
+    this.inbox = inbox;
     this.approvals = approvals;
     this.writer = writer;
   }
@@ -50,12 +48,7 @@ public final class ApprovalController {
   @GetMapping("/approvals/inbox")
   public List<Approvals.Request> inbox(HttpServletRequest r, @RequestParam(defaultValue="0") int offset,
                                      @RequestParam(defaultValue="50") int limit) {
-    Actor a = actor(r);
-    if (!a.hasPermission(REVIEW)) throw new AccessDenied();
-    boolean all = access.permits(a, REVIEW, null, null);
-    Set<String> ids = all ? Set.of() : directory.allOrganizations().stream()
-        .map(org -> org.id()).filter(id -> access.permits(a, REVIEW, id, null)).collect(Collectors.toSet());
-    return approvals.pending(ids, all, a.employeeId(), offset, limit);
+    return inbox.pending(actor(r), offset, limit);
   }
 
   private static ResponseStatusException missing() {
@@ -64,7 +57,10 @@ public final class ApprovalController {
 
   @GetMapping("/approvals/{id}")
   public Approvals.Request detail(HttpServletRequest r, @PathVariable String id) {
-    Actor a = actor(r);
+    return visible(actor(r), id, approvals, access);
+  }
+
+  static Approvals.Request visible(Actor a, String id, Approvals approvals, ResourceAccess access) {
     var request = approvals.find(id).orElseThrow(ApprovalController::missing);
     if (a.employeeId().equals(request.submittedBy())) return request;
     if (!access.permits(a, REVIEW, request.organizationId(), request.submittedBy())

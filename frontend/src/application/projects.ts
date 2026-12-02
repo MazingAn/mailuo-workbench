@@ -2,7 +2,7 @@ import type { Viewer } from '../api/contracts'
 import { projectsApi, type ProjectSummary } from '../api/projects'
 import { withSession } from './session'
 
-export const projectStatusLabels = { DRAFT: '草稿', ACTIVE: '进行中', ARCHIVED: '已归档' }
+export const projectStatusLabels = { DRAFT: '待启用', ACTIVE: '进行中', ARCHIVED: '已归档' }
 export function projectFileIssue(file: File) {
   if (!file.size) return '这份文件是空的，请重新选择原件'
   if (file.size > 20 * 1024 * 1024) return '文件超过 20 MB，请选择较小的原件'
@@ -27,6 +27,8 @@ export const projectActions = {
   execution: (id: string) => withSession(() => projectsApi.execution(id)),
   confirmStageNote: (...args: Parameters<typeof projectsApi.confirmStageNote>) => withSession(() => projectsApi.confirmStageNote(...args)),
   stageNoteReceipt: (...args: Parameters<typeof projectsApi.stageNoteReceipt>) => withSession(() => projectsApi.stageNoteReceipt(...args)),
+  stageTopic: (...args: Parameters<typeof projectsApi.stageTopic>) => withSession(() => projectsApi.stageTopic(...args)),
+  askStageTopic: (...args: Parameters<typeof projectsApi.askStageTopic>) => withSession(() => projectsApi.askStageTopic(...args)),
   coachStage: (...args: Parameters<typeof projectsApi.coachStage>) => withSession(() => projectsApi.coachStage(...args)),
   saveExecution: (...args: Parameters<typeof projectsApi.saveExecution>) => withSession(() => projectsApi.saveExecution(...args)),
   materials: (id:string)=>withSession(()=>projectsApi.materials(id)),

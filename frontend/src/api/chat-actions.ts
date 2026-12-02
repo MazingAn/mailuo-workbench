@@ -7,8 +7,9 @@ interface InterviewFields {
 }
 interface NoteFields {projectId:string; projectName:string; stepId:string; stageTitle:string; version:string; note:string}
 export type ContractProjectDraft = {kind:'CONTRACT_PROJECT';fields:{contractId:string;contractTitle:string}}
+export type OfficeChatDraft = {kind:'OFFICE_REQUEST';fields:{source:string}}
 export type FixedActionDraft = {kind:'CRM_INTERVIEW';fields:InterviewFields} | {kind:'PROJECT_NOTE';fields:NoteFields}
-export type ActionDraft = FixedActionDraft | ContractProjectDraft
+export type ActionDraft = FixedActionDraft | ContractProjectDraft | OfficeChatDraft
 interface InterviewReceipt {customerId:string; interviewId:string; contactId:string; taskId:string; dueAt:string}
 export type ActionReceipt = {kind:'CRM_INTERVIEW';result:InterviewReceipt} | {kind:'PROJECT_NOTE';result:StageNoteReceipt}
 

@@ -6,6 +6,7 @@ import type { PositionBoard } from '../../api/position-workbench'
 import { errorMessage } from '../../api/workstation'
 import { positionWorkbench } from '../../application/position-workbench'
 import { viewer } from '../../application/session'
+import EmployeeMeetingNotices from './EmployeeMeetingNotices.vue'
 import { componentAction, componentIcon, orderedSections } from './workbench-presentation'
 
 const boards = shallowRef<PositionBoard[]>([]), id = ref(''), loading = ref(true), error = ref('')
@@ -28,7 +29,11 @@ async function load() {
     if (ticket === loadId) { boards.value = []; error.value = errorMessage(failure) }
   } finally { if (ticket === loadId) loading.value = false }
 }
-watch(viewer, a => { if (a) void load() }, {immediate:true})
+watch(() => viewer.value?.employeeId, employee => {
+  ++loadId
+  boards.value = []; id.value = ''; error.value = ''
+  if (employee) void load()
+}, {immediate:true})
 onBeforeUnmount(() => { ++loadId })
 </script>
 
@@ -52,6 +57,12 @@ onBeforeUnmount(() => { ++loadId })
     <p v-else-if="loading" class="board-state" role="status">正在核对当前任职和业务权限…</p>
     <template v-else-if="current">
       <p v-if="!current.positionId" class="board-state">当前没有有效岗位任职，可使用以下基础入口。</p>
+      <nav v-if="current.employeeTools?.length" class="personal-links" aria-label="员工日常办公">
+        <RouterLink v-for="tool in current.employeeTools" :key="tool.id" :to="{name:tool.route}" :title="tool.description">
+          <component :is="componentIcon(tool.id)" aria-hidden="true" />{{ tool.label }}
+        </RouterLink>
+      </nav>
+      <EmployeeMeetingNotices />
       <nav v-if="groups.length" class="board-cards" aria-label="岗位业务组件">
         <section v-for="group in groups" :key="group.cards[0].id" :class="['board-group',group.tools?'board-tools':'board-business']" :aria-label="group.tools?'常用工具':'业务组件'">
           <h2 v-if="group.tools && group===groups.find(section=>section.tools)"><button type="button" :aria-controls="toolsControl" :aria-expanded="toolsOpen" @click="toolsOpen=!toolsOpen">
@@ -73,6 +84,10 @@ onBeforeUnmount(() => { ++loadId })
 </template>
 
 <style scoped>
+.personal-links {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 20px;padding:0 0 14px;border-bottom:1px solid var(--mw-line)}
+.personal-links a {display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:2px 5px;color:var(--mw-ink);text-decoration:none;border-radius:5px;font-size:14px}
+.personal-links a:hover,.personal-links a:focus-visible {color:var(--board-blue);background:var(--board-tint)}
+.personal-links svg {width:17px;height:17px}
 .position-board {--board-blue:var(--action-accent,light-dark(#2459ea,#91b1ff));--board-tint:light-dark(#eef3ff,#243149);--board-hover:light-dark(#f0f3f8,#29303b);container:board / inline-size;box-sizing:border-box;max-width:1480px;margin:auto;padding:clamp(22px,2.3vw,36px) 0 30px;color:var(--mw-ink)}
 .board-heading,.board-identity,.board-icon,.board-tools h2 button,.board-empty {display:flex;align-items:center}
 .board-heading {flex-wrap:wrap;gap:12px clamp(18px,2.6vw,46px);margin-bottom:clamp(26px,3vw,49px)}

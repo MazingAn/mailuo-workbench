@@ -265,9 +265,8 @@ function useSuggestion() {
 
 
     <details v-show="activePanel === 'identity'" id="contract-review-fields" class="contract-section contract-review-fields" tabindex="-1"
-      data-review-section="identity"
-      open>
-      <summary>合同信息 <span class="contract-section-note">当事方、签订日期与金额</span></summary>
+      data-review-section="identity">
+      <summary>合同信息 <span class="contract-section-note">{{ draft.title || '填写合同名称与签约信息' }}<template v-if="formattedAmount"> · {{ currencySymbol(draft.content.currency) }}{{ formattedAmount }}</template></span></summary>
     <div class="mw-editable-title">
       <div class="contract-fact-caption"><span>合同名称</span>
         <ContractConfirm label="合同标题" show-label :confirmed="verified('title')" :disabled="disabled || !draft.title.trim()" @toggle="toggleConfirmation('title')" />

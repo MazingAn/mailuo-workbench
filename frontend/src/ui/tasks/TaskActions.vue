@@ -4,6 +4,7 @@ import { ElButton,ElDropdown,ElDropdownItem,ElDropdownMenu } from 'element-plus'
 import { Archive,ArchiveRestore,Check,Clock,Ellipsis,FileCheck2,RotateCcw,Trash2 } from 'lucide-vue-next'
 import type { TaskOperation,WorkTask } from '../../api/work-tasks'
 import { isReminder } from '../../application/work-tasks'
+import { governanceTaskLocation } from '../../application/project-governance'
 
 const props=defineProps<{task:WorkTask;busy:boolean;canOpenContract:boolean}>()
 const emit=defineEmits<{change:[operation:TaskOperation];inspect:[]}>()
@@ -20,7 +21,8 @@ function activate(action:Action){if(action==='inspect')emit('inspect');else emit
 </script>
 <template>
   <div class="task-actions">
-    <RouterLink v-if="task.projectId" class="design-task-link" :to="{name:'project-detail',params:{id:task.projectId},query:{step:'design',task:task.id,rdRole:'developer'}}">办理研发任务</RouterLink>
+    <RouterLink v-if="task.governance" class="design-task-link" :to="governanceTaskLocation(task.governance.projectId,task.governance.itemId)">{{task.governance.projectArchived || task.governance.status==='DONE'?'查看项目任务':'办理项目任务'}}</RouterLink>
+    <RouterLink v-else-if="task.projectId" class="design-task-link" :to="{name:'project-detail',params:{id:task.projectId},query:{step:'design',task:task.id,rdRole:'developer'}}">办理研发任务</RouterLink>
     <ElButton v-else size="small" :disabled="busy" class="task-primary-action" @click="activate(available[0])">
       <component :is="icons[available[0]]" :size="14" aria-hidden="true" />{{labels[available[0]]}}
     </ElButton>

@@ -37,6 +37,38 @@ public final class MongoMeetings implements MeetingStore, DirectoryReferenceGuar
     return records.find(eq("members", id)).sort(Indexes.descending("startAt", "_id")).skip(offset)
         .limit(limit).map(this::decode).into(new ArrayList<>());
   }
+  public List<mailuo.workbench.business.meetings.api.MeetingFile.PublishedMinutes> recentMinutes(String member) {
+    var result = new ArrayList<mailuo.workbench.business.meetings.api.MeetingFile.PublishedMinutes>();
+    var selection = and(eq("members", member), or(eq("meetingStatus", "CONFIRMED"), exists("meetingStatus", false)));
+    // Older records have no summary projection. Decode them only after filtering by membership.
+    try (var cursor = records.find(selection).sort(Indexes.descending("startAt", "_id"))
+        .projection(new Document("topic", 1).append("startAt", 1).append("minuteExcerpt", 1)
+            .append("actionOwners", 1).append("meetingStatus", 1)).batchSize(8).iterator()) {
+      while (cursor.hasNext() && result.size() < 3) {
+        var row = cursor.next();
+        var id = row.getString("_id");
+        String excerpt = row.getString("minuteExcerpt");
+        List<String> owners = row.getList("actionOwners", String.class, List.of());
+        if (row.getString("meetingStatus") == null) {
+          var legacy = records.find(and(eq("_id", id), eq("members", member))).first();
+          if (legacy == null) continue;
+          var meeting = decode(legacy);
+          if (meeting.status() != Status.CONFIRMED || meeting.minutes() == null) continue;
+          excerpt = excerpt(meeting.minutes().summary());
+          owners = meeting.assignments().stream().map(a -> a.action().ownerId()).toList();
+        }
+        int mine = (int) owners.stream().filter(member::equals).count();
+        result.add(new mailuo.workbench.business.meetings.api.MeetingFile.PublishedMinutes(id, row.getString("topic"),
+            row.getDate("startAt").toInstant(), excerpt, mine));
+      }
+    }
+    return List.copyOf(result);
+  }
+  private static String excerpt(String value) {
+    if (value == null) return "";
+    return value.codePointCount(0, value.length()) > 140 ? value.substring(0, value.offsetByCodePoints(0, 140)) + "…" : value;
+  }
+
   public Optional<TaskSource> confirmedTaskSource(String taskId, String member) {
     var row = records.find(and(eq("confirmedTasks", taskId), eq("members", member)))
         .projection(new Document("topic", 1)).first();
@@ -80,6 +112,11 @@ public final class MongoMeetings implements MeetingStore, DirectoryReferenceGuar
         .append("startAt", Date.from(record.startAt())).append("endAt", Date.from(record.endAt()))
         .append("version", record.version()).append("data", json.writeValueAsString(record))
         .append("taskOrganizations", record.assignments().stream().map(MeetingRecord.Assignment::organizationId).distinct().toList());
+    row.append("meetingStatus", record.status().name());
+    if (record.status() == Status.CONFIRMED && record.minutes() != null) {
+      row.append("minuteExcerpt", excerpt(record.minutes().summary()))
+          .append("actionOwners", record.assignments().stream().map(a -> a.action().ownerId()).toList());
+    }
     if (expected > 0) return records.replaceOne(and(eq("_id", record.id()), eq("version", expected)), row).getMatchedCount() == 1;
     try { records.insertOne(row); return true; }
     catch (MongoWriteException e) { if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) return false; throw e; }

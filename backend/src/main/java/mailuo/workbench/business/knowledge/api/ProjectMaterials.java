@@ -11,7 +11,16 @@ public final class ProjectMaterials {
     }
   }
   public record Document(String id,String projectId,long version,String filename,String title,String section,String summary,
-      String excerpt,List<String> tags,String extractionNote,String uploadedBy,Instant uploadedAt) {
+      String excerpt,List<String> tags,String extractionNote,String uploadedBy,Instant uploadedAt,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Long sizeBytes) {
+    public Document(String id,String projectId,long version,String filename,String title,String section,String summary,
+        String excerpt,List<String> tags,String extractionNote,String uploadedBy,Instant uploadedAt) {
+      this(id,projectId,version,filename,title,section,summary,excerpt,tags,extractionNote,uploadedBy,uploadedAt,null);
+    }
+    public Document withSize(Long size) {
+      return java.util.Objects.equals(size, sizeBytes) ? this : new Document(id,projectId,version,filename,title,
+          section,summary,excerpt,tags,extractionNote,uploadedBy,uploadedAt,size);
+    }
     public Document { tags=tags==null?List.of():List.copyOf(tags); }
     public boolean financeTagged() {
       return tags.stream().map(String::strip)

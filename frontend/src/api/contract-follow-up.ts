@@ -46,7 +46,7 @@ export interface FollowUpPlan {
 import type { WorkTask } from './work-tasks'
 export type { WorkTask } from './work-tasks'
 export interface FollowUpActualAction { type: 'record_actual'; nodeId: string; label: string; date: string | null; evidence: string }
-export interface FollowUpMessage { pendingQuestion?: PendingQuestion | null; question: string; answer: string; recordedAt: string | null; references?:ResourceRef[]; actions?: FollowUpActualAction[] | null }
+export interface FollowUpMessage { cards?: unknown; pendingQuestion?: PendingQuestion | null; question: string; answer: string; recordedAt: string | null; references?:ResourceRef[]; actions?: FollowUpActualAction[] | null }
 
 export const followUpApi = {
   read: (id: string) => command<FollowUpPlan>('read_contract_follow_up', { id }),
@@ -56,6 +56,6 @@ export const followUpApi = {
     command<FollowUpPlan>('save_follow_up_date', { id, nodeId, planned, date, evidence, expectedVersion, requestId }),
   myTasks: () => command<{ active: WorkTask[]; history: WorkTask[] }>('read_my_work_tasks'),
   ask: (id: string, question: string, references:ResourceRef[]=[],progress?:(event:ReplyEvent)=>void,expectedQuestionId?:string) =>
-    replyCommand<{ pendingQuestion?: PendingQuestion | null; text: string; modelName: string;references?:ResourceRef[]; actions?: FollowUpActualAction[] | null }>('ask_contract_follow_up', { id, question,references,expectedQuestionId },progress),
+    replyCommand<{ cards?: unknown; pendingQuestion?: PendingQuestion | null; text: string; modelName: string;references?:ResourceRef[]; actions?: FollowUpActualAction[] | null }>('ask_contract_follow_up', { id, question,references,expectedQuestionId },progress),
   history: (id: string) => command<FollowUpMessage[]>('read_contract_follow_up_questions', { id }),
 }

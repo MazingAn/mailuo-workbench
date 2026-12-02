@@ -181,6 +181,10 @@ public final class ModelGateway implements mailuo.workbench.ai.modelgateway.api.
     return store.usage(person, days);
   }
 
+  public List<ModelStore.DailyQuota> personalQuotas(Actor actor) {
+    return store.personalQuotas(actor.employeeId());
+  }
+
   public Report companyUsage(Actor actor, java.time.LocalDate from, java.time.LocalDate to) {
     access.require(actor,"models.manage",null,null);
     var range = new Range(from,to);

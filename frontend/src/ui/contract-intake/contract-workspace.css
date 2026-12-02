@@ -117,7 +117,7 @@
 .contract-payment-summary .mw-payment-item .contract-mark{margin-left:0}
 .contract-next-checks .contract-evidence { font-size: 11px; margin-top: 3px; color: var(--muted); }
 
-.chat-welcome-navigation { margin-top: var(--space-2); display: flex; align-items: center; gap: 5px; }
+.chat-welcome-navigation { margin-top: var(--space-2); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; }
 .chat-welcome-navigation .el-button { font-size: 12px; color: var(--muted); }
 
 .workspace[data-layout=review] .contract-conversation-main > .chat-thread, .workspace[data-layout=review] .contract-composer-dock { padding-inline: 25px; }
@@ -131,7 +131,11 @@
 .contract-composer-note { display: block; text-align: center; color: var(--muted); font-size: 11px; margin-top: 9px; }
 .contract-attachment-button { min-height: 27px; }
 .workspace[data-layout=review] .contract-working-editor{--contract-card-padding:14px}
-.contract-review-fields > summary{display:none}
+.contract-review-fields > summary {
+  display:list-item; cursor:pointer; padding-block:6px; font-weight:600; overflow-wrap:anywhere;
+}
+.contract-review-fields[open] > summary { margin-bottom:8px; }
+.contract-review-fields > summary .contract-section-note { font-weight:400; }
 .contract-working-footer .el-button--primary{font-size:13px;padding-inline:10px;gap:6px}
 .contract-working-footer .el-button--primary svg{width:13px;height:13px}
 .contract-worksheet .contract-mark-label.el-button{width:auto;height:20px;min-height:20px;gap:var(--space-1);padding:0;font-size:11px;white-space:nowrap}

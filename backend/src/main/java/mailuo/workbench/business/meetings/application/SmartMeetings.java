@@ -73,6 +73,9 @@ public final class SmartMeetings {
     return store.addBlock(actor.employeeId(), new CalendarBlock(text(block.id(), "日历编号", 160), title, block.startAt(), block.endAt()));
   }
   public void removeBlock(Actor actor, String id) { store.removeBlock(actor.employeeId(), text(id, "日历编号", 160)); }
+  public List<PublishedMinutes> publishedToMe(Actor actor) {
+    return store.recentMinutes(actor.employeeId());
+  }
   public List<Meeting> listMine(Actor actor, int offset, int limit) {
     if (offset < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("会议分页无效");
     return store.forMember(actor.employeeId(), offset, limit).stream().map(m -> view(actor, m)).toList();

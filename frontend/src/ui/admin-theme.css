@@ -1,6 +1,6 @@
 .admin-theme {
   --el-font-size-base: 14px;
-  --el-border-radius-base: 8px;
+  --el-border-radius-base: var(--control-radius);
   --admin-glass-floating: rgb(255 255 252 / 96%);
   --admin-glass-filter: blur(16px) saturate(110%);
   --admin-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 86%);
@@ -23,7 +23,7 @@
   align-items: center;
   gap: var(--space-2) var(--admin-gutter);
   flex: none;
-  padding: var(--space-7) 0 var(--space-6);
+  padding: var(--space-4) 0 var(--space-3);
   background: var(--el-bg-color);
 }
 
@@ -289,12 +289,12 @@
 .admin-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--form-gap);
+  gap: var(--form-gap) var(--space-4);
 }
 
-.admin-form .el-form-item { margin-bottom: 0; }
+.admin-form .el-form-item, .admin-theme .admin-form-grid > .el-form-item { margin-bottom: 0; }
 .admin-form .el-form-item__content { min-width: 0; }
-.admin-theme .admin-form.el-form--label-top .el-form-item__label { margin-bottom: 6px; font-weight: 500; line-height: 20px; }
+.admin-theme .el-form--label-top .el-form-item > .el-form-item__label { margin-bottom: var(--field-label-gap); font-weight: 550; line-height: 20px; height: auto; }
 .admin-theme .el-form--label-top .el-form-item__label { font-size: 13px; color: var(--el-text-color-secondary); }
 .admin-theme .el-input__wrapper, .admin-theme .el-select__wrapper { box-shadow: 0 0 0 1px var(--el-border-color) inset; }
 .admin-filter-toolbar :is(.el-input__wrapper, .el-select__wrapper) { background: var(--surface); }
@@ -340,3 +340,13 @@
 .admin-theme .el-form-item__content > :is(.el-input, .el-select, .el-select-v2, .el-date-editor, .el-input-number) { min-width: 0; max-width: 100%; }
 .admin-form-grid > *, .admin-toolbar > *, .admin-filter-toolbar > * { min-width: 0; }
 @media (max-width: 650px) { .admin-theme { --overlay-padding: 16px; --page-gutter: 16px; } }
+
+.admin-page-toolbar .admin-toolbar.mw-page-heading {
+  padding-block:var(--space-4) var(--space-3);
+  gap:var(--space-2) var(--space-4);
+}
+.admin-page-toolbar .mw-page-heading h1.admin-heading {
+  display:flex; align-items:center; gap:var(--space-2); margin:0; font-size:20px; line-height:28px; font-weight:600;
+}
+.admin-page-toolbar .admin-title-icon { width:18px; height:18px; flex:none; }
+.admin-theme .admin-form-grid > .el-form-item.is-error { margin-bottom:0; }

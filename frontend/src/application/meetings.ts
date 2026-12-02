@@ -12,6 +12,7 @@ export const meetings = {
   budget: () => withSession(meetingApi.budget),
   updateBudget: (input:MeetingBudgetUpdate) => metered(()=>meetingApi.updateBudget(input)),
   taskSource: (id:string) => withSession(()=>meetingApi.taskSource(id)),
+  published: () => withSession(meetingApi.published),
   list: (offset = 0) => withSession(()=>meetingApi.list(offset)),
   calendar: (from:string,to:string) => withSession(()=>meetingApi.calendar(from,to)),
   addBusy: (input:CalendarEntry) => withSession(()=>meetingApi.addBusy(input)),

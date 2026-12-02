@@ -15,7 +15,7 @@ import { withSessionActor, workstationTurns } from './workstation-turns.mjs'
 import { registerContractTools } from './contract-tools.mjs'
 import { conversationMessages, toolChunks } from './model-bridge.mjs'
 import { contractBatchReply, dialoguePrompt, dialogueReply } from './contract-dialogue.mjs'
-import { followUpPrompt } from './contract-follow-up-actions.mjs'
+import { datedStatements, followUpPrompt, requestsActualReview } from './contract-follow-up-actions.mjs'
 
 const input = createInterface({ input: stdin, crlfDelay: Infinity })[Symbol.asyncIterator]()
 const send = frame => stdout.write(JSON.stringify(frame) + '\n')
@@ -51,8 +51,9 @@ function contractModelMessages(options) {
   return conversationMessages({...options, messages}).map(message => {
     if (message.role !== 'user') return message
     const input = dialogueInput(message.content)
-    if (!Object.hasOwn(input,'contextReceipt')) return message
+    if (!Object.hasOwn(input,'contextReceipt') && !input.allowActualForms) return message
     const {contextReceipt, ...data} = input
+    if (data.allowActualForms) data.datedStatements = datedStatements(data.question)
     return {...message,content:JSON.stringify(data)}
   })
 }
@@ -83,11 +84,12 @@ function previousSources(events) {
 class TauriModelAdapter extends LlmAdapter {
   calls = 0
 
-  constructor(mode, workstationReply, actor) {
+  constructor(mode, workstationReply, actor, reviewActuals) {
     super()
     this.mode = mode
     this.workstationReply = workstationReply
     this.actor = actor
+    this.reviewActuals = reviewActuals
   }
 
   async resolveModel(provider, model) {
@@ -104,7 +106,8 @@ class TauriModelAdapter extends LlmAdapter {
     }
     if (['chat','general','intent','interpret-pending'].includes(this.mode)) {
       const messages = this.mode === 'chat' ? contractModelMessages(options) : conversationMessages(options)
-      send({ type: 'conversation-model', messages: withSessionActor(messages,this.actor), tools: options.tools ?? [] })
+      send({ type: 'conversation-model', messages: withSessionActor(messages,this.actor), tools: options.tools ?? [],
+        ...(this.reviewActuals && { reviewActuals:true }) })
     } else {
       const message = options.messages.findLast(item => item.role === 'user')
       if (!message || message.content.some(block => block.type !== 'text')) throw new Error('Expected OCR text')
@@ -273,7 +276,7 @@ async function run(request) {
     await ctx.plugin(AgentLoop, { agents: [] })
     const provider = workstation ? 'mailuo-workstation-result' : 'workstation'
     ctx.llm.registerAdapter([provider], new TauriModelAdapter(request.type, workstationReply,
-      general || request.type === 'chat' ? request.actor : undefined))
+      general || request.type === 'chat' ? request.actor : undefined, requestsActualReview(turnInput)))
     const model = { provider, model: workstation ? 'business-query' : request.model }
     const agent = general && request.history?.length
       ? (await ctx.agents.create({ sessionId: id, agentOptions: model, seed: committedSession(id, request.history).snapshotEvents() })).agent

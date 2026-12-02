@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import { CalendarRange, ChevronRight, Plus, RefreshCw, Sparkles, ListChecks, ArrowRight, AudioLines, Clock3, CheckCircle2, FileText, Search } from 'lucide-vue-next'
+import { viewer } from '../../application/session'
+import { personalMeetingReview } from '../../application/meeting-personal-review'
 import type { Meeting } from '../../api/meetings'
 import { errorMessage } from '../../api/workstation'
 import { displayTime, meetingStatus, meetings } from '../../application/meetings'
@@ -12,9 +14,17 @@ import PersonalCalendar from './PersonalCalendar.vue'
 import './meetings.css'
 const router=useRouter(), rows=ref<Meeting[]>([]), loading=ref(false), error=ref(''), planning=ref(false), filter=ref('')
 const showCalendar=ref(false), hasMore=ref(false)
-const tabs=[['','全部'],['SCHEDULED','待开始'],['IN_PROGRESS','进行中'],['DRAFT','待确认'],['CONFIRMED','已派发']]
+const tabs=[['','全部'],['PERSONAL','与我有关'],['SCHEDULED','待开始'],['IN_PROGRESS','进行中'],['DRAFT','待确认'],['CONFIRMED','已派发']]
 const tab=ref('')
-const shown=computed(()=>rows.value.filter(m=>m.topic.includes(filter.value.trim()) && (!tab.value || m.status===tab.value || (tab.value==='DRAFT' && m.status==='CONFIRMING'))))
+const personal = computed(() => new Map(rows.value.map(m => [m.id, personalMeetingReview(m,viewer.value?.employeeId)])))
+const shown = computed(() => rows.value.filter(m => {
+  if (!m.topic.includes(filter.value.trim())) return false
+  if (tab.value === 'PERSONAL') {
+    const review = personal.value.get(m.id)
+    return !!review && (review.mine.length > 0 || review.mentions.length > 0)
+  }
+  return !tab.value || m.status === tab.value || (tab.value === 'DRAFT' && m.status === 'CONFIRMING')
+}))
 const focus=computed(()=>rows.value.find(m=>m.status==='DRAFT') ?? rows.value.find(m=>m.status==='IN_PROGRESS'))
 const todayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'})
 const today=computed(()=>rows.value.filter(m=>todayKey.format(new Date(m.startAt))===todayKey.format(new Date())).sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt)))
@@ -59,7 +69,7 @@ onMounted(load)
             <p v-else-if="loading" role="status" class="meeting-empty">正在读取会议…</p>
             <p v-else-if="!shown.length" class="meeting-empty">{{filter?'没有匹配的会议':'暂无会议'}}</p>
             <RouterLink v-for="item in shown" :key="item.id" :to="{name:'meeting-detail',params:{id:item.id}}" class="meeting-list-link">
-              <span class="meeting-tile" :data-status="item.status"><component :is="tile(item.status)"/></span><div><strong>{{item.topic}}</strong><small>{{displayTime(item.startAt)}} — {{clock.format(new Date(item.endAt))}}<template v-if="hostName(item)"> · {{hostName(item)}}</template> · {{new Set([item.hostId,...item.participantIds]).size}} 人</small></div>
+              <span class="meeting-tile" :data-status="item.status"><component :is="tile(item.status)"/></span><div><strong>{{item.topic}}</strong><small>{{displayTime(item.startAt)}} — {{clock.format(new Date(item.endAt))}}<template v-if="hostName(item)"> · {{hostName(item)}}</template> · {{new Set([item.hostId,...item.participantIds]).size}} 人</small><small v-if="personal.get(item.id)?.mine.length">派给我 {{personal.get(item.id)?.mine.length}} 项待办</small><small v-if="personal.get(item.id)?.mentions.length">原文含我姓名 {{personal.get(item.id)?.mentions.length}} 段</small></div>
               <span class="meeting-status" :data-status="item.status">{{meetingStatus[item.status]}}</span><ChevronRight :size="15"/></RouterLink>
             <ElButton v-if="hasMore" :loading="loading" @click="load(true)">加载更多会议</ElButton>
           </div>

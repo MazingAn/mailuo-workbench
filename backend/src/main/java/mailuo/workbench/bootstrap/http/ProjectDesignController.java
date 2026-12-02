@@ -24,6 +24,14 @@ public final class ProjectDesignController {
   @GetMapping public View open(HttpServletRequest r,@PathVariable String id) {
     return work.open(actor(r),id);
   }
+  @GetMapping("/topics/{mode}")
+  public java.util.List<TopicTurn> topic(HttpServletRequest r,@PathVariable String id,@PathVariable String mode) {
+    return work.topic(actor(r),id,mode);
+  }
+  @PutMapping("/topics/{mode}")
+  public TopicTurn addTurn(HttpServletRequest r,@PathVariable String id,@PathVariable String mode,@RequestBody TopicEdit edit) {
+    return writer.call(()->work.addTurn(actor(r),id,mode,edit));
+  }
   @GetMapping("/documents/{version}")
   public Document revision(HttpServletRequest r,@PathVariable String id,@PathVariable long version) {
     return work.revision(actor(r),id,version);

@@ -57,7 +57,8 @@ impl Batch {
 #[serde(tag = "type", rename_all = "kebab-case")]
 enum Frame {
     Model { input: String },
-    ConversationModel { messages: Vec<Value>, #[serde(default)] tools: Vec<Value> },
+    ConversationModel { messages: Vec<Value>, #[serde(default)] tools: Vec<Value>,
+        #[serde(default, rename = "reviewActuals")] review_actuals: bool },
     PendingDecision { selection: Option<desktop_turns::Selection> },
     PendingInterpretation { decision: desktop_turns::PendingAction },
     PublishedProjection { projection: Value },
@@ -275,15 +276,22 @@ pub async fn ask_contract_harness(
 async fn run_conversation(api: &JavaApi, root: PathBuf, session: String, input: Value, model: DirectModel<'_>, generation: u64,sink:&mut ReplySink) -> Result<Value, ApiError> {
     let mut worker = Worker::start()?;
     let mut used_refs=input["references"].as_array().cloned().unwrap_or_default();
+    let mut awaiting_review = false;
     send_frame(&mut worker.writer, json!({ "type": "chat", "root": root, "session": session,
         "model": model.model(), "input": input.to_string(), "actor": session_actor(api,generation).await? })).await?;
     for _ in 0..7 {
         match read_frame(&mut worker.reader).await? {
-            Frame::ConversationModel { messages, tools } => {
+            Frame::ConversationModel { messages, tools, review_actuals } => {
                 ensure_session(api, generation).await?;
                 let messages=crate::resource_commands::filter_messages(api,messages,generation).await?;
                 used_refs=crate::resource_commands::conversation_sources(&messages)?;
-                let reply = if sink.enabled(){model.conversation_stream(messages,tools,sink).await?}else{model.conversation(messages, tools).await?};
+                awaiting_review |= review_actuals;
+                let reply = if sink.enabled() && !awaiting_review {
+                    model.conversation_stream(messages,tools,sink).await?
+                } else {
+                    sink.status("thinking")?;
+                    model.conversation(messages,tools).await?
+                };
                 ensure_session(api, generation).await?;
                 let text=if reply.tool_calls.is_empty(){crate::resource_commands::stamp_reply(&reply.text,&used_refs)}else{reply.text};
                 if !reply.tool_calls.is_empty(){sink.next_step()?;}
@@ -294,6 +302,7 @@ async fn run_conversation(api: &JavaApi, root: PathBuf, session: String, input: 
                 ensure_session(api, generation).await?;
                 let refs=used_refs;
                 crate::resource_commands::require_available(api,&refs,generation).await?;
+                if awaiting_review { sink.consume(&turn.to_string())?; }
                 let mut turn=turn;turn["references"]=json!(refs);return Ok(turn);
             }
             _ => return Err(worker_error()),
@@ -348,7 +357,7 @@ pub(crate) async fn readonly_reply(api: &JavaApi, session: &str, model: &str, qu
     let mut worker = Worker::start()?;
     send_frame(&mut worker.writer, json!({"type":"general","session":session,"model":model,
         "input":input,"history":history,"guidance":guidance,"actor":session_actor(api,generation).await?})).await?;
-    let Frame::ConversationModel { messages, tools } = read_frame(&mut worker.reader).await? else { return Err(worker_error()); };
+    let Frame::ConversationModel { messages, tools, .. } = read_frame(&mut worker.reader).await? else { return Err(worker_error()); };
     if !tools.is_empty() || messages.len() > 100 || messages.last().is_none_or(|m| m["role"] != "user" || m["content"] != input) {
         return Err(worker_error());
     }
@@ -388,7 +397,7 @@ pub(crate) async fn follow_up_conversation(app: &AppHandle, api: &JavaApi, id: &
         let session = ScopedSession { scene: Scene::FollowUp, id, root, session, generation };
         let (turn, model_name) = session.respond(app,api,question,references.unwrap_or_default(),expected_question_id.as_deref(),facts,&mut sink).await?;
         sink.finish()?;
-        return Ok(json!({ "text": turn["answer"], "modelName": model_name, "origin":turn["origin"],"references":turn["references"],"actions":turn["actions"],"pendingQuestion":turn["pendingQuestion"] }));
+        return Ok(json!({ "text": turn["answer"], "modelName": model_name, "origin":turn["origin"],"references":turn["references"],"actions":turn["actions"],"cards":turn["cards"],"pendingQuestion":turn["pendingQuestion"] }));
     }
     let (mut turns, pending) = local_history(&root, &session).await?;
     if let Some(last) = turns.last_mut() {
@@ -402,7 +411,7 @@ pub(crate) async fn follow_up_conversation(app: &AppHandle, api: &JavaApi, id: &
         }
         history.extend(JavaApi::json::<Vec<Value>>(api.get_for_session(&format!("{path}/follow-up/questions"), generation).await?).await?);
     }
-    history.extend(turns.into_iter().map(|turn| json!({ "question": turn["question"], "answer": turn["answer"], "origin":turn["origin"],"references":turn["references"],"actions":turn["actions"],"pendingQuestion":turn["pendingQuestion"], "recordedAt": null })));
+    history.extend(turns.into_iter().map(|turn| json!({ "question": turn["question"], "answer": turn["answer"], "origin":turn["origin"],"references":turn["references"],"actions":turn["actions"],"cards":turn["cards"],"pendingQuestion":turn["pendingQuestion"], "recordedAt": null })));
     ensure_session(api, generation).await?;
     Ok(json!(crate::resource_commands::filter_turns(api,&history,generation).await?))
 }

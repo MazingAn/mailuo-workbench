@@ -9,7 +9,7 @@ export interface WorkbenchEditor {
 }
 export interface PositionBoard {
   positionId: string | null; positionName: string; departmentName: string | null
-  templateName: string; configured: boolean; components: WorkbenchCard[]
+  templateName: string; configured: boolean; components: WorkbenchCard[]; employeeTools?: WorkbenchCard[]
 }
 export interface AssignedCustomer { id: string; name: string; role: string; organizationName: string }
 export interface FollowUpInput { requestId: string; subject: string; outcome: string; nextStep: string }

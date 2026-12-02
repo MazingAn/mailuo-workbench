@@ -102,6 +102,13 @@ public final class ModelController {
     return gateway.usage(actor, actor.employeeId(), 30);
   }
 
+  @GetMapping("/api/v1/me/model-budget")
+  public Map<String,Object> myBudget(HttpServletRequest request) {
+    var actor = actor(request);
+    return Map.of("administrator", actor.superAdmin(), "quotas", gateway.personalQuotas(actor),
+        "usage", gateway.usage(actor, actor.employeeId(), 30));
+  }
+
   @GetMapping("/api/v1/admin/models/company-usage")
   public ModelAccounting.Report companyUsage(HttpServletRequest r,
       @RequestParam(required=false) java.time.LocalDate from,@RequestParam(required=false) java.time.LocalDate to) {

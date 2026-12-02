@@ -18,11 +18,15 @@ public final class ProjectController {
   private final ExecuteProjects execution;
   private final Identity identity;
   private final WorkstationDirectoryWriter writer;
-  public ProjectController(Projects projects, ProjectTemplates templates, ExecuteProjects execution, Identity identity, WorkstationDirectoryWriter writer) {
-    this.projects = projects; this.templates = templates; this.identity = identity; this.writer = writer;
+  private final ProjectDesignWork design;
+  public ProjectController(ProjectDesignWork design,Projects projects, ProjectTemplates templates, ExecuteProjects execution, Identity identity, WorkstationDirectoryWriter writer) {
+    this.design=design; this.projects = projects; this.templates = templates; this.identity = identity; this.writer = writer;
     this.execution = execution;
   }
   private Actor actor(HttpServletRequest r) { return identity.currentActor(BearerSessionToken.from(r.getHeader("Authorization"))); }
+  @GetMapping("/design-topics/recent") public List<mailuo.workbench.business.projects.api.ProjectDesign.RecentTopic> recentTopics(HttpServletRequest r) {
+    return design.recentTopics(actor(r));
+  }
   @GetMapping("/templates") public List<Template> templates(HttpServletRequest r) { actor(r); return templates.list(); }
   @GetMapping("/context") public Context context(HttpServletRequest r) { return projects.context(actor(r)); }
   @GetMapping("/by-contract/{contractId}/execution") public List<LinkedProgress> forContract(

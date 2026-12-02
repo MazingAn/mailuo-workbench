@@ -30,6 +30,10 @@ public class ProjectConfiguration {
     return new ProjectDesignWork(projects,execution,directory,documents,tasks,clock);
   }
   @Bean MongoProjects projectStore(MongoDatabase database, JsonMapper json) { return new MongoProjects(database, json); }
+  @Bean MyProjects myProjects(ProjectStore projects, ProjectExecutionStore plans,
+      mailuo.workbench.platform.task.api.ProjectTaskAssignments tasks, DirectoryRoster directory, GovernProjects governance) {
+    return new MyProjects(projects, plans, tasks, directory, governance);
+  }
   @Bean MongoProjectExecution projectExecutionStore(MongoDatabase database,JsonMapper json){return new MongoProjectExecution(database,json);}
   @Bean ExecuteProjects executeProjects(Projects projects,ProjectExecutionStore store,ResourceAccess access,DirectoryRoster directory,Clock clock,
       @org.springframework.beans.factory.annotation.Value("${mailuo.projects.zone:Asia/Shanghai}") String zone){return new ExecuteProjects(projects,store,access,directory,clock.withZone(java.time.ZoneId.of(zone)));}

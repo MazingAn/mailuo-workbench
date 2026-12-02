@@ -10,7 +10,15 @@ import org.bson.Document;
 import tools.jackson.databind.json.JsonMapper;
 public final class MongoProjectExecution implements ProjectExecutionStore,DirectoryReferenceGuard {
   private final MongoCollection<Document> rows;private final JsonMapper json;
-  public MongoProjectExecution(MongoDatabase db,JsonMapper json){this.json=json;rows=db.getCollection("project_execution").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);}
+  public MongoProjectExecution(MongoDatabase db,JsonMapper json){
+    this.json=json;
+    rows=db.getCollection("project_execution").withReadPreference(ReadPreference.primary()).withWriteConcern(WriteConcern.MAJORITY);
+    rows.createIndex(com.mongodb.client.model.Indexes.ascending("people", "_id"));
+  }
+  public List<String> assignedAfter(String employeeId, String after, int limit) {
+    return rows.find(and(eq("people", employeeId), gt("_id", after))).sort(new Document("_id", 1))
+        .projection(new Document("_id", 1)).limit(limit).map(row -> row.getString("_id")).into(new ArrayList<>());
+  }
   public Optional<Plan> find(String id){return Optional.ofNullable(rows.find(eq("_id",id)).first()).map(row->json.readValue(row.getString("data"),Plan.class));}
   public java.util.stream.Stream<Plan> savedPlans() {
     var cursor = rows.find().projection(new Document("data", 1)).sort(new Document("_id", 1)).batchSize(100)

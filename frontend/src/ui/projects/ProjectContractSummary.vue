@@ -87,14 +87,15 @@ async function refresh() {
 <template>
   <section class="project-contract-summary" :class="{ 'compact': compact }" aria-label="已确认的合同摘要">
     <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-    <template v-if="current && !withheld">
-      <header class="project-contract-heading"><div><FileText :size="16" aria-hidden="true" /><h2>关联合同<span v-if="compact">（{{ summaries.length }}）</span></h2>
-        <span v-if="link">{{ link.role }}</span>
-        <small v-if="link && link.revision !== current.revision" class="project-contract-revision">合同已更新，关联待复核</small></div>
-        <ElSelect v-if="summaries.length > 1" :model-value="current.id" aria-label="切换已确认的合同" size="small" @update:model-value="selected = $event">
+
+      <header class="project-contract-heading"><div><FileText :size="16" aria-hidden="true" /><h2>关联合同<span v-if="!withheld">（{{ summaries.length }}）</span></h2>
+        <span v-if="link && !withheld">{{ link.role }}</span>
+        <small v-if="current && link && !withheld && link.revision !== current.revision" class="project-contract-revision">合同已更新，关联待复核</small></div>
+        <ElSelect v-if="!withheld && current && summaries.length > 1" :model-value="current.id" aria-label="切换已确认的合同" size="small" @update:model-value="selected = $event">
           <ElOption v-for="item in summaries" :key="item.id" :value="item.id" :label="item.title" /></ElSelect>
         <slot name="heading-actions" />
       </header>
+      <template v-if="current && !withheld">
       <div class="project-contract-title"><strong>{{ current.title }}</strong>
         <span v-if="displayContractNumber(current.number)">{{ displayContractNumber(current.number) }}</span>
         <ElButton link type="primary" :loading="checking" @click="openDetails(current)">查看合同详情</ElButton>
@@ -132,3 +133,14 @@ async function refresh() {
     </AdminDrawer>
   </section>
 </template>
+<style scoped>
+.project-contract-summary:not(.compact) .project-contract-heading { gap:8px; align-items:center; flex-wrap:wrap; padding-bottom:10px; border-bottom:1px solid var(--line); }
+.project-contract-summary:not(.compact) .project-contract-heading > :last-child:not(:first-child) { margin-left:auto; }
+.project-contract-heading h2 { font-size:16px; }
+.project-contract-summary:not(.compact) .project-contract-title { align-items:baseline; }
+.project-readable-contract :is(dl,dd) { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:520px) {
+ .project-readable-contract dl { grid-template-columns:minmax(0,1fr); gap:4px; }
+ .project-readable-contract dd { margin-bottom:9px; }
+}
+</style>

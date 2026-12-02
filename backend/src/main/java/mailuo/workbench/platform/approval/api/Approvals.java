@@ -31,6 +31,7 @@ public interface Approvals {
   }
 
   Optional<Request> find(String id);
+  Optional<Request> submission(String employeeId, String sopId, int version, String requestKey);
   List<Request> bySubmitter(String employeeId, int offset, int limit);
   List<Request> pending(Set<String> organizationIds, boolean all, String excludeSubmitter, int offset, int limit);
   Request decide(Actor reviewer, String id, boolean approve, String reason);

@@ -27,6 +27,11 @@ public final class ProjectMaterialsService {
     return store.list(project).stream().filter(visible).toList();
   }
   public void requireReadable(Actor actor,String project){read(actor,project);}
+  public Set<String> visibleIds(Actor actor, String projectId, Set<String> ids) {
+    if (ids.isEmpty()) return Set.of();
+    var allowed = visible(actor, Set.of(projectId));
+    return store.labels(projectId, ids).stream().filter(allowed).map(Document::id).collect(java.util.stream.Collectors.toSet());
+  }
   public List<Document> searchLabels(Actor actor,Set<String> projects,String query,int limit){
     return store.searchLabels(projects,query,limit,visible(actor,projects));
   }
@@ -77,7 +82,11 @@ public final class ProjectMaterialsService {
     }
     return new Detail(stored.document(), null);
   }
-  public InputStream original(Actor actor,String project,String id)throws IOException{return originals.openVerified(readableDocument(actor,project,id).original());}
+  public InputStream original(Actor actor,String project,String id)throws IOException{
+    var original = readableDocument(actor,project,id).original();
+    if (original == null) throw new IllegalStateException("原件校验信息缺失，无法读取归档原件");
+    return originals.openVerified(original);
+  }
   private String value(String v,int max,boolean required){if(v==null||v.isBlank()){if(required)throw new IllegalArgumentException("请补齐必要内容");return null;}if(v.length()>max||v.indexOf('\0')>=0)throw new IllegalArgumentException("内容过长或包含无效字符");return v.strip();}
   private void requireUpload(Actor actor, String project, String sourceContract) {
     var scope = projects.requireReadable(actor, project);
@@ -110,13 +119,13 @@ public final class ProjectMaterialsService {
         if (stored.isPresent()) {
           var previous = stored.get();
           var d = previous.document();
-          if (previous.original().equals(blob) && Objects.equals(input.sourceContractId(),previous.sourceContractId())
+          if (Objects.equals(previous.original(),blob) && Objects.equals(input.sourceContractId(),previous.sourceContractId())
               && d.filename().equals(input.filename()) && d.title().equals(title) && d.section().equals(input.section())
               && Objects.equals(summary,d.summary()) && tags.equals(d.tags())) return d;
           throw new IllegalStateException("同一归档请求的内容已有变化，请重新选择资料");
         }
       }
-      var result=new Document(documentId,project,1,input.filename(),title,input.section(),summary,extracted.text(),tags,extracted.note(),actor.employeeId(),clock.instant());
+      var result=new Document(documentId,project,1,input.filename(),title,input.section(),summary,extracted.text(),tags,extracted.note(),actor.employeeId(),clock.instant(),blob.size());
       store.insert(new ProjectMaterialsStore.Stored(result,blob,input.sourceContractId()));return result;
     };
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FormSections from '../primitives/FormSections.vue'
 import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {ReceiptText} from 'lucide-vue-next'
 import {onBeforeRouteLeave,onBeforeRouteUpdate,useRoute,useRouter} from 'vue-router'
@@ -15,6 +16,8 @@ import AdminDialog from '../primitives/AdminDialog.vue'
 import ResourceLookup from '../primitives/ResourceLookup.vue'
 import {confirmAction} from '../primitives/confirm-action'
 import '../primitives/business-records.css'
+
+const section = ref('票面')
 
 const route=useRoute(),router=useRouter()
 const context=shallowRef<InvoiceContext>(),view=shallowRef<InvoiceView>(),rows=ref<InvoiceEntry[]>([]),sources=ref<InvoiceSource[]>([])
@@ -42,7 +45,7 @@ async function load(){
     else{const result=await actions.get(routeId.value);if(token===sequence)apply(result)}
   }catch(failure){if(token===sequence)error.value=errorMessage(failure)}finally{if(token===sequence)loading.value=false}
 }
-watch(()=>route.fullPath,()=>{offset.value=0;notice.value='';void load()},{immediate:true})
+watch(()=>route.fullPath,()=>{offset.value=0;notice.value='';section.value='票面';void load()},{immediate:true})
 async function previewLinks(){
   const token=++linkSequence,current=sequence;error.value=''
   try{const result=await actions.preview(data.value.links);if(token!==linkSequence||current!==sequence)return;sources.value=result
@@ -99,22 +102,26 @@ function search(){offset.value=0;void load()}
       <p v-if="!context?.organizations.length" class="invoice-secondary">当前账号尚未获得发票读取范围。管理员可在权限配置中分配发票角色及部门范围。</p>
     </template>
     <template v-else-if="isNew||view">
-      <header class="invoice-overview"><div><span>价税合计 · {{data.currency}}</span><strong>{{invoiceAmount(data.grossAmount)}}</strong></div><div><span>资料状态</span><ElTag effect="plain">{{view?invoiceStatusLabels[view.invoice.status]:'新建待核对'}}</ElTag></div><div><span>开票日期</span><strong class="invoice-date">{{data.issuedOn||'待补充'}}</strong></div></header>
+      <header v-if="view" class="invoice-overview"><div><span>价税合计 · {{data.currency}}</span><strong>{{invoiceAmount(data.grossAmount)}}</strong></div><div><span>资料状态</span><ElTag effect="plain">{{view?invoiceStatusLabels[view.invoice.status]:'新建待核对'}}</ElTag></div><div><span>开票日期</span><strong class="invoice-date">{{data.issuedOn||'待补充'}}</strong></div></header>
       <ElAlert v-if="view?.invoice.status==='VOIDED'" type="warning" :title="'作废原因：'+view.invoice.voidReason" :closable="false" show-icon />
       <ElAlert v-if="view?.issues.length" type="warning" :title="'待核对：'+view.issues.join('、')" :closable="false" show-icon />
       <InvoiceSettlement v-if="view?.invoice.status==='RECORDED' && viewer && canReconcile(viewer)" :invoice-id="view.invoice.id" :organization-id="view.invoice.organizationId" />
-      <ElForm v-if="editable" label-position="top" :disabled="busy" @submit.prevent="save(false)">
-        <h2 class="admin-section-heading">票面资料</h2><div class="admin-form-grid">
+      <ElForm v-if="editable" class="admin-form" label-position="top" :disabled="busy" @submit.prevent="save(false)">
+        <FormSections v-model="section" label="发票登记栏目" :sections="['票面', '购销与税额', '业务关联']" />
+        <div v-if="section === '票面'" class="admin-form-grid">
           <ElFormItem label="归属部门" required><ElSelect v-model="organization" aria-label="发票归属部门" :disabled="!!view"><ElOption v-for="org in context?.organizations.filter(o=>o.canManage)||[]" :key="org.id" :value="org.id" :label="org.name" /></ElSelect></ElFormItem>
           <ElFormItem label="收支方向" required><ElSelect v-model="data.direction" aria-label="发票方向"><ElOption value="SALES" label="销售发票" /><ElOption value="PURCHASE" label="采购发票" /></ElSelect></ElFormItem>
           <ElFormItem label="发票号码"><ElInput v-model="data.invoiceNumber" aria-label="发票号码" maxlength="64" /></ElFormItem><ElFormItem label="发票代码（可选）"><ElInput v-model="data.invoiceCode" aria-label="发票代码" maxlength="32" /></ElFormItem>
           <ElFormItem label="开票日期"><ElDatePicker v-model="data.issuedOn" aria-label="开票日期" value-format="YYYY-MM-DD" /></ElFormItem><ElFormItem label="红字发票"><ElSwitch v-model="data.credit" aria-label="红字发票" /><small v-if="data.credit">红字金额填负数，税额可为0。</small></ElFormItem>
+          </div>
+        <div v-else-if="section === '购销与税额'" class="admin-form-grid">
           <ElFormItem label="销售方"><ElInput v-model="data.seller" aria-label="发票销售方" maxlength="200" /></ElFormItem><ElFormItem label="购买方"><ElInput v-model="data.buyer" aria-label="发票购买方" maxlength="200" /></ElFormItem>
           <ElFormItem label="不含税金额"><ElInput v-model="data.netAmount" aria-label="不含税金额" inputmode="decimal" /></ElFormItem><ElFormItem label="税额"><ElInput v-model="data.taxAmount" aria-label="发票税额" inputmode="decimal" /></ElFormItem>
           <ElFormItem label="价税合计"><ElInput v-model="data.grossAmount" aria-label="价税合计" inputmode="decimal" /></ElFormItem><ElFormItem label="币种"><ElInput v-model="data.currency" aria-label="发票币种" maxlength="3" /></ElFormItem>
         </div>
-        <h2 class="admin-section-heading">业务关联</h2><div class="admin-form-grid"><ElFormItem label="客户"><ResourceLookup v-model="data.links.customerId" kind="CUSTOMER" label="发票关联客户" @update:model-value="previewLinks" /></ElFormItem><ElFormItem label="合同（可选）"><ResourceLookup v-model="data.links.contractId" kind="CONTRACT" label="发票关联合同" @update:model-value="previewLinks" /></ElFormItem><ElFormItem label="项目（可选）"><ResourceLookup v-model="data.links.projectId" kind="PROJECT" label="发票关联项目" @update:model-value="previewLinks" /></ElFormItem></div>
+        <template v-else><div class="admin-form-grid"><ElFormItem label="客户"><ResourceLookup v-model="data.links.customerId" kind="CUSTOMER" label="发票关联客户" @update:model-value="previewLinks" /></ElFormItem><ElFormItem label="合同（可选）"><ResourceLookup v-model="data.links.contractId" kind="CONTRACT" label="发票关联合同" @update:model-value="previewLinks" /></ElFormItem><ElFormItem label="项目（可选）"><ResourceLookup v-model="data.links.projectId" kind="PROJECT" label="发票关联项目" @update:model-value="previewLinks" /></ElFormItem></div>
         <p class="invoice-secondary">同时选择合同和项目时，登记前需确认项目与该合同的关联。</p><ElFormItem label="备注与票据说明"><ElInput v-model="data.notes" aria-label="发票备注" type="textarea" :rows="3" maxlength="4000" /></ElFormItem>
+        </template>
         <div class="admin-form-actions"><ElButton type="primary" native-type="submit" :loading="busy" :disabled="!organization">保存草稿</ElButton><ElButton v-if="canConfirm" :disabled="busy||!organization" @click="save(true)">确认登记</ElButton></div>
       </ElForm>
       <dl v-else class="invoice-facts"><div><dt>销售方</dt><dd>{{data.seller||'—'}}</dd></div><div><dt>购买方</dt><dd>{{data.buyer||'—'}}</dd></div><div><dt>不含税金额</dt><dd>{{invoiceAmount(data.netAmount)}}</dd></div><div><dt>税额</dt><dd>{{invoiceAmount(data.taxAmount)}}</dd></div><div><dt>关联客户</dt><dd>{{sourceName('CUSTOMER')}}</dd></div><div><dt>关联合同</dt><dd>{{sourceName('CONTRACT')}}</dd></div><div><dt>关联项目</dt><dd>{{sourceName('PROJECT')}}</dd></div><div><dt>登记时间</dt><dd>{{view?.invoice.confirmedAt?new Date(view.invoice.confirmedAt).toLocaleString('zh-CN'):'尚未确认登记'}}</dd></div><div class="invoice-wide"><dt>备注</dt><dd>{{data.notes||'—'}}</dd></div></dl>
@@ -136,7 +143,7 @@ function search(){offset.value=0;void load()}
 .invoice-overview > div:first-child strong { color: var(--brand); }
 .invoice-facts { padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .invoice-page :deep(.invoice-total-cell) { --record-label: '价税合计'; }
-.invoice-page .admin-form-grid { row-gap: 8px; }
+.invoice-page .admin-form-grid { row-gap:var(--form-gap); }
 @container business-records (max-width:930px) {
   .invoice-page :deep(.business-record-table .record-title) { grid-column: 1; }
   .invoice-page :deep(.invoice-status-cell) { grid-row: 1; grid-column: 2; justify-self: end; }

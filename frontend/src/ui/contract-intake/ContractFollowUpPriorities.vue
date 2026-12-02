@@ -67,6 +67,7 @@ const visibleGroups = computed(() => expanded.value ? groups.value
       {{ expanded ? '收起其余事项' : '展开其余 ' + remaining + ' 项' }}
     </ElButton>
   </section>
+  <slot v-else name="empty" />
   <ContractAcceptanceArchive v-if="showArchive && plan.nodes.some(node =>
     node.kind === 'DELIVERY' && node.actualOn && isAcceptanceNode(node.label))" :contract-id="plan.contractId" />
 </template>

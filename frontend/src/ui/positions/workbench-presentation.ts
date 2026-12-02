@@ -1,8 +1,9 @@
-import { BookUser, BriefcaseBusiness, ClipboardCheck, ClipboardList, FilePenLine, FolderClosed,
+import { CalendarDays, ChartNoAxesColumn, Files, Layers, BookUser, BriefcaseBusiness, ClipboardCheck, ClipboardList, FilePenLine, FolderClosed,
   GitBranch, Headset, Landmark, ListChecks, ReceiptText, UsersRound, Workflow } from 'lucide-vue-next'
 import type { WorkbenchCard } from '../../api/position-workbench'
 
 const icons: Record<string,typeof FolderClosed> = {
+  'my-meetings':CalendarDays, 'my-projects':Layers, 'my-approvals':Files, 'my-model-usage':ChartNoAxesColumn, 'my-work-records':BookUser,
   'project-intake':FolderClosed, 'bank-import':Landmark, customers:UsersRound, interviews:Headset, 'follow-ups':UsersRound, contracts:FilePenLine,
   'contract-follow-up':ListChecks, projects:FolderClosed, funds:Landmark, balances:ClipboardCheck, invoices:ReceiptText,
   'workflow-design':Workflow, 'domain-development':GitBranch, tasks:ClipboardList, directory:BookUser,

@@ -3,8 +3,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 mod intake;
+mod design_topic;
 mod quantity_check;
 mod stage_coach;
+mod personal_records;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,10 +18,12 @@ pub struct ProjectRequest {
     document_id: Option<String>,
     step_id: Option<String>,
     task_id: Option<String>,
+    item_id: Option<String>,
     request_id: Option<String>,
     organization_id: Option<String>,
     query: Option<String>,
     offset: Option<u32>,
+    after: Option<String>,
     version: Option<u64>,
     input: Option<Value>,
 }
@@ -37,8 +41,14 @@ fn design_task_id(value: Option<&str>) -> Result<&str, ApiError> {
 }
 
 #[tauri::command]
-pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -> Result<Value, ApiError> {
+pub async fn project_request(app: AppHandle, api: State<'_, JavaApi>, request: ProjectRequest) -> Result<Value, ApiError> {
     let input = request.input.unwrap_or(json!({}));
+    if request.operation.starts_with("work-record-") {
+        return personal_records::handle(&api, &request.operation, request.id.as_deref(), input).await;
+    }
+    if request.operation == "design-recent" {
+        return JavaApi::json(api.get("/api/v1/projects/design-topics/recent").await?).await;
+    }
     if request.operation == "intake-scope" {
         let generation = api.session_generation().await?;
         let actor: Value = JavaApi::json(api.get_for_session("/api/v1/me", generation).await?).await?;
@@ -46,6 +56,12 @@ pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -
     }
     if request.operation == "interpret-source" {
         return intake::interpret(&api, input).await;
+    }
+    if matches!(request.operation.as_str(), "design-topic" | "design-consult") {
+        return design_topic::handle(&api, identifier(request.id.as_deref())?, &request.operation, input).await;
+    }
+    if matches!(request.operation.as_str(), "stage-topic" | "stage-topic-ask") {
+        return stage_coach::topic::handle(&app, &api, identifier(request.id.as_deref())?, identifier(request.step_id.as_deref())?, &request.operation, input).await;
     }
     if request.operation == "coach-stage" {
         return stage_coach::ask(&api, identifier(request.id.as_deref())?, identifier(request.step_id.as_deref())?, input).await;
@@ -72,6 +88,7 @@ pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -
             ("organizationId", request.organization_id.as_deref().unwrap_or("")),
             ("q", request.query.as_deref().unwrap_or(""))]).await?,
         "list" => api.get_query("/api/v1/projects", &[("offset", offset.as_str()), ("limit", "100")]).await?,
+        "mine" => api.get_query("/api/v1/me/projects", &[("after", request.after.as_deref().unwrap_or(""))]).await?,
         operation => {
             let path = format!("/api/v1/projects/{}", identifier(request.id.as_deref())?);
             match operation {
@@ -100,6 +117,11 @@ pub async fn project_request(api: State<'_, JavaApi>, request: ProjectRequest) -
                     let task = design_task_id(request.task_id.as_deref())?;
                     let action = if operation == "design-submit" { "submit" } else { "review" };
                     api.post(&format!("{path}/design-work/tasks/{task}/{action}"), &input).await?
+                }
+                "governance" => api.get(&format!("{path}/governance")).await?,
+                "save-governance-item" => {
+                    let item = identifier(request.item_id.as_deref())?;
+                    api.put(&format!("{path}/governance/{item}"), &input).await?
                 }
                 "execution" => api.get(&format!("{path}/execution")).await?,
                 "confirm-stage-note" => api.post(&format!("{path}/execution/stages/{}/notes", identifier(request.step_id.as_deref())?), &input).await?,

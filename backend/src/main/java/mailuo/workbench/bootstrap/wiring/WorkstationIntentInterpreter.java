@@ -218,6 +218,12 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
           return executionPlan(prompt,new TurnIntent.Decision(TurnIntent.Capability.BATCH.id(),"",recovered),context,trace);
         }
         if (attempt==1 && !trace.leafIssues.isEmpty() && !decision.steps().isEmpty()) {
+          if (trace.leafIssues.size() == decision.steps().size() && currentContractOnly(context)) {
+            // No accepted cross-domain step. The contract specialist can inspect its
+            // own nodes; repairing a random rejected leaf loses the rest of this turn.
+            trace.validation = "contract_specialist_handoff";
+            return new TurnIntent.Decision("scene.current","");
+          }
           var issue=trace.leafIssues.stream().filter(i->!i.capability().equals("unknown")).findFirst();
           if (issue.isPresent()) {
             partial=decision; repairIndex=issue.get().index(); repair=issue.get().reason();
@@ -277,6 +283,16 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
           trace.failureReason = TurnIntent.Failure.INVALID_PLAN;
           if (partial!=null) return executionPlan(prompt,partial,context,trace);
           boolean boundaries = invalid.code.equals("invalid_span") || invalid.code.equals("coverage");
+          // A malformed proposal is never executable. If both model attempts identified
+          // only actions in the active contract, hand the original turn to its own
+          // read-only specialist. No model-supplied IDs, dates or writes cross this boundary.
+          if (attempt == 2 && trace.gatewayCallId != null && !"conflicting".equals(trace.rootDiscriminator)
+              && currentContractOnly(context)
+              && followUpOperations(priorChoices) && followUpOperations(trace.selection.steps().isEmpty()
+                  ? java.util.Collections.singletonList(trace.selection.capability()) : trace.selection.steps())) {
+            trace.validation = "contract_specialist_handoff";
+            return new TurnIntent.Decision("scene.current","");
+          }
           if (attempt==2 && boundaries && priorMissing!=null && priorMissing.equals(trace.missing))
             throw new TurnIntent.InvalidProposal(priorMissing);
           if (attempt == 2 || trace.gatewayCallId == null) throw new TurnIntent.InvalidProposal();
@@ -304,9 +320,23 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
   }
 
   private static TurnIntent.Decision executionPlan(String prompt,TurnIntent.Decision proposal,TurnIntent.Context context,InferenceTrace trace) {
+    if (currentContractOnly(context)) {
+      var operations = proposal.steps().isEmpty() ? List.of(proposal.capability())
+          : proposal.steps().stream().map(TurnIntent.Step::capability).toList();
+      if (followUpOperations(operations)) return new TurnIntent.Decision("scene.current","");
+    }
     var result=ContractReadPlan.normalize(prompt,proposal,context);
     if (trace!=null && !result.rawToNormalized().isEmpty()) trace.normalized=result;
     return result.decision();
+  }
+
+  private static boolean followUpOperations(List<String> operations) {
+    return !operations.isEmpty() && operations.stream().allMatch(id -> "scene.current".equals(id) || "conversation.action".equals(id));
+  }
+
+  private static boolean currentContractOnly(TurnIntent.Context context) {
+    return context.referenceKinds().equals(List.of("CONTRACT_FOLLOW_UP")) && !context.awaitingInput()
+        && context.mentions().isEmpty() && context.previousTargetKinds().isEmpty();
   }
 
   private static TurnIntent.Failure modelFailure(Throwable reason) {
@@ -339,6 +369,8 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
       start = end;
     }
     input.set("referenceKinds", JSON.valueToTree(context.referenceKinds()));
+    if (context.referenceKinds().contains("CONTRACT_FOLLOW_UP"))
+      input.put("activeWorkflow","当前已打开一份合同的履约对话。scene.current 可核对这份合同并提出待确认的实际履约表单，包括交付、验收、收付款节点和实际发生日期。同一合同的多个节点由该流程一次接收完整原话。其他业务仍按各自能力选择。");
     if (!context.mentions().isEmpty()) input.set("mentions", JSON.valueToTree(context.mentions()));
     if (!priorSteps.isEmpty()) {
       var preceding=input.putArray("earlierSteps");
@@ -391,6 +423,10 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
     if ("invalid_span".equals(priorError) || "coverage".equals(priorError))
       retry+=" 单项请直接给出能力和业务参数，无须生成边界。若有多项独立目标，请保留所有项，并为每项提供连续且覆盖全部原话的边界。";
     String instructions=INSTRUCTIONS+directory+retry+"\n"+formats;
+    if (context.referenceKinds().contains("CONTRACT_FOLLOW_UP") && !context.awaitingInput())
+      instructions = "当前入口是一份已选合同的履约办理界面。先判断用户是否在跟进当前合同的履约节点。"
+          + "该流程自己理解所有节点、日期、引文和表单，只需提交 {\"capability\":\"scene.current\"}，无需拆成台账查询。"
+          + "需要其他领域办事或查资料时，使用相应能力。\n" + instructions;
     if (context.awaitingInput()) instructions += "\nawaitingInputFor 是上轮仍缺输入的操作。结合原话判断是补充该操作的参数、取消还是换了话题。补充时保留该操作，subject 使用本轮给出的原词；换题则重新选能力。";
     if (overlap != null) {
       input.remove("promptParts");
@@ -999,8 +1035,10 @@ final class WorkstationIntentInterpreter implements TurnIntent.Interpreter {
         && !subject.matches("(?:本|全|我们|咱们|所在)?(?:公司|单位|企业)|本司|全司"))
       return new TurnIntent.Decision(TurnIntent.Capability.UNSUPPORTED.id(),"",List.of(),null,null,
           new TurnIntent.Diagnostic(TurnIntent.Gap.SOURCE,"",List.of(id)));
-    // Some models echo the question in unused slots. Executors without a subject never receive that text.
-    if (capability == TurnIntent.Capability.REGISTERED && !definition.acceptsSubject() && !subject.isEmpty())
+    // A confirmation card is prepared from the full employee clause. A literal echoed from that
+    // clause adds no authority and is discarded below. Reads must still reject unhandled filters.
+    if (capability == TurnIntent.Capability.REGISTERED && !definition.acceptsSubject() && !subject.isEmpty()
+        && !(definition.mode() == BusinessCapabilities.Mode.CONFIRM && !subject.isBlank() && prompt.contains(subject)))
       return new TurnIntent.Decision(TurnIntent.Capability.UNSUPPORTED.id(), "");
     if (!definition.acceptsSubject() || capability == TurnIntent.Capability.LATEST_CONTRACT
         && subject.matches("(?:本|我们|咱们|全)?公司|本司|全司|合同台账")) subject = "";
